@@ -13,6 +13,7 @@ import httpx
 
 from app.core.config import settings as app_settings
 from app.models.asset import AssetType
+from app.tools import phishing
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
 
 # Capturas en paralelo (cada una es un contenedor con Chromium: ~1 GB de RAM como máximo).
@@ -82,12 +83,27 @@ class WebTool(Tool):
         if all(r.get("launcher_error") for r in results):
             raise ToolError(results[0].get("error") or "El lanzador de capturas no responde")
 
+        # Análisis de phishing de cada visita (formularios, destinos, indicadores): se guarda con
+        # la captura. No crea IOCs; el analista los marca desde la UI.
+        for r in results:
+            r["analysis"] = phishing.analyze(r.get("analysis"), r.get("final_url"), r["host"])
+
         websites = sorted(r["host"] for r in results if r.get("reachable"))
         output: dict[str, Any] = {
             "hosts_checked": len(selected),
             "with_web": websites,
             "without_web": sorted(r["host"] for r in results if not r.get("reachable")),
         }
+        flagged = sorted(
+            r["host"] for r in results if r.get("analysis") and r["analysis"]["critical"]
+        )
+        if flagged:
+            output["sensitive_forms"] = flagged
+        kits = sorted(
+            {r["host"] for r in results if r.get("analysis") and r["analysis"]["indicators"]}
+        )
+        if kits:
+            output["kit_indicators"] = kits
         if len(hosts) > len(selected):
             output["partial"] = (
                 f"Solo se revisaron {len(selected)} de {len(hosts)} hosts (límite configurable)"

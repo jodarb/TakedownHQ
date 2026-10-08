@@ -286,6 +286,7 @@ async def _store_captures(
                 error=error,
                 changed=changed,
                 change_summary=summary,
+                analysis=cap.get("analysis"),
             )
         )
         if changed:

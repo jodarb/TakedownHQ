@@ -29,6 +29,8 @@ class WebCaptureRead(BaseModel):
     error: str | None
     changed: bool
     change_summary: str | None
+    # Formularios y campos sensibles, destinos de los datos e indicadores de kit.
+    analysis: dict[str, Any] | None = None
     screenshot_path: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]

@@ -488,6 +488,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           <Field label="Webs con código válido">
                             <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
                           </Field>
+                          <Field label="Webs con indicios de phishing">
+                            <PhishingCount hosts={webHosts} />
+                          </Field>
                         </>
                       )}
                     </dl>
@@ -782,6 +785,50 @@ function WebCount({ hosts, count }: { hosts: WebHostSummary[] | null; count: num
   if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   if (hosts.length === 0) return <span className="text-muted-foreground">Sin analizar</span>;
   return <span className="font-medium">{(count ?? 0).toLocaleString("es-ES")}</span>;
+}
+
+/**
+ * Webs cuya última captura pide datos críticos (contraseña, tarjeta, OTP…) o tiene indicadores
+ * de kit, según el análisis de phishing de «Webs y capturas». En rojo si hay alguna.
+ */
+function PhishingCount({ hosts }: { hosts: WebHostSummary[] | null }) {
+  if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  const analyzed = hosts.filter((h) => h.latest.reachable && h.latest.analysis);
+  if (analyzed.length === 0) {
+    return (
+      <span
+        className="text-muted-foreground"
+        title="Las capturas son anteriores al análisis de phishing: vuelve a ejecutar «Webs y capturas»"
+      >
+        Sin analizar
+      </span>
+    );
+  }
+  const flagged = analyzed.filter(
+    (h) =>
+      (h.latest.analysis?.critical.length ?? 0) > 0 ||
+      (h.latest.analysis?.indicators.length ?? 0) > 0,
+  );
+  const reasons = flagged.map((h) => {
+    const a = h.latest.analysis;
+    const parts = [
+      a?.critical.length ? `pide ${a.critical.join(", ")}` : null,
+      a?.indicators.length ? `${a.indicators.length} indicador(es) de kit` : null,
+    ].filter(Boolean);
+    return `${defang(h.host)}: ${parts.join(" · ")}`;
+  });
+  return (
+    <span
+      className={cn("font-medium", flagged.length > 0 && "text-destructive")}
+      title={
+        reasons.length > 0
+          ? reasons.join("\n")
+          : "Ninguna web pide datos críticos ni tiene indicadores de kit"
+      }
+    >
+      {flagged.length.toLocaleString("es-ES")}
+    </span>
+  );
 }
 
 /**

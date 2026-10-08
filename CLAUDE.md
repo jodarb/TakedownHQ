@@ -30,7 +30,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Subdominios** (`subdomain_count` y `subdomains`): solo para dominios. Los rellena la herramienta «subdomains». `AssetRead` lleva solo el recuento; el listado (hasta 5.000) se pide con `GET /assets/{id}/subdomains`. En el detalle, el número se despliega para ver el listado.
 - **Contacto del registrador** (`registrar_iana_id`, `registrar_abuse_email`, `registrar_abuse_phone`): solo para dominios. Los rellena WHOIS a partir de la entidad `registrar` de RDAP y su contacto `abuse`, obligatorio en gTLD.
 - **Hosting** (`hosting`): solo para dominios. Lista de IPs, cada una con su ASN, red, organización, país, CIDR, contacto de abuso y CDN si lo hay. `[]` significa que no resuelve. Lo rellena la herramienta «hosting». En «Detalles» se muestra un bloque por ASN (`HostingField`): un nombre (el del proveedor del catálogo con ese ASN; si no, la organización; si no, el nombre del AS), AS y país, sus IPs con IPv4/IPv6 (red y CIDR al pasar el ratón; a partir de 3, «+N IPs») y los contactos de abuso sin repetir.
-- **Webs** (`websites`): solo para dominios. Lista de hosts (el dominio y sus subdominios) con web en la última ejecución de «web». Cada visita queda en la tabla `web_captures`, con su cadena de redirecciones, huellas, captura y cambio detectado. En «Detalles», debajo de los subdominios, se muestran el número de hosts con web y el de los que acaban (tras las redirecciones) en un código 2xx, calculados con la última captura de cada host (`GET /assets/{id}/web-hosts`, que el detalle carga una vez y comparte con la caja de Webs).
+- **Webs** (`websites`): solo para dominios. Lista de hosts (el dominio y sus subdominios) con web en la última ejecución de «web». Cada visita queda en la tabla `web_captures`, con su cadena de redirecciones, huellas, captura y cambio detectado. En «Detalles», debajo de los subdominios, se muestran el número de hosts con web, el de los que acaban (tras las redirecciones) en un código 2xx y el de **webs con indicios de phishing** (su última captura pide datos críticos o tiene indicadores de kit; en rojo si hay alguna, con el motivo al pasar el ratón), calculados con la última captura de cada host (`GET /assets/{id}/web-hosts`, que el detalle carga una vez y comparte con la caja de Webs).
 - **IPv4 e IPv6** (detalle de dominios): las IPs a las que resuelve, sacadas de los registros A y AAAA de la herramienta «dns» (no hay campo propio), con su botón IOC.
 - **URL raíz** (detalle de dominios): si hay web en la raíz del dominio, su URL final (tras redirecciones) y su código HTTP, sacados de la última captura de «web» para ese host (`GET /assets/{id}/web-hosts`), con su botón IOC.
 - **Registros DNS** (`dns_records`): solo para dominios. Diccionario tipo → valores (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA). `{}` significa que no resuelve (NXDOMAIN). Lo rellena la herramienta «dns».
@@ -102,7 +102,11 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - `PATCH` cambia TLP, confianza, etiquetas, notas y si es compartible; `DELETE` borra el IOC.
   - `DELETE /iocs/{id}/sightings/{asset_id}` lo desmarca en un activo, y si se queda sin avistamientos se borra.
 - **UI:**
-  - En el detalle del dominio, botón «IOC» (`features/iocs/IocMarks.tsx`, con contexto de React) **solo** en los campos IPv4, IPv6 y URL raíz de «Detalles». Es una decisión deliberada: se irá ampliando a otros sitios poco a poco. Si ya está marcado, muestra su TLP.
+  - En el detalle del dominio, botón «IOC» (`features/iocs/IocMarks.tsx`, con contexto de React) en:
+    - los campos IPv4, IPv6 y URL raíz de «Detalles»;
+    - los hallazgos del análisis de phishing de la caja «Webs»: indicadores de kit, destinos de los datos y dominios de terceros.
+    
+    En ningún sitio más, por decisión deliberada: se irá ampliando poco a poco. Las herramientas no crean IOCs. Si ya está marcado, muestra su TLP.
   - Caja «IOCs» del activo (`AssetIocsCard`): lista de los marcados, en cuántos otros activos aparece cada uno y desmarcar. Sin alta manual.
   - Página `/iocs` (`IocsPage`): lista virtualizada con filtros en la URL; cada IOC se edita en un diálogo con sus avistamientos.
 - **Pendiente** (`docs/PLAN.md`, 2.2): exportar a STIX 2.1, MISP y CSV, y envío directo a MISP/OpenCTI. Las herramientas aún no generan IOCs (lo harán las de análisis de contenido, TLS y dirbuster).
@@ -125,6 +129,17 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - Cambia el texto visible y además el aspecto cambia algo (≥ 5/64).
   - El hash exacto del HTML no se usa: daría falsos positivos en cada visita.
   - Cada cambio se anota en el registro de cambios como `web.<host>`, con el estado anterior, el motivo y la marca de tiempo.
+- **Análisis de phishing** (en cada visita completa, no en el modo ligero `--light`):
+  - **El contenedor recoge** (`_analyze` en `capture/runner/capture.py`):
+    - los formularios (`action`, método y campos, también los que están fuera de un `<form>`);
+    - las peticiones de la página (hasta 300);
+    - **indicadores de kit**, buscados con expresiones regulares en el HTML, el código de los scripts (hasta 25) y las URLs: tokens y chats de bots de Telegram, webhooks de Discord, Slack y webhook.site, formsubmit, formspree, getform, Google Forms, Firebase, Supabase, ngrok y trycloudflare.
+  - **No envía nada al sitio:** ni siquiera datos de prueba.
+  - **El worker** (`tools/phishing.analyze`) clasifica los campos por lo que piden: contraseña, tarjeta, CVV, caducidad, OTP/SMS, DNI/NIE, IBAN, correo, teléfono y usuario; los siete primeros son «críticos».
+  - **Destinos de los datos:** formularios que envían a otro sitio y peticiones POST/PUT a terceros; también lista los dominios de terceros a los que llama la página.
+  - **Dónde se guarda:** en `web_captures.analysis`.
+  - **En la UI** (`PhishingAnalysis`, dentro de cada host de la caja «Webs»): qué datos pide, indicadores de kit y destinos de los datos, cada uno con su botón IOC. Formularios y terceros van plegados.
+  - **No crea IOCs ni activos automáticamente:** decide el analista.
 - **Mejoras pendientes:** runtime gVisor para los contenedores de captura en producción, y recorrido de directorios (dirbuster) como herramienta aparte.
 
 ### Proveedores y vías de takedown

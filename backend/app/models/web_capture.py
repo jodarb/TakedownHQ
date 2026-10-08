@@ -42,3 +42,6 @@ class WebCapture(Base):
     # Resultado de comparar con la captura anterior del mismo host.
     changed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     change_summary: Mapped[str | None] = mapped_column(Text, default=None)
+    # Análisis de phishing (tools/phishing.analyze): formularios y campos sensibles, destinos de
+    # los datos e indicadores de kit. Nulo en capturas anteriores a este análisis.
+    analysis: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)

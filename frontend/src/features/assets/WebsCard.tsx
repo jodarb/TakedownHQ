@@ -22,6 +22,8 @@ import { cn, defang, defangText, formatUtc, summarizeNetError } from "@/lib/util
 import { assetsApi } from "@/services/assets";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
+import { PhishingAnalysis } from "./PhishingAnalysis";
+
 const HISTORY_PAGE = 5;
 
 interface WebsCardProps {
@@ -133,6 +135,7 @@ function HostItem({
             {c.final_url ? defang(c.final_url) : "—"}
           </p>
           <RedirectChain capture={c} />
+          {c.analysis && <PhishingAnalysis analysis={c.analysis} host={summary.host} />}
           {c.change_summary && (
             <p className="text-xs text-warning">{defangText(c.change_summary)}</p>
           )}

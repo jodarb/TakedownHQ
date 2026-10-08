@@ -94,7 +94,14 @@ Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen
 
 ## Fase 3 · Análisis del phishing (contenido)
 
-### 3.1 Formularios y destinos de los datos · L
+### 3.1 Formularios y destinos de los datos · L · ✅ Hecho en parte (2026-10-09)
+- **Hecho:** formularios, campos sensibles, destinos de los datos, dominios de terceros e indicadores de kit, con botón IOC en cada hallazgo. **No se crean IOCs automáticamente**, por decisión del usuario. Ver «Capturas web» en CLAUDE.md.
+- **Pendiente:**
+  - envío de prueba con datos ficticios;
+  - detección de la marca suplantada;
+  - proponer como activos o vías los destinos de los datos;
+  - guardar el HTML y el registro de red como evidencia.
+
 - **Dónde:** en el contenedor de captura, durante la visita. Se registran las peticiones de red de la página y se analiza el DOM.
 - **Qué detecta:**
   - **Formularios:** `action`, método y campos sensibles (contraseña, tarjeta, DNI, OTP).

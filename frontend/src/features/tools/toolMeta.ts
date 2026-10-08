@@ -105,6 +105,8 @@ const OUTPUT_LABELS: Record<string, string> = {
   hosts_checked: "Hosts revisados",
   with_web: "Con web",
   without_web: "Sin web",
+  sensitive_forms: "Piden credenciales o datos de pago",
+  kit_indicators: "Con indicadores de kit",
   note: "Nota",
   errors: "Errores",
   a: "A",
