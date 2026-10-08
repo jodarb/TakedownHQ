@@ -1,15 +1,19 @@
 """Vías de takedown sugeridas para un activo. Se calculan al consultarlas (no se guardan) a partir
 de sus propiedades (las que rellenan WHOIS, DNS y Hosting), su naturaleza y el catálogo de
-proveedores. Son recomendaciones: se devuelven todas, ordenadas por prioridad.
+proveedores. Son recomendaciones ordenadas por prioridad. En dominios se proponen siempre el
+registrador, el hosting (o CDN) y el proveedor DNS identificados; el resto de vías, solo si tienen un
+canal de reporte del proveedor (del catálogo o de las herramientas), y las demás se devuelven aparte.
 
-Naturaleza (la fija el analista; si no, en dominios se deduce de la antigüedad WHOIS):
-- Registro malicioso (o dominio ≤ RECENT_DAYS): primero el registrador, que suspende el dominio.
-- Sitio comprometido (o dominio antiguo): primero CDN/hosting; el registrador, al final.
+Naturaleza (solo la fija el analista; nunca se deduce):
+- Registro malicioso: primero el registrador, que suspende el dominio.
+- Sitio comprometido: primero CDN/hosting; el registrador, al final.
 - Abuso de un servicio: primero el servicio o plataforma que aloja el contenido.
+- Sin fijar (indeterminada): registrador primero y CDN/hosting justo detrás.
 En todos los casos, un CDN va antes que el hosting que oculta, y las vías de bloqueo se proponen
 siempre en paralelo.
 """
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -20,10 +24,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.asset import Asset, AssetNature, AssetType
 from app.models.provider import Provider, ProviderKind
+from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchRules
 from app.schemas.takedown import TakedownChannel, TakedownContext, TakedownRoute, TakedownRoutes
 from app.services import provider_service
-from app.tools.providers import ICANN_COMPLAINT, Channel, iana_tld_page
+from app.tools.providers import ICANN_COMPLAINT, IANA_TLD_PREFIX, Channel, iana_tld_page
 
+# Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden.
 RECENT_DAYS = 90
 # Segundos niveles habituales bajo ccTLD (ejemplo.co.uk, ejemplo.com.br…).
 _COMMON_SLDS = {"co", "com", "net", "org", "gov", "gob", "edu", "ac", "nom"}
@@ -65,6 +71,74 @@ def _host_of(value: str) -> str | None:
     return None
 
 
+# Formas jurídicas y sufijos técnicos que no distinguen a una empresa («S.L.», «Inc», «-MNT»…).
+_NAME_NOISE = {
+    "sl", "slu", "sa", "sau", "sll", "inc", "llc", "ltd", "limited", "gmbh", "ag", "bv", "nv",
+    "srl", "spa", "sas", "sarl", "corp", "corporation", "co", "company", "plc", "pty", "oy", "ab",
+    "as", "mnt", "the",
+}  # fmt: skip
+
+
+def name_key(name: str) -> str:
+    """Clave para comparar nombres de proveedor: «Raiola Networks S.L.», «RAIOLANETWORKS-MNT» y
+    «raiolanetworks.es» dan todos «raiolanetworks»."""
+    n = name.lower().strip()
+    if " " not in n and "." in n:
+        # Un dominio (p. ej. el de los NS o MX): su etiqueta principal.
+        n = registrable_domain(n).split(".")[0]
+    else:
+        n = n.replace(".", "")
+    return "".join(t for t in re.split(r"[\W_]+", n) if t and t not in _NAME_NOISE)
+
+
+def _same_name(a: str, b: str) -> bool:
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return a == b or (min(len(a), len(b)) >= 6 and (a in b or b in a))
+
+
+def _has_report_channel(route: TakedownRoute) -> bool:
+    """Si la vía tiene un canal de reporte del propio proveedor. No cuentan la queja ante ICANN
+    (escalado, no es el canal del registrador) ni la ficha del TLD en IANA (informativa)."""
+    return any(
+        c.value != ICANN_COMPLAINT.value and not c.value.startswith(IANA_TLD_PREFIX)
+        for c in route.channels
+    )
+
+
+def _merge_same_provider(routes: list[TakedownRoute]) -> list[TakedownRoute]:
+    """Una sola vía por proveedor del catálogo: las demás (ya ordenadas, la primera es la más
+    prioritaria) se fusionan en ella, sumando su tipo, sus canales y sus notas."""
+    kept: dict[Any, TakedownRoute] = {}
+    result: list[TakedownRoute] = []
+    for r in routes:
+        main = kept.get(r.provider_id) if r.provider_id else None
+        if main is None or r.via_asset_id != main.via_asset_id:
+            if r.provider_id:
+                kept[r.provider_id] = r
+            result.append(r)
+            continue
+        if r.kind != main.kind and r.kind not in main.also_kinds:
+            main.also_kinds.append(r.kind)
+        seen = {c.value.lower() for c in main.channels}
+        main.channels += [c for c in r.channels if c.value.lower() not in seen]
+        main.notes += [n for n in r.notes if n not in main.notes]
+        main.found_by += [f for f in r.found_by if f not in main.found_by]
+    return result
+
+
+# Vías que en un dominio se proponen siempre que se haya identificado el proveedor, aunque aún no
+# tengan canal: registrador, hosting (o CDN / plataforma por ASN) y proveedor DNS.
+_DOMAIN_CORE_KINDS = {"registrar", "hosting", "cdn", "platform", "dns"}
+
+
+def _proposed(route: TakedownRoute, asset_type: AssetType) -> bool:
+    if route.suggest_domain or _has_report_channel(route):
+        return True
+    core = {route.kind, *route.also_kinds} & _DOMAIN_CORE_KINDS
+    return asset_type == AssetType.DOMAIN and bool(core) and bool(route.provider)
+
+
 def _fixed(channel: Channel) -> TakedownChannel:
     return TakedownChannel(kind=channel.kind, value=channel.value, label=channel.label)
 
@@ -91,6 +165,21 @@ class Catalog:
         if not iana_id:
             return None
         return self._find({ProviderKind.REGISTRAR}, lambda r: iana_id in r.get("iana_ids", []))
+
+    def by_registrar(self, iana_id: str | None, name: str | None) -> Provider | None:
+        """Registrador por IANA ID o, si no lo hay o no coincide, por nombre equivalente
+        (`name_key`): así se reconoce también uno dado de alta antes de conocer su IANA ID, o un
+        registrador de ccTLD, que no tiene."""
+        found = self.by_iana(iana_id)
+        if found or not name:
+            return found
+        key = name_key(name)
+        if len(key) < 4:
+            return None
+        for p in self.providers:
+            if ProviderKind.REGISTRAR.value in p.kinds and name_key(p.name) == key:
+                return p
+        return None
 
     def by_asn(self, asn: int | None, kinds: set[ProviderKind]) -> Provider | None:
         if not asn:
@@ -119,6 +208,17 @@ class Catalog:
 
     def by_tld(self, tld: str) -> Provider | None:
         return self._find({ProviderKind.REGISTRY}, lambda r: tld in r.get("tlds", []))
+
+    def similar(self, names: list[str | None]) -> Provider | None:
+        """Proveedor (no lista de bloqueo) cuyo nombre equivale a alguno de `names`."""
+        keys = [name_key(n) for n in names if n]
+        for p in self.providers:
+            if ProviderKind.BLOCKLIST.value in p.kinds:
+                continue
+            key = name_key(p.name)
+            if any(_same_name(key, k) for k in keys):
+                return p
+        return None
 
     def blocklists(self, asset_type: AssetType) -> list[Provider]:
         return [
@@ -153,7 +253,46 @@ def _channels(provider: Provider | None, *extra: TakedownChannel) -> list[Takedo
     return unique
 
 
+def _suggest(
+    name: str | None,
+    kind: ProviderKind,
+    rules: dict[str, list[Any]],
+    channels: list[TakedownChannel] | None = None,
+    *,
+    name_only: bool = False,
+) -> ProviderCreate | None:
+    """Alta propuesta para un proveedor descubierto que no está en el catálogo. Solo si hay nombre
+    y una regla con la que reconocerlo la próxima vez (IANA ID, ASN, sufijo, TLD…), salvo con
+    `name_only` (registradores, que también se reconocen por el nombre)."""
+    if not name or not (name_only or any(rules.values())):
+        return None
+    return ProviderCreate(
+        name=name[:255],
+        kinds=[kind],
+        match_rules=ProviderMatchRules(**rules),
+        channels=[
+            ProviderChannel(kind=c.kind, value=c.value, label=c.label)
+            for c in (channels or [])[:20]
+        ],
+    )
+
+
+# Herramienta con la que se identifica cada tipo de vía; «catalog» = solo con el catálogo (por el
+# TLD, la plataforma del activo o el tipo de activo). Las vías de hosting la indican al crearse.
+_FOUND_BY = {
+    "registrar": "whois",
+    "dns": "dns",
+    "mail": "dns",
+    "cdn": "hosting",
+    "hosting": "hosting",
+    "platform": "catalog",
+    "registry": "catalog",
+    "blocklist": "catalog",
+}
+
+
 def _route(kind: str, priority: int, provider: Provider | None, **kwargs: Any) -> TakedownRoute:
+    kwargs.setdefault("found_by", [_FOUND_BY[kind]])
     notes = list(kwargs.pop("notes", []))
     if provider and provider.notes:
         notes.append(provider.notes)
@@ -190,6 +329,7 @@ def _blocklist_route(catalog: Catalog, asset_type: AssetType) -> list[TakedownRo
             ),
             channels=channels,
             complementary=True,
+            found_by=["catalog"],
         )
     ]
 
@@ -235,6 +375,16 @@ def _hosting_routes(
         ]
         asn = entries[0].get("asn")
         summary = ([f"AS{asn}"] if asn else []) + [_plural(len(entries), "IP")]
+        suggestion = (
+            None
+            if g["provider"]
+            else _suggest(
+                g["name"],
+                ProviderKind(g["kind"]),
+                {"asns": sorted({h["asn"] for h in entries if h.get("asn")})},
+                abuse,
+            )
+        )
         if g["kind"] == "cdn":
             cdns.append(g["name"])
             routes.append(
@@ -249,6 +399,8 @@ def _hosting_routes(
                     ),
                     channels=_channels(g["provider"], *abuse),
                     notes=summary,
+                    suggest_provider=suggestion,
+                    found_by=["hosting"],
                 )
             )
         else:
@@ -268,6 +420,8 @@ def _hosting_routes(
                     reason=reason,
                     channels=_channels(g["provider"], *abuse),
                     notes=summary,
+                    suggest_provider=suggestion,
+                    found_by=["hosting"],
                 )
             )
     return routes, cdns
@@ -289,15 +443,12 @@ def _domain_routes(
     ]
     age_days = (datetime.now(UTC) - asset.whois_created_at).days if asset.whois_created_at else None
     recent = age_days <= RECENT_DAYS if age_days is not None else None
-    inferred = nature is None and recent is not None
-    if inferred:
-        nature = AssetNature.MALICIOUS_REGISTRATION if recent else AssetNature.COMPROMISED
     resolves = None if asset.dns_records is None else bool(asset.dns_records)
 
     routes, cdns = _hosting_routes(asset, catalog, nature)
 
     # Registrador
-    registrar = catalog.by_iana(asset.registrar_iana_id)
+    registrar = catalog.by_registrar(asset.registrar_iana_id, asset.registrar)
     rdap_channels = []
     if asset.registrar_abuse_email:
         rdap_channels.append(
@@ -326,8 +477,9 @@ def _domain_routes(
     else:
         rank = 1
         reason = (
-            "Suspende el dominio entero. Sin fecha de creación WHOIS ni naturaleza fijada no se "
-            "puede valorar si es un registro malicioso o un sitio comprometido."
+            "Suspende el dominio entero. Sin naturaleza fijada no se sabe si es un registro "
+            "malicioso o un sitio comprometido: fíjala en la cabecera del activo para afinar el "
+            "orden."
         )
     if resolves is False:
         reason += " Ahora mismo no resuelve: la suspensión evita que vuelva a activarse."
@@ -342,23 +494,37 @@ def _domain_routes(
             notes=[f"IANA Registrar ID {asset.registrar_iana_id}"]
             if asset.registrar_iana_id
             else [],
+            suggest_provider=None
+            if registrar
+            else _suggest(
+                asset.registrar,
+                ProviderKind.REGISTRAR,
+                {"iana_ids": [asset.registrar_iana_id] if asset.registrar_iana_id else []},
+                # Solo los contactos propios del registrador (RDAP), no la queja ante ICANN.
+                [c for c in rdap_channels if c.kind in ("email", "phone")],
+                # Aunque aún no haya IANA ID ni canal: se reconoce por el nombre y el canal se
+                # completa después (en el catálogo o al relanzar WHOIS).
+                name_only=True,
+            ),
         )
     )
 
     # DNS y correo de terceros (secundarias)
     records = asset.dns_records or {}
     own = registrable_domain(domain)
-    for kind, rtype, finder, reason in (
+    for kind, rtype, finder, rule, reason in (
         (
             "dns",
             "NS",
             catalog.by_ns,
+            "ns_suffixes",
             "Sirve la zona DNS del dominio: puede retirarla si el registrador o el hosting no actúan.",
         ),
         (
             "mail",
             "MX",
             catalog.by_mx,
+            "mx_suffixes",
             "Gestiona el correo del dominio: relevante si se usa para phishing por email o para "
             "recibir credenciales.",
         ),
@@ -383,6 +549,9 @@ def _domain_routes(
                     notes=[]
                     if provider
                     else [f"{', '.join(sorted(bases))}: no está en el catálogo"],
+                    suggest_provider=None
+                    if provider
+                    else _suggest(key, ProviderKind(kind), {rule: sorted(bases)}),
                 )
             )
 
@@ -399,12 +568,14 @@ def _domain_routes(
                 "atiende el abuso directamente."
             ),
             channels=_channels(registry, _fixed(iana_tld_page(tld))),
+            suggest_provider=None
+            if registry
+            else _suggest(f"Registro de .{tld}", ProviderKind.REGISTRY, {"tlds": [tld]}),
         )
     )
 
     context = TakedownContext(
         nature=nature,
-        nature_inferred=inferred,
         domain_age_days=age_days,
         recently_registered=recent,
         resolves=resolves,
@@ -461,7 +632,22 @@ async def _dependent_routes(
         if platform or name or asset.type != AssetType.EMAIL:
             routes.append(
                 _route(
-                    "platform", 1, platform, name=name, reason=reason, channels=_channels(platform)
+                    "platform",
+                    1,
+                    platform,
+                    name=name,
+                    reason=reason,
+                    channels=_channels(platform),
+                    suggest_provider=None
+                    if platform
+                    else _suggest(
+                        name,
+                        ProviderKind.PLATFORM,
+                        {
+                            "platforms": [name] if name else [],
+                            "host_suffixes": [registrable_domain(host)] if host else [],
+                        },
+                    ),
                 )
             )
 
@@ -510,5 +696,24 @@ async def routes_for(db: AsyncSession, asset: Asset) -> TakedownRoutes:
         routes, context = await _dependent_routes(db, asset, catalog)
 
     routes += _blocklist_route(catalog, asset.type)
+    for r in routes:
+        # Proveedor descubierto que quizá ya está en el catálogo con otras reglas (p. ej. dado de
+        # alta como hosting por su ASN y ahora descubierto como DNS por sus NS).
+        if r.suggest_provider and not r.provider_id:
+            existing = catalog.similar([r.provider, r.suggest_provider.name])
+            if existing:
+                r.suggest_existing_provider_id = existing.id
+                r.suggest_existing_provider = existing.name
     routes.sort(key=lambda r: (r.priority, ROUTE_ORDER.index(r.kind)))
-    return TakedownRoutes(applicable=True, context=context, routes=routes, missing_tools=missing)
+    routes = _merge_same_provider(routes)
+    # Se proponen las vías con canal y, en dominios, siempre registrador, hosting y DNS. La
+    # sugerencia de registrar el dominio de una URL no es una vía de reporte y se mantiene.
+    proposed = [r for r in routes if _proposed(r, asset.type)]
+    without = [r for r in routes if r not in proposed and r.provider]
+    return TakedownRoutes(
+        applicable=True,
+        context=context,
+        routes=proposed,
+        without_channel=without,
+        missing_tools=missing,
+    )

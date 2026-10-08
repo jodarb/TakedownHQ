@@ -4,6 +4,7 @@ import { request } from "./api";
 
 export const providersApi = {
   list: () => request<ProviderRead[]>("/providers"),
+  get: (id: string) => request<ProviderRead>(`/providers/${id}`),
   create: (data: ProviderCreate) =>
     request<ProviderRead>("/providers", { method: "POST", body: JSON.stringify(data) }),
   update: (id: string, data: ProviderCreate) =>

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BookPlus,
+  BookUser,
   Check,
+  ChevronRight,
   Copy,
   ExternalLink,
   Globe,
@@ -19,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn, defang } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
+import { providersApi } from "@/services/providers";
+import { mergeProvider, type ProviderCreate, type ProviderRead } from "@/types/providers";
 import type {
   ChannelKind,
   RouteKind,
@@ -26,6 +31,9 @@ import type {
   TakedownRoute,
   TakedownRoutes,
 } from "@/types/takedown";
+
+import { ProviderFormDialog } from "../providers/ProviderFormDialog";
+import { toolIcon } from "../tools/toolMeta";
 
 import { ASSET_NATURE_META } from "./assetNatures";
 
@@ -68,6 +76,25 @@ export function TakedownRoutesCard({
   const navigate = useNavigate();
   const [data, setData] = useState<TakedownRoutes | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Proveedor descubierto que se está dando de alta en el catálogo; al guardarlo se recalculan
+  // las vías para que la vía quede enlazada a él.
+  // Alta (`provider` nulo) o edición de uno existente con lo descubierto ya añadido.
+  const [providerForm, setProviderForm] = useState<{
+    provider: ProviderRead | null;
+    data: ProviderCreate;
+  } | null>(null);
+  const [reload, setReload] = useState(0);
+
+  /** Abre la ficha del proveedor existente con el tipo, las reglas y los canales descubiertos. */
+  async function addToExisting(id: string, found: ProviderCreate) {
+    setError(null);
+    try {
+      const existing = await providersApi.get(id);
+      setProviderForm({ provider: existing, data: mergeProvider(existing, found) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   /** Registra como activo el dominio sugerido (con el mismo cliente) y abre su detalle. */
   async function registerDomain(domain: string) {
@@ -104,7 +131,7 @@ export function TakedownRoutesCard({
     return () => {
       cancelled = true;
     };
-  }, [assetId, refreshKey]);
+  }, [assetId, refreshKey, reload]);
 
   if (data && !data.applicable) return null;
 
@@ -136,7 +163,6 @@ export function TakedownRoutesCard({
                 title={ASSET_NATURE_META[ctx.nature].description}
               >
                 {ASSET_NATURE_META[ctx.nature].label}
-                {ctx.nature_inferred && " (deducida por antigüedad)"}
               </Badge>
             )}
             {ctx.domain_age_days !== null && (
@@ -184,15 +210,24 @@ export function TakedownRoutesCard({
           </p>
         )}
 
+        {data && main.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Aún no hay ninguna vía con canal de reporte identificado.
+          </p>
+        )}
+
         {main.length > 0 && (
           <ol className="grid gap-3">
             {main.map((route, i) => (
               <RouteItem
                 key={`${route.kind}-${route.provider}-${route.via_asset_id}`}
                 route={route}
+                toolNames={toolNames}
                 position={i + 1}
                 first={i === 0}
                 onRegisterDomain={(d) => void registerDomain(d)}
+                onAddProvider={(data) => setProviderForm({ provider: null, data })}
+                onAddToExisting={(id, data) => void addToExisting(id, data)}
               />
             ))}
           </ol>
@@ -202,11 +237,28 @@ export function TakedownRoutesCard({
           <div className="grid gap-2">
             <h4 className="text-xs font-medium text-muted-foreground">En paralelo</h4>
             {parallel.map((route) => (
-              <RouteItem key={route.kind} route={route} />
+              <RouteItem key={route.kind} route={route} toolNames={toolNames} />
             ))}
           </div>
         )}
+
+        {data && data.without_channel.length > 0 && (
+          <WithoutChannel
+            routes={data.without_channel}
+            toolNames={toolNames}
+            onAddProvider={(d) => setProviderForm({ provider: null, data: d })}
+            onAddToExisting={(id, d) => void addToExisting(id, d)}
+          />
+        )}
       </CardContent>
+
+      <ProviderFormDialog
+        open={providerForm !== null}
+        onOpenChange={(open) => !open && setProviderForm(null)}
+        provider={providerForm?.provider ?? null}
+        initial={providerForm?.data}
+        onSaved={() => setReload((r) => r + 1)}
+      />
     </Card>
   );
 }
@@ -216,12 +268,20 @@ function RouteItem({
   position,
   first = false,
   onRegisterDomain,
+  onAddProvider,
+  onAddToExisting,
+  toolNames,
 }: {
   route: TakedownRoute;
+  toolNames: Record<string, string>;
   position?: number;
   first?: boolean;
   onRegisterDomain?: (domain: string) => void;
+  onAddProvider?: (data: ProviderCreate) => void;
+  onAddToExisting?: (providerId: string, data: ProviderCreate) => void;
 }) {
+  const existingId = route.suggest_existing_provider_id;
+  const suggestion = route.provider_id ? null : route.suggest_provider;
   return (
     <li
       className={cn(
@@ -241,6 +301,15 @@ function RouteItem({
           </span>
         )}
         <Badge variant="secondary">{KIND_LABELS[route.kind]}</Badge>
+        {route.also_kinds.map((k) => (
+          <Badge
+            key={k}
+            variant="outline"
+            title={`El mismo proveedor también es el ${KIND_LABELS[k].toLowerCase()} del activo`}
+          >
+            + {KIND_LABELS[k]}
+          </Badge>
+        ))}
         {route.provider &&
           (route.provider_id ? (
             <Link
@@ -253,7 +322,39 @@ function RouteItem({
           ) : (
             <span className="text-sm font-medium">{route.provider}</span>
           ))}
+        {route.found_by.map((source) => (
+          <FoundBy key={source} source={source} toolNames={toolNames} />
+        ))}
         {first && <span className="text-xs text-primary">Recomendada</span>}
+        {/* Si ya hay un proveedor equivalente en el catálogo, se propone añadirle lo descubierto
+            (la opción principal) y, como alternativa, crear uno nuevo. */}
+        {suggestion && existingId && onAddToExisting && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto h-7 border-warning/40 text-xs text-warning hover:bg-warning/10 hover:text-warning"
+            onClick={() => onAddToExisting(existingId, suggestion)}
+            title="Proveedor que parece ser uno del catálogo: añadirle esta regla para reconocerlo en adelante"
+          >
+            <BookPlus /> Añadir a {route.suggest_existing_provider}
+          </Button>
+        )}
+        {suggestion && onAddProvider && (
+          <Button
+            size="sm"
+            variant="outline"
+            className={cn(
+              "h-7 text-xs",
+              existingId
+                ? "text-muted-foreground"
+                : "ml-auto border-warning/40 text-warning hover:bg-warning/10 hover:text-warning",
+            )}
+            onClick={() => onAddProvider(suggestion)}
+            title="Proveedor descubierto que no está en el catálogo: darlo de alta para reconocerlo en adelante"
+          >
+            <BookPlus /> {existingId ? "Crear nuevo" : "Añadir al catálogo"}
+          </Button>
+        )}
       </div>
       <p className="text-sm text-muted-foreground">{route.reason}</p>
       {route.via_asset_id && route.via_asset_value && (
@@ -285,9 +386,119 @@ function RouteItem({
           ))}
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground italic">Sin canal de contacto conocido.</p>
+        <p className="flex items-center gap-1.5 text-xs text-warning">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          {route.provider_id
+            ? "Sin canal de reporte: añádeselo en su ficha del catálogo."
+            : "Sin canal de reporte identificado: añádelo al catálogo con su canal."}
+        </p>
       )}
     </li>
+  );
+}
+
+/** Herramienta (o el catálogo) con la que se identificó la vía, con su icono. */
+function FoundBy({ source, toolNames }: { source: string; toolNames: Record<string, string> }) {
+  const catalog = source === "catalog";
+  const Icon = catalog ? BookUser : toolIcon(source);
+  const name = catalog ? "Catálogo" : (toolNames[source] ?? source);
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary"
+      title={
+        catalog
+          ? "Identificada con el catálogo de proveedores (TLD, plataforma o tipo de activo)"
+          : `Identificada con la herramienta ${name}`
+      }
+    >
+      <Icon className="size-3" />
+      {name}
+    </span>
+  );
+}
+
+/**
+ * Proveedores identificados (registrador, DNS, registro del TLD…) para los que aún no hay canal de
+ * reporte: no se proponen como vía, pero se pueden dar de alta en el catálogo con su canal.
+ * Plegado por defecto.
+ */
+function WithoutChannel({
+  routes,
+  toolNames,
+  onAddProvider,
+  onAddToExisting,
+}: {
+  routes: TakedownRoute[];
+  toolNames: Record<string, string>;
+  onAddProvider: (data: ProviderCreate) => void;
+  onAddToExisting: (providerId: string, data: ProviderCreate) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-2 border-t pt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+      >
+        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+        Identificados sin canal de reporte ({routes.length})
+      </button>
+      {open && (
+        <ul className="grid gap-1.5">
+          {routes.map((r) => {
+            const suggestion = r.provider_id ? null : r.suggest_provider;
+            const existingId = r.suggest_existing_provider_id;
+            return (
+              <li
+                key={`${r.kind}-${r.provider}`}
+                className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs"
+              >
+                <Badge variant="secondary">{KIND_LABELS[r.kind]}</Badge>
+                {r.provider_id ? (
+                  <Link
+                    to={`/providers?id=${r.provider_id}`}
+                    className="font-medium hover:underline"
+                    title="Está en el catálogo pero sin canal: añádeselo en su ficha"
+                  >
+                    {r.provider}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{r.provider}</span>
+                )}
+                {r.found_by.map((source) => (
+                  <FoundBy key={source} source={source} toolNames={toolNames} />
+                ))}
+                <span className="text-muted-foreground">
+                  {r.provider_id ? "en el catálogo, sin canal" : "no está en el catálogo"}
+                </span>
+                {suggestion && existingId && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto h-6 text-xs"
+                    onClick={() => onAddToExisting(existingId, suggestion)}
+                  >
+                    <BookPlus /> Añadir a {r.suggest_existing_provider}
+                  </Button>
+                )}
+                {suggestion && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={cn("h-6 text-xs", !existingId && "ml-auto")}
+                    onClick={() => onAddProvider(suggestion)}
+                  >
+                    <BookPlus /> {existingId ? "Crear nuevo" : "Añadir al catálogo"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 

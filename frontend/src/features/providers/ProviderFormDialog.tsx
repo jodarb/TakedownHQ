@@ -47,6 +47,11 @@ interface ProviderFormDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Proveedor a editar; `null` para alta. */
   provider: ProviderRead | null;
+  /**
+   * Datos con los que se abre el formulario en vez de los de `provider`: un proveedor descubierto
+   * en las vías de takedown (alta) o un proveedor existente con lo descubierto ya añadido (edición).
+   */
+  initial?: ProviderCreate;
   onSaved: () => void;
 }
 
@@ -69,28 +74,34 @@ function rulesToText(rules: ProviderMatchRules): RulesText {
   ) as RulesText;
 }
 
-function textToList(text: string): string[] {
+/**
+ * Un valor por línea o separados por comas. Salvo en los nombres de plataforma (que pueden llevar
+ * espacios, p. ej. «Google Play»), también por espacios: «ns1.x.com ns2.x.com» son dos sufijos.
+ */
+function textToList(text: string, allowSpaces = false): string[] {
   return text
-    .split(/[\n,]/)
+    .split(allowSpaces ? /[\n,]/ : /[\n,\s]/)
     .map((v) => v.trim())
     .filter(Boolean);
 }
 
 function ProviderForm({
   provider,
+  initial,
   onSaved,
   onClose,
 }: Omit<ProviderFormDialogProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId();
-  const [name, setName] = useState(provider?.name ?? "");
-  const [active, setActive] = useState(provider?.active ?? true);
-  const [kinds, setKinds] = useState<ProviderKind[]>(provider?.kinds ?? []);
-  const [assetTypes, setAssetTypes] = useState<AssetType[]>(provider?.asset_types ?? []);
+  const start = initial ?? provider;
+  const [name, setName] = useState(start?.name ?? "");
+  const [active, setActive] = useState(start?.active ?? true);
+  const [kinds, setKinds] = useState<ProviderKind[]>(start?.kinds ?? []);
+  const [assetTypes, setAssetTypes] = useState<AssetType[]>(start?.asset_types ?? []);
   const [rules, setRules] = useState<RulesText>(() =>
-    rulesToText(provider?.match_rules ?? EMPTY_RULES),
+    rulesToText(start?.match_rules ?? EMPTY_RULES),
   );
-  const [channels, setChannels] = useState<ProviderChannel[]>(provider?.channels ?? []);
-  const [notes, setNotes] = useState(provider?.notes ?? "");
+  const [channels, setChannels] = useState<ProviderChannel[]>(start?.channels ?? []);
+  const [notes, setNotes] = useState(start?.notes ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,7 +134,7 @@ function ProviderForm({
         ns_suffixes: textToList(rules.ns_suffixes),
         mx_suffixes: textToList(rules.mx_suffixes),
         host_suffixes: textToList(rules.host_suffixes),
-        platforms: textToList(rules.platforms),
+        platforms: textToList(rules.platforms, true),
         tlds: textToList(rules.tlds),
       },
       channels: channels.filter((c) => c.value.trim()),
@@ -159,8 +170,11 @@ function ProviderForm({
       <DialogHeader>
         <DialogTitle>{provider ? "Editar proveedor" : "Nuevo proveedor"}</DialogTitle>
         <DialogDescription>
-          Las reglas sirven para reconocerlo en los activos; sus canales se proponen en las vías de
-          takedown.
+          {initial && provider
+            ? "Se han añadido el tipo, las reglas y los canales descubiertos en el activo: revisa y guarda."
+            : initial
+              ? "Rellenado con lo descubierto en el activo: revisa el nombre, completa los canales y guárdalo para que se reconozca en adelante."
+              : "Las reglas sirven para reconocerlo en los activos; sus canales se proponen en las vías de takedown."}
         </DialogDescription>
       </DialogHeader>
 

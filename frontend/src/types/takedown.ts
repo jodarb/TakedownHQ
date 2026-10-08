@@ -1,5 +1,6 @@
 // Contratos de las vías de takedown. Mantener sincronizado con backend/app/schemas/takedown.py.
 import type { AssetNature } from "./assets";
+import type { ProviderCreate } from "./providers";
 
 /** schemas/takedown.py → RouteKind */
 export type RouteKind =
@@ -13,7 +14,7 @@ export type RouteKind =
   | "domain"
   | "blocklist";
 
-/** schemas/takedown.py → ChannelKind */
+/** schemas/provider.py → ChannelKind */
 export type ChannelKind = "email" | "form" | "phone" | "web";
 
 /** schemas/takedown.py → TakedownChannel */
@@ -30,6 +31,10 @@ export interface TakedownRoute {
   kind: RouteKind;
   /** 1 = la más recomendable; las complementarias (bloqueo) van al final. */
   priority: number;
+  /** Otros servicios del mismo proveedor fusionados en esta vía (p. ej. hosting que también da DNS). */
+  also_kinds: RouteKind[];
+  /** Con qué se identificó: claves de herramienta («whois», «dns», «hosting»…) o «catalog». */
+  found_by: string[];
   provider: string | null;
   /** Proveedor reconocido en el catálogo. */
   provider_id: string | null;
@@ -42,13 +47,20 @@ export interface TakedownRoute {
   via_asset_value: string | null;
   /** Dominio que conviene registrar como activo (kind «domain»). */
   suggest_domain: string | null;
+  /**
+   * Proveedor descubierto que no está en el catálogo: datos para darlo de alta (nombre, tipo,
+   * regla para reconocerlo y canales conocidos). Solo cuando `provider_id` es null.
+   */
+  suggest_provider: ProviderCreate | null;
+  /** Proveedor del catálogo con nombre equivalente: se propone añadirle lo descubierto. */
+  suggest_existing_provider_id: string | null;
+  suggest_existing_provider: string | null;
 }
 
 /** schemas/takedown.py → TakedownContext */
 export interface TakedownContext {
+  /** La que fijó el analista; nunca se deduce (null = indeterminada). */
   nature: AssetNature | null;
-  /** La naturaleza no la fijó el analista: se deduce de la antigüedad del dominio. */
-  nature_inferred: boolean;
   domain_age_days: number | null;
   recently_registered: boolean | null;
   resolves: boolean | null;
@@ -59,7 +71,10 @@ export interface TakedownContext {
 export interface TakedownRoutes {
   applicable: boolean;
   context: TakedownContext | null;
+  /** Solo las vías con al menos un canal de reporte del proveedor (catálogo o herramientas). */
   routes: TakedownRoute[];
+  /** Proveedores identificados sin canal de reporte: no se proponen, solo se pueden catalogar. */
+  without_channel: TakedownRoute[];
   /** Claves de herramientas que conviene ejecutar para completar las vías. */
   missing_tools: string[];
 }

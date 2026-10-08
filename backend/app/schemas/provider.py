@@ -1,11 +1,13 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.asset import AssetType
 from app.models.provider import ProviderKind
-from app.schemas.takedown import ChannelKind
+
+ChannelKind = Literal["email", "form", "phone", "web"]
 
 
 def _clean_names(values: list[str]) -> list[str]:

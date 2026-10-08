@@ -1,14 +1,21 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Download, FileText, Loader2, Upload } from "lucide-react";
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { Download, FileText, Loader2, Upload, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatBytes, formatUtc } from "@/lib/utils";
+import { cn, formatBytes, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, type Evidence } from "@/types/evidence";
+
+/**
+ * Campos a rellenar: fondo blanco (también en oscuro) para distinguirlos de la caja, y el texto
+ * de ejemplo en cursiva.
+ */
+const FIELD =
+  "border-zinc-300 bg-white text-zinc-900 shadow-sm placeholder:text-zinc-400 placeholder:italic dark:border-zinc-300 dark:bg-white dark:text-zinc-900";
 
 /**
  * Evidencias del activo: subida de un fichero con título y nota, y debajo el listado de lo
@@ -24,6 +31,32 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  function onDragOver(e: DragEvent<HTMLElement>) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+  }
+
+  function onDrop(e: DragEvent<HTMLElement>) {
+    e.preventDefault();
+    setDragging(false);
+    const dropped = e.dataTransfer.files[0];
+    if (!dropped) return;
+    setFile(dropped);
+    setError(
+      e.dataTransfer.files.length > 1
+        ? "Solo se sube un fichero cada vez: se ha tomado el primero."
+        : null,
+    );
+  }
+
+  function clearFile() {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +89,7 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
       setFile(null);
       setTitle("");
       setNote("");
-      if (fileInput.current) fileInput.current.value = "";
+      clearFile();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -72,18 +105,67 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <form onSubmit={onSubmit} className="grid gap-3 rounded-md border bg-muted/30 p-3">
+        {/* Se puede soltar el fichero en cualquier punto del formulario, no solo en su campo: así
+            el navegador no abre por error un fichero que caiga fuera (puede ser malicioso). */}
+        <form
+          onSubmit={onSubmit}
+          onDragOver={onDragOver}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+          }}
+          onDrop={onDrop}
+          className="grid gap-3 rounded-md border bg-muted/30 p-3"
+        >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-file`} className="text-xs">
                 Fichero
               </Label>
-              <Input
+              {/* Campo del fichero: muestra el elegido o el que se suelta; al pulsarlo abre el selector. */}
+              <label
+                htmlFor={`${id}-file`}
+                className={cn(
+                  "flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-1.5 text-xs",
+                  FIELD,
+                  dragging && "border-primary bg-primary/10 ring-2 ring-primary/40 dark:bg-white",
+                )}
+              >
+                <Upload className="size-4 shrink-0 text-zinc-500" />
+                {file ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="truncate font-mono">{file.name}</span>
+                    <span className="shrink-0 text-zinc-500">{formatBytes(file.size)}</span>
+                  </span>
+                ) : (
+                  <span className="flex-1 text-zinc-400 italic">
+                    {dragging
+                      ? "Suelta el fichero aquí"
+                      : "Arrastra un fichero o pulsa para elegirlo"}
+                  </span>
+                )}
+                {file && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      clearFile();
+                    }}
+                    className="shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+                    aria-label="Quitar fichero"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </label>
+              <input
                 id={`${id}-file`}
                 ref={fileInput}
                 type="file"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="text-xs"
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null);
+                  setError(null);
+                }}
+                className="sr-only"
               />
             </div>
             <div className="grid gap-1.5">
@@ -95,7 +177,8 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={EVIDENCE_TITLE_MAX}
-                placeholder="Captura del formulario de login"
+                placeholder="Ejemplo: Captura de la web falsa"
+                className={FIELD}
               />
             </div>
           </div>
@@ -109,7 +192,8 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
               onChange={(e) => setNote(e.target.value)}
               maxLength={EVIDENCE_NOTE_MAX}
               rows={2}
-              placeholder="Origen, contexto, qué demuestra…"
+              placeholder="Ejemplo: Pide los datos de la tarjeta"
+              className={FIELD}
             />
           </div>
           {error && <p className="text-xs text-destructive">{error}</p>}

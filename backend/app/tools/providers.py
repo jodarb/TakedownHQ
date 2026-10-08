@@ -38,9 +38,12 @@ ICANN_COMPLAINT = Channel(
 )
 
 
+IANA_TLD_PREFIX = "https://www.iana.org/domains/root/db/"
+
+
 def iana_tld_page(tld: str) -> Channel:
     return Channel(
         "web",
-        f"https://www.iana.org/domains/root/db/{tld}.html",
+        f"{IANA_TLD_PREFIX}{tld}.html",
         f"Ficha del TLD .{tld} en IANA (operador del registro y contactos)",
     )

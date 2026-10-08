@@ -24,6 +24,23 @@ Aplicación web para gestionar takedowns de dominios, URLs, perfiles de redes so
 
 Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBWebAppTemplate).
 
+## Qué hace
+
+- **Activos:** dominios, URLs, IPs, perfiles y publicaciones de RRSS, apps, correos, teléfonos y anuncios. Alta rápida desde la barra lateral, normalización (admite valores *defanged*), clientes, naturaleza y ciclo de vida (detectado → confirmado → solicitado → retirado, con rechazado, reactivado y descartado). Todo cambio de estado, cliente o naturaleza queda en el historial con su timestamp UTC.
+- **Herramientas automáticas** (Celery, al registrar, al cambiar de estado, periódicas o a mano):
+  - WHOIS (RDAP)
+  - Subdominios (Certificate Transparency)
+  - Registros DNS
+  - Hosting (IP, ASN y abuso por RDAP)
+  - Webs y capturas: cada visita se hace en un contenedor efímero y aislado, y detecta cambios en la web.
+- **Vías de takedown:** a partir de lo que encuentran las herramientas y de la naturaleza del activo, propone a quién denunciar y en qué orden:
+  - Registrador, hosting/CDN, DNS, registro del TLD y listas de bloqueo, con sus canales de abuso.
+  - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.
+- **Catálogo de proveedores:** canales de denuncia y reglas para reconocerlos (IANA ID, ASN, sufijos de NS/MX/host, plataforma, TLD). Los proveedores descubiertos se añaden con un clic desde las vías.
+- **Evidencias:** ficheros con título y nota por activo (hasta 50 MB, con SHA-256). Se descargan siempre como adjunto, nunca se abren en el navegador.
+
+## Stack
+
 - **Backend:** FastAPI · Pydantic v2 · SQLAlchemy 2 (async) · Alembic · PostgreSQL 16
 - **Tareas en segundo plano:** Celery + Redis
 - **Frontend:** React 19 · TypeScript (strict) · Vite · Tailwind CSS v4 · shadcn/ui
@@ -49,6 +66,10 @@ docker compose up -d --build
 
 Las migraciones se aplican solas al arrancar el backend.
 
+El catálogo de proveedores se precarga con 30 proveedores conocidos en una base de datos nueva (migración `0008`); se edita en **Proveedores**.
+
+Las evidencias se guardan en el volumen `evidence` y las capturas web en `captures`; `docker compose down -v` los borra junto con la base de datos.
+
 La herramienta de capturas web crea un contenedor efímero por cada visita. Para ello el servicio `capture-launcher` monta el socket de Docker (`/var/run/docker.sock`), y es el único que lo hace. La primera vez se descarga la imagen de Chromium y Playwright, de alrededor de 2 GB. Más detalles en [CLAUDE.md](CLAUDE.md).
 
 ## Modelos y migraciones
@@ -59,7 +80,9 @@ Crea los modelos en `backend/app/models/`, impórtalos en `models/__init__.py` y
 docker compose up -d
 docker compose exec backend alembic revision --autogenerate -m "descripción del cambio"
 docker compose restart backend   # aplica la migración al arrancar
-``` `docker compose exec backend alembic check` confirma que modelos y migraciones están sincronizados.
+```
+
+`docker compose exec backend alembic check` confirma que modelos y migraciones están sincronizados.
 
 ## Comandos habituales
 

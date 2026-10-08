@@ -45,6 +45,31 @@ export interface ProviderCreate {
   active: boolean;
 }
 
+/**
+ * Añade a un proveedor lo descubierto en una vía de takedown: tipos, reglas y canales que no
+ * tenga. Conserva su nombre, notas, estado y tipos de activo.
+ */
+export function mergeProvider(base: ProviderCreate, found: ProviderCreate): ProviderCreate {
+  const union = <T>(a: T[], b: T[]) => [...a, ...b.filter((v) => !a.includes(v))];
+  const rules = { ...base.match_rules };
+  for (const key of Object.keys(rules) as (keyof ProviderMatchRules)[]) {
+    (rules[key] as (string | number)[]) = union<string | number>(
+      base.match_rules[key],
+      found.match_rules[key],
+    );
+  }
+  const known = new Set(base.channels.map((c) => c.value.toLowerCase()));
+  return {
+    ...base,
+    kinds: union(base.kinds, found.kinds),
+    match_rules: rules,
+    channels: [
+      ...base.channels,
+      ...found.channels.filter((c) => !known.has(c.value.toLowerCase())),
+    ],
+  };
+}
+
 /** schemas/provider.py → ProviderRead */
 export interface ProviderRead extends ProviderCreate {
   id: string;
