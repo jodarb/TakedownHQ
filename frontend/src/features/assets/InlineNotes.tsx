@@ -77,7 +77,7 @@ export function InlineNotes({ notes, onSave }: InlineNotesProps) {
       aria-label="Editar notas"
     >
       {notes ? (
-        <span className="min-w-0 flex-1 text-sm whitespace-pre-wrap">{notes}</span>
+        <span className="min-w-0 flex-1 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{notes}</span>
       ) : (
         <span className="flex-1 text-sm text-muted-foreground italic">Añadir notas…</span>
       )}

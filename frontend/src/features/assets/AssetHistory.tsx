@@ -10,7 +10,7 @@ export function AssetHistory({ changes }: { changes: AssetStatusChange[] }) {
   return (
     <ol className="grid gap-4 border-l pl-4">
       {changes.map((c) => (
-        <li key={c.id} className="relative grid gap-1.5">
+        <li key={c.id} className="relative grid min-w-0 gap-1.5">
           <span
             aria-hidden
             className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-muted-foreground"
@@ -27,7 +27,7 @@ export function AssetHistory({ changes }: { changes: AssetStatusChange[] }) {
             )}
             <AssetStatusBadge status={c.to_status} />
           </div>
-          {c.note && <p className="text-xs whitespace-pre-wrap">{c.note}</p>}
+          {c.note && <p className="min-w-0 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{c.note}</p>}
         </li>
       ))}
     </ol>

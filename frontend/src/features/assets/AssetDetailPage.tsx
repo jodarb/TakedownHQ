@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Building2, Loader2 } from "lucide-react";
+import { ArrowLeft, Building2, Fingerprint, Loader2 } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
 import { SearchableSelect } from "@/components/common/SearchableSelect";
@@ -49,6 +49,8 @@ import { backSearch } from "./useAssetFilters";
 
 /** Valor de los desplegables para «sin cliente» / «sin determinar». */
 const NONE = "none";
+/** Máximo de la nota de un cambio de estado (STATUS_NOTE_MAX en backend/app/schemas/asset.py). */
+const STATUS_NOTE_MAX = 500;
 
 interface AssetDetailPageProps {
   clients: ClientRead[];
@@ -184,20 +186,53 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               {shown}
               <CopyButton value={asset.value} className="mt-1" />
             </h2>
-            <div className="flex flex-wrap items-center gap-4">
+            {/* Cliente y naturaleza se cambian aquí: al pulsar el valor se abre un desplegable con
+                buscador. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-base">
               <AssetStatusBadge status={asset.status} className="px-3 py-1 text-sm" />
-              {asset.client ? (
-                <Link
-                  to={`/?client=${asset.client.id}`}
-                  className="flex items-center gap-1.5 text-base hover:underline"
-                >
-                  <Building2 className="size-4 text-muted-foreground" />
-                  {asset.client.name}
-                </Link>
-              ) : (
-                <span className="text-base text-muted-foreground">Sin cliente</span>
-              )}
+              <SearchableSelect
+                value={asset.client?.id ?? NONE}
+                options={[
+                  { value: NONE, label: "Sin cliente", muted: true },
+                  ...clients.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+                onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}
+                searchPlaceholder="Buscar cliente…"
+                emptyText="Ningún cliente coincide."
+                ariaLabel="Cambiar cliente"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Building2 className="size-4 shrink-0 text-muted-foreground" />
+                  {asset.client?.name ?? <span className="text-muted-foreground">Sin cliente</span>}
+                </span>
+              </SearchableSelect>
+              <SearchableSelect
+                value={asset.nature ?? NONE}
+                options={[
+                  { value: NONE, label: "Sin determinar", muted: true },
+                  ...ASSET_NATURES.map((n) => ({
+                    value: n,
+                    label: ASSET_NATURE_META[n].label,
+                    description: ASSET_NATURE_META[n].description,
+                  })),
+                ]}
+                onSelect={(v) =>
+                  patchFromSelect({ nature: v === NONE ? null : (v as AssetNature) })
+                }
+                searchPlaceholder="Buscar naturaleza…"
+                ariaLabel="Cambiar naturaleza"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Fingerprint className="size-4 shrink-0 text-muted-foreground" />
+                  {asset.nature ? (
+                    ASSET_NATURE_META[asset.nature].label
+                  ) : (
+                    <span className="text-muted-foreground">Naturaleza sin determinar</span>
+                  )}
+                </span>
+              </SearchableSelect>
             </div>
+            {patchError && <p className="text-sm text-destructive">{patchError}</p>}
           </header>
 
           {/* Caja de acción: fondo con el tono primario para distinguirla de las informativas. */}
@@ -220,7 +255,6 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               </CardHeader>
               {/* Dos columnas solo si la caja es ancha (container query), si no apiladas. */}
               <CardContent className="@container">
-                {patchError && <p className="mb-3 text-sm text-destructive">{patchError}</p>}
                 <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
                   <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
                     <Field label="Tipo">{meta.label}</Field>
@@ -305,45 +339,6 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                         />
                       </Field>
                     )}
-                    <Field label="Cliente">
-                      <SearchableSelect
-                        value={asset.client?.id ?? NONE}
-                        options={[
-                          { value: NONE, label: "Sin cliente", muted: true },
-                          ...clients.map((c) => ({ value: c.id, label: c.name })),
-                        ]}
-                        onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}
-                        searchPlaceholder="Buscar cliente…"
-                        emptyText="Ningún cliente coincide."
-                        ariaLabel="Cambiar cliente"
-                      >
-                        {asset.client?.name ?? <Empty text="Sin cliente" />}
-                      </SearchableSelect>
-                    </Field>
-                    <Field label="Naturaleza">
-                      <SearchableSelect
-                        value={asset.nature ?? NONE}
-                        options={[
-                          { value: NONE, label: "Sin determinar", muted: true },
-                          ...ASSET_NATURES.map((n) => ({
-                            value: n,
-                            label: ASSET_NATURE_META[n].label,
-                            description: ASSET_NATURE_META[n].description,
-                          })),
-                        ]}
-                        onSelect={(v) =>
-                          patchFromSelect({ nature: v === NONE ? null : (v as AssetNature) })
-                        }
-                        searchPlaceholder="Buscar naturaleza…"
-                        ariaLabel="Cambiar naturaleza"
-                      >
-                        {asset.nature ? (
-                          ASSET_NATURE_META[asset.nature].label
-                        ) : (
-                          <Empty text="Sin determinar" />
-                        )}
-                      </SearchableSelect>
-                    </Field>
                     <DateField label="Detección (UTC)" iso={asset.detected_at} />
                     <Field label="Notas">
                       <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
@@ -388,7 +383,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               <CardHeader>
                 <CardTitle className="text-sm">Historial de estados</CardTitle>
               </CardHeader>
-              <CardContent className="min-h-0 flex-1 overflow-y-auto">
+              <CardContent className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
                 <AssetHistory changes={changes} />
               </CardContent>
             </Card>
@@ -507,10 +502,18 @@ function StatusChangeForm({
       <Input
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Nota (opcional), p. ej. ticket #1234"
+        maxLength={STATUS_NOTE_MAX}
+        placeholder={`Nota (opcional, máx ${STATUS_NOTE_MAX}), p. ej. ticket #1234`}
         aria-label="Nota del cambio de estado (opcional)"
         className="border-note-border bg-note text-note-foreground shadow-sm placeholder:text-note-foreground/55 dark:bg-note"
       />
+      <p
+        className={`-mt-1 text-right font-mono text-xs ${
+          note.length >= STATUS_NOTE_MAX ? "text-warning" : "text-muted-foreground"
+        }`}
+      >
+        {note.length} / {STATUS_NOTE_MAX}
+      </p>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </form>
   );

@@ -21,7 +21,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Edición de activos:** no hay edición completa ni borrado, ni en la UI ni en la API (no hay `PUT` ni `DELETE`).
   - Tras el alta solo cambian el **estado** (`POST /assets/{id}/status`, con historial) y el **cliente**, la **naturaleza** y las **notas** (`PATCH /assets/{id}`, que aplica solo los campos enviados).
   - El resto de propiedades las rellenan las herramientas.
-  - En el detalle, cliente y naturaleza se cambian pulsando su valor, que abre un desplegable con buscador (`components/common/SearchableSelect.tsx`). Las notas se muestran siempre, aunque estén vacías, y se editan al pulsarlas.
+  - En la cabecera del detalle (no en «Detalles»), cliente y naturaleza se cambian pulsando su valor, que abre un desplegable con buscador y scroll (`components/common/SearchableSelect.tsx`). Las notas se muestran siempre, aunque estén vacías, y se editan al pulsarlas.
 - **Fechas del activo** (todas en UTC):
   - `created_at`: alta en la app.
   - `detected_at`: detección, opcional.
@@ -34,7 +34,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Registros DNS** (`dns_records`): solo para dominios. Diccionario tipo → valores (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA). `{}` significa que no resuelve (NXDOMAIN). Lo rellena la herramienta «dns».
 - **Ciclo de vida** (`AssetStatus`): `detected` (Detectado) → `confirmed` (Confirmado) → `requested` (Solicitado) → `taken_down` (Retirado), con las ramas `rejected` (Rechazado), `reactivated` (Reactivado, cuando vuelve a estar en línea tras retirarse) y `discarded` (Descartado, falso positivo).
   - Las transiciones son libres.
-  - El estado nunca se cambia con el PUT del activo, sino con `POST /assets/{id}/status`, que anota cada cambio con nota opcional en `asset_status_changes`.
+  - El estado se cambia con `POST /assets/{id}/status`, que anota cada cambio en `asset_status_changes` con una nota opcional de hasta 500 caracteres (`STATUS_NOTE_MAX`). En la UI las notas se ajustan al ancho de la caja y crecen solo en vertical.
   - El alta crea la primera entrada del historial.
 - **Vistas (react-router):**
   - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.

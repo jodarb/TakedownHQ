@@ -265,7 +265,7 @@ export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps)
         )}
       </div>
       {last?.note && last.to_status === status && (
-        <p className="-mt-2 text-sm whitespace-pre-wrap text-muted-foreground">“{last.note}”</p>
+        <p className="-mt-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">“{last.note}”</p>
       )}
     </div>
   );

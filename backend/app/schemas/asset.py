@@ -143,9 +143,13 @@ class AssetPatch(BaseModel):
         return self
 
 
+# Tamaño máximo de la nota de un cambio de estado (ticket, contacto y una explicación breve).
+STATUS_NOTE_MAX = 500
+
+
 class AssetStatusUpdate(BaseModel):
     status: AssetStatus
-    note: str | None = Field(default=None, max_length=10_000)
+    note: str | None = Field(default=None, max_length=STATUS_NOTE_MAX)
 
 
 class AssetStatusChangeRead(BaseModel):
