@@ -73,8 +73,9 @@ async def get_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> 
 async def patch_asset(
     asset_id: uuid.UUID, data: AssetPatch, db: AsyncSession = Depends(get_db)
 ) -> AssetRead:
-    """Cambia el cliente, la naturaleza o las notas (solo los campos enviados). El resto de
-    propiedades no se editan: el estado tiene su endpoint y las demás las rellenan herramientas."""
+    """Cambia el cliente, la naturaleza, las notas o la fecha de detección (solo los campos
+    enviados). El resto de propiedades no se editan: el estado tiene su endpoint y las demás las
+    rellenan herramientas."""
     asset = await _get_asset_or_404(asset_id, db)
     try:
         asset = await asset_service.patch_asset(db, asset, data)

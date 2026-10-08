@@ -87,8 +87,8 @@ def _check_past(value: datetime | None, label: str) -> None:
 
 class AssetUpdate(BaseModel):
     """Campos de un activo comunes al alta (AssetCreate). Tras el alta solo se modifican el cliente,
-    la naturaleza y las notas (AssetPatch), el estado (con historial) y lo que rellenan las
-    herramientas."""
+    la naturaleza, las notas y la fecha de detección (AssetPatch), el estado (con historial) y lo
+    que rellenan las herramientas."""
 
     type: AssetType
     value: str = Field(min_length=1, max_length=4096)
@@ -135,11 +135,13 @@ class AssetPatch(BaseModel):
     client_id: uuid.UUID | None = None
     nature: AssetNature | None = None
     notes: str | None = Field(default=None, max_length=10_000)
+    detected_at: datetime | None = None
 
     @model_validator(mode="after")
-    def clean_notes(self) -> "AssetPatch":
+    def clean(self) -> "AssetPatch":
         if "notes" in self.model_fields_set:
             self.notes = (self.notes or "").strip() or None
+        _check_past(self.detected_at, "Detección")
         return self
 
 

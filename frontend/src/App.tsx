@@ -2,7 +2,7 @@
 // el detalle de uno (/assets/:assetId), el catálogo de proveedores (/providers) o la
 // configuración de herramientas (/tools).
 import type { ReactNode } from "react";
-import { BookUser, Layers, ShieldX, Wrench } from "lucide-react";
+import { BookUser, Layers, Wrench } from "lucide-react";
 import {
   Link,
   NavLink,
@@ -46,9 +46,8 @@ export default function App() {
     <div className="flex h-dvh flex-col">
       <header className="flex h-16 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
         <Link to="/" className="flex min-w-0 items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-info text-primary-foreground shadow-md shadow-primary/20">
-            <ShieldX className="size-5" />
-          </div>
+          {/* Logo: frontend/public/logo.png (se sirve en /logo.png). */}
+          <img src="/logo.png" alt="" className="size-9 shrink-0 rounded-lg object-cover" />
           <div className="min-w-0">
             <h1 className="text-lg font-semibold tracking-tight">TakedownHQ</h1>
             <p className="hidden truncate text-xs text-muted-foreground sm:block">

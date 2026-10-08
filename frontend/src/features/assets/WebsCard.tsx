@@ -26,6 +26,9 @@ const HISTORY_PAGE = 5;
 
 interface WebsCardProps {
   assetId: string;
+  /** Última captura por host (`GET /assets/{id}/web-hosts`), cargada en el detalle del activo. */
+  hosts: WebHostSummary[] | null;
+  error: string | null;
   /** Cambia cuando el activo se actualiza (p. ej. al terminar la herramienta «web»). */
   refreshKey: unknown;
 }
@@ -34,25 +37,8 @@ interface WebsCardProps {
  * Webs del dominio y sus subdominios (herramienta «web»): última captura por host, cadena de
  * redirecciones, cambios detectados e historial de capturas.
  */
-export function WebsCard({ assetId, refreshKey }: WebsCardProps) {
-  const [hosts, setHosts] = useState<WebHostSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function WebsCard({ assetId, hosts, error, refreshKey }: WebsCardProps) {
   const [preview, setPreview] = useState<WebCapture | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    assetsApi
-      .webHosts(assetId)
-      .then((res) => {
-        if (!cancelled) setHosts(res);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [assetId, refreshKey]);
 
   const withWeb = hosts?.filter((h) => h.latest.reachable) ?? [];
   const withoutWeb = hosts?.filter((h) => !h.latest.reachable) ?? [];

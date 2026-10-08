@@ -54,6 +54,8 @@ export interface AssetPatch {
   client_id?: string | null;
   nature?: AssetNature | null;
   notes?: string | null;
+  /** ISO 8601 (UTC). */
+  detected_at?: string | null;
 }
 
 /** schemas/asset.py → AssetStatusUpdate */

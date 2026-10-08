@@ -26,6 +26,7 @@ import type {
 } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
+import type { WebHostSummary } from "@/types/webCaptures";
 
 import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
@@ -37,6 +38,7 @@ import { AssetStatusBadge } from "./AssetStatusBadge";
 import { AssetStatusDiagram } from "./AssetStatusDiagram";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
+import { InlineDateTime } from "./InlineDateTime";
 import { InlineNotes } from "./InlineNotes";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
@@ -71,6 +73,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [patchError, setPatchError] = useState<string | null>(null);
+  const [webHosts, setWebHosts] = useState<WebHostSummary[] | null>(null);
+  const [webHostsError, setWebHostsError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,6 +104,26 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     };
   }, [assetId, version]);
 
+  // Última captura por host (herramienta «web»): la usan los recuentos de «Detalles» y la caja
+  // de Webs. Se recarga cuando cambia el activo, como el resto de cajas.
+  const isDomain = asset?.type === "domain";
+  const assetUpdatedAt = asset?.updated_at;
+  useEffect(() => {
+    if (!isDomain) return;
+    let cancelled = false;
+    assetsApi
+      .webHosts(assetId)
+      .then((res) => {
+        if (!cancelled) setWebHosts(res);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setWebHostsError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId, isDomain, assetUpdatedAt]);
+
   useEffect(() => {
     toolsApi
       .list()
@@ -121,7 +145,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     onChange();
   }
 
-  /** Cliente, naturaleza o notas: lo único editable del activo (además del estado). */
+  /** Cliente, naturaleza, notas o detección: lo único editable del activo (además del estado). */
   async function patchAsset(data: AssetPatch) {
     if (!asset) return;
     setPatchError(null);
@@ -233,6 +257,10 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               </SearchableSelect>
             </div>
             {patchError && <p className="text-sm text-destructive">{patchError}</p>}
+            {/* Notas: siempre visibles, aunque estén vacías; se editan al pulsarlas. */}
+            <div className="max-w-3xl">
+              <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
+            </div>
           </header>
 
           {/* Caja de acción: fondo con el tono primario para distinguirla de las informativas. */}
@@ -339,13 +367,26 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                         />
                       </Field>
                     )}
-                    <DateField label="Detección (UTC)" iso={asset.detected_at} />
-                    <Field label="Notas">
-                      <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
-                    </Field>
+                    {asset.type === "domain" && (
+                      <>
+                        <Field label="Webs">
+                          <WebCount hosts={webHosts} count={countWebs(webHosts, false)} />
+                        </Field>
+                        <Field label="Webs con código válido">
+                          <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
+                        </Field>
+                      </>
+                    )}
                   </dl>
                   <dl className="grid content-start gap-x-6 gap-y-3 border-t pt-5 sm:grid-cols-[150px_1fr] @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-10">
                     <DateField label="Registro (UTC)" iso={asset.created_at} />
+                    <Field label="Detección (UTC)">
+                      <InlineDateTime
+                        iso={asset.detected_at}
+                        onSave={(detected_at) => patchAsset({ detected_at })}
+                        ariaLabel="Editar fecha de detección"
+                      />
+                    </Field>
                     {asset.type === "domain" && (
                       <DateField
                         label="Creación WHOIS (UTC)"
@@ -399,7 +440,14 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
         />
 
         {/* Webs del dominio y sus subdominios (herramienta «web») */}
-        {asset.type === "domain" && <WebsCard assetId={asset.id} refreshKey={asset.updated_at} />}
+        {asset.type === "domain" && (
+          <WebsCard
+            assetId={asset.id}
+            hosts={webHosts}
+            error={webHostsError}
+            refreshKey={asset.updated_at}
+          />
+        )}
 
         {/* 4. Herramientas aplicables al tipo de activo */}
         <section className="grid gap-3" aria-labelledby="asset-tools-title">
@@ -517,6 +565,26 @@ function StatusChangeForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
     </form>
   );
+}
+
+/**
+ * Hosts con web en su última captura; con `validOnly`, solo los que acaban (tras seguir las
+ * redirecciones) en un código 2xx.
+ */
+function countWebs(hosts: WebHostSummary[] | null, validOnly: boolean): number | null {
+  if (!hosts) return null;
+  return hosts.filter(
+    ({ latest }) =>
+      latest.reachable &&
+      (!validOnly ||
+        (latest.status_code !== null && latest.status_code >= 200 && latest.status_code < 300)),
+  ).length;
+}
+
+function WebCount({ hosts, count }: { hosts: WebHostSummary[] | null; count: number | null }) {
+  if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  if (hosts.length === 0) return <span className="text-muted-foreground">Sin analizar</span>;
+  return <span className="font-medium">{(count ?? 0).toLocaleString("es-ES")}</span>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

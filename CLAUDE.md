@@ -19,18 +19,18 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Clientes** (`models/client.py`): nombre único y notas. No se pueden borrar si tienen activos.
 - **Activos** (`models/asset.py`): tipo, valor, plataforma opcional (Instagram, Google Play, WhatsApp…), cliente opcional y notas. Un mismo `(tipo, valor, cliente)` no se repite.
 - **Edición de activos:** no hay edición completa ni borrado, ni en la UI ni en la API (no hay `PUT` ni `DELETE`).
-  - Tras el alta solo cambian el **estado** (`POST /assets/{id}/status`, con historial) y el **cliente**, la **naturaleza** y las **notas** (`PATCH /assets/{id}`, que aplica solo los campos enviados).
+  - Tras el alta solo cambian el **estado** (`POST /assets/{id}/status`, con historial) y el **cliente**, la **naturaleza**, las **notas** y la **fecha de detección** (`PATCH /assets/{id}`, que aplica solo los campos enviados).
   - El resto de propiedades las rellenan las herramientas.
-  - En la cabecera del detalle (no en «Detalles»), cliente y naturaleza se cambian pulsando su valor, que abre un desplegable con buscador y scroll (`components/common/SearchableSelect.tsx`). Las notas se muestran siempre, aunque estén vacías, y se editan al pulsarlas.
+  - En la cabecera del detalle (no en «Detalles»), cliente y naturaleza se cambian pulsando su valor, que abre un desplegable con buscador y scroll (`components/common/SearchableSelect.tsx`). Las notas van también en la cabecera, debajo del estado y el cliente (no en «Detalles»); se muestran siempre, aunque estén vacías, y se editan al pulsarlas.
 - **Fechas del activo** (todas en UTC):
   - `created_at`: alta en la app.
-  - `detected_at`: detección, opcional.
+  - `detected_at`: detección, opcional. En el detalle va con el resto de fechas y se edita al pulsarla (`InlineDateTime`); vaciarla la borra. No puede estar en el futuro.
   - `whois_created_at`: creación del dominio según WHOIS. Solo para el tipo dominio. La rellena la herramienta WHOIS (RDAP) o se introduce a mano.
 - **Registrador** (`registrar`): solo para dominios. Lo rellena o corrige la herramienta WHOIS (RDAP) o se introduce a mano. Entra en la búsqueda de texto. En el detalle sustituye a «Plataforma», que los dominios no usan.
 - **Subdominios** (`subdomain_count` y `subdomains`): solo para dominios. Los rellena la herramienta «subdomains». `AssetRead` lleva solo el recuento; el listado (hasta 5.000) se pide con `GET /assets/{id}/subdomains`. En el detalle, el número se despliega para ver el listado.
 - **Contacto del registrador** (`registrar_iana_id`, `registrar_abuse_email`, `registrar_abuse_phone`): solo para dominios. Los rellena WHOIS a partir de la entidad `registrar` de RDAP y su contacto `abuse`, obligatorio en gTLD.
 - **Hosting** (`hosting`): solo para dominios. Lista de IPs, cada una con su ASN, red, organización, país, CIDR, contacto de abuso y CDN si lo hay. `[]` significa que no resuelve. Lo rellena la herramienta «hosting».
-- **Webs** (`websites`): solo para dominios. Lista de hosts (el dominio y sus subdominios) con web en la última ejecución de «web». Cada visita queda en la tabla `web_captures`, con su cadena de redirecciones, huellas, captura y cambio detectado.
+- **Webs** (`websites`): solo para dominios. Lista de hosts (el dominio y sus subdominios) con web en la última ejecución de «web». Cada visita queda en la tabla `web_captures`, con su cadena de redirecciones, huellas, captura y cambio detectado. En «Detalles», debajo de los subdominios, se muestran el número de hosts con web y el de los que acaban (tras las redirecciones) en un código 2xx, calculados con la última captura de cada host (`GET /assets/{id}/web-hosts`, que el detalle carga una vez y comparte con la caja de Webs).
 - **Registros DNS** (`dns_records`): solo para dominios. Diccionario tipo → valores (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA). `{}` significa que no resuelve (NXDOMAIN). Lo rellena la herramienta «dns».
 - **Ciclo de vida** (`AssetStatus`): `detected` (Detectado) → `confirmed` (Confirmado) → `requested` (Solicitado) → `taken_down` (Retirado), con las ramas `rejected` (Rechazado), `reactivated` (Reactivado, cuando vuelve a estar en línea tras retirarse) y `discarded` (Descartado, falso positivo).
   - Las transiciones son libres.

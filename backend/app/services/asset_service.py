@@ -91,8 +91,8 @@ async def create_asset(db: AsyncSession, data: AssetCreate) -> Asset:
 
 
 async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset:
-    """Cliente, naturaleza y notas: los únicos campos editables tras el alta."""
-    fields = data.model_fields_set & {"client_id", "nature", "notes"}
+    """Cliente, naturaleza, notas y fecha de detección: los únicos campos editables tras el alta."""
+    fields = data.model_fields_set & {"client_id", "nature", "notes", "detected_at"}
     if "client_id" in fields:
         await _check_client(db, data.client_id)
     for field in fields:
