@@ -26,7 +26,7 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
 
 ## Qué hace
 
-- **Activos:** dominios, URLs, IPs, perfiles y publicaciones de RRSS, apps, correos, teléfonos y anuncios. Alta rápida desde la barra lateral, normalización (admite valores *defanged*), clientes, naturaleza y ciclo de vida (detectado → confirmado → solicitado → retirado, con rechazado, reactivado y descartado). Todo cambio de estado, cliente o naturaleza queda en el historial con su timestamp UTC.
+- **Activos:** de momento, **dominios y URLs**; el resto de tipos (IPs, perfiles de RRSS, apps, correos, teléfonos, anuncios…) se habilitarán poco a poco. Alta rápida desde la barra lateral, normalización (admite valores *defanged*), clientes, naturaleza y ciclo de vida (detectado → confirmado → solicitado → retirado, con rechazado, reactivado y descartado). Todo cambio de estado, cliente o naturaleza queda en el historial con su timestamp UTC.
 - **Herramientas automáticas** (Celery, al registrar, al cambiar de estado, periódicas o a mano):
   - WHOIS (RDAP)
   - Subdominios (Certificate Transparency)
@@ -38,6 +38,20 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
   - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.
 - **Catálogo de proveedores:** canales de denuncia y reglas para reconocerlos (IANA ID, ASN, sufijos de NS/MX/host, plataforma, TLD). Los proveedores descubiertos se añaden con un clic desde las vías.
 - **Evidencias:** ficheros con título y nota por activo (hasta 50 MB, con SHA-256). Se descargan siempre como adjunto, nunca se abren en el navegador.
+
+## Hoja de ruta
+
+El plan de trabajo está en [docs/PLAN.md](docs/PLAN.md):
+
+1. Comprobación de vida periódica, con sugerencia de «Retirado» o «Reactivado».
+2. Contacto de abuso del registro del TLD.
+3. IOCs con exportación a MISP y OpenCTI.
+4. Análisis de formularios y destinos de los datos del phishing.
+5. Certificado TLS.
+6. Reputación en listas de bloqueo.
+7. Descubrimiento de rutas con diccionario editable.
+8. Dominios parecidos (typosquatting).
+9. Infraestructura relacionada.
 
 ## Stack
 

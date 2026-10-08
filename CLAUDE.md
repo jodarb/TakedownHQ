@@ -46,7 +46,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
   - Barra lateral (en la lista y en el detalle): arriba, **alta rápida de activo** (`features/assets/QuickAssetForm.tsx`: solo tipo y valor; se asigna al cliente seleccionado y abre el detalle del activo creado); debajo, alta y listado de clientes. El alta completa sigue en el botón «Nuevo activo» de la lista.
   - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.
   - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial.
-- **Tipos de activo:** `domain`, `url`, `ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`.
+- **Tipos de activo:** de momento solo se pueden dar de alta **`domain` y `url`** (`ENABLED_ASSET_TYPES` en `models/asset.py` y `ASSET_TYPES` en `features/assets/assetTypes.ts`; `AssetCreate` rechaza el resto). Se irán habilitando uno a uno. Los demás (`ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`) siguen en el enum, en la BD y en el código (normalizadores, vías de plataforma, Hosting para IPs), ocultos. Para habilitar uno: añadirlo a las dos listas y revisar su lógica.
 - **Normalización** (`schemas/asset.py`): el valor se valida y normaliza según el tipo antes de guardarse. Se aceptan valores defanged, que se guardan refanged; los dominios en minúsculas y punycode, las IPs en forma canónica y los teléfonos en formato internacional compacto.
 
 Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `AssetType` en `models/asset.py` (y su normalizador si procede), una migración de Alembic con `ALTER TYPE asset_type ADD VALUE`, y `AssetType` en `types/assets.ts` junto con su entrada en `features/assets/assetTypes.ts`.
@@ -59,7 +59,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - `default_config`: su configuración inicial.
   - `run(AssetSnapshot) -> ToolResult`: síncrono, se ejecuta en el worker y no toca la BD. Devuelve `changes` (propiedades a modificar) y `output` (resumen para la UI).
 - **Configuración** (`tool_configs`, editable en `/tools`): activa o no, disparo al registrar, al cambiar a ciertos estados y ejecución periódica cada N horas. La ejecución manual está siempre disponible en el detalle del activo.
-- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente.
+- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente. Ninguna herramienta trae intervalo por defecto (`schedule_interval_hours` nulo), y ningún resultado cambia ni sugiere el estado del activo: es el bloque 1.1 de [docs/PLAN.md](docs/PLAN.md).
 - **Log de cambios** (`asset_property_changes`): cada propiedad que modifica una herramienta guarda el valor anterior, el nuevo, la herramienta y la ejecución. En la UI, la propiedad muestra el icono de la herramienta mientras conserve ese valor.
 - **Herramientas disponibles:**
   - `whois`, WHOIS (RDAP), para dominios: rellena `whois_created_at` y `registrar` y guarda además expiración, estado y nameservers en la ejecución. Usa el bootstrap RDAP de IANA y, para subdominios, sube al dominio registrado.
@@ -121,6 +121,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 
 ### Pendiente
 
+- **Plan de trabajo de herramientas e IOCs:** [docs/PLAN.md](docs/PLAN.md) (comprobación de vida, abuso del registro del TLD, IOCs con exportación a MISP/OpenCTI, análisis de formularios, TLS, reputación, dirbuster, dominios parecidos e infraestructura relacionada).
 - **Vías de takedown, mejoras detectadas:**
   - Si un registrador está en el catálogo solo por nombre y WHOIS descubre su IANA ID, ofrecer añadirlo a su ficha.
   - En el motor de vías, agrupar por ASN (y no por nombre) las IPs sin proveedor en el catálogo.
@@ -152,7 +153,8 @@ TakedownHQ/
 ├── .env.example
 ├── README.md
 ├── docs/
-│   └── LogoTakedownHQ.png     # Logo original (PNG transparente, 2400×1792)
+│   ├── LogoTakedownHQ.png     # Logo original (PNG transparente, 2400×1792)
+│   └── PLAN.md                # Plan de trabajo de herramientas e IOCs
 ├── backend/
 │   ├── app/
 │   │   ├── api/

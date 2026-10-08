@@ -101,4 +101,8 @@ export const ASSET_TYPE_META: Record<AssetType, AssetTypeMeta> = {
   },
 };
 
-export const ASSET_TYPES = Object.keys(ASSET_TYPE_META) as AssetType[];
+/**
+ * Tipos que se pueden dar de alta y filtrar (ENABLED_ASSET_TYPES en backend/app/models/asset.py).
+ * El resto conservan su entrada en ASSET_TYPE_META, ocultos hasta habilitarlos uno a uno.
+ */
+export const ASSET_TYPES: AssetType[] = ["domain", "url"];

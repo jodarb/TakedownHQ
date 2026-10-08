@@ -27,6 +27,11 @@ class AssetType(str, enum.Enum):
     OTHER = "other"
 
 
+# Tipos que se pueden dar de alta. El resto siguen en el enum (y en la BD) con su lógica, pero
+# ocultos hasta afinarlos uno a uno. Mantener sincronizado con ENABLED_ASSET_TYPES del frontend.
+ENABLED_ASSET_TYPES = frozenset({AssetType.DOMAIN, AssetType.URL})
+
+
 class AssetStatus(str, enum.Enum):
     """Ciclo de vida del activo. Los cambios son libres y quedan en AssetStatusChange."""
 

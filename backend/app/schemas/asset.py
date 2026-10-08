@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.models.asset import AssetNature, AssetStatus, AssetType
+from app.models.asset import ENABLED_ASSET_TYPES, AssetNature, AssetStatus, AssetType
 from app.models.asset_status_change import AssetHistoryField
 from app.schemas.client import ClientRef
 
@@ -128,6 +128,12 @@ class AssetCreate(AssetUpdate):
     """Alta de un activo. `value` se valida y normaliza según `type`."""
 
     status: AssetStatus = AssetStatus.DETECTED
+
+    @model_validator(mode="after")
+    def enabled_type(self) -> "AssetCreate":
+        if self.type not in ENABLED_ASSET_TYPES:
+            raise ValueError("Tipo de activo no disponible todavía: de momento, dominio o URL")
+        return self
 
 
 class AssetPatch(BaseModel):
