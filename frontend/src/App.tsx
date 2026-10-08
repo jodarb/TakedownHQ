@@ -1,29 +1,72 @@
-// Punto de entrada de la UI: clientes a la izquierda, registro de activos a la derecha.
-import { useState } from "react";
-import { ShieldX } from "lucide-react";
+// Punto de entrada de la UI: clientes a la izquierda; a la derecha, la lista de activos (/),
+// el detalle de uno (/assets/:assetId), el catálogo de proveedores (/providers) o la
+// configuración de herramientas (/tools).
+import type { ReactNode } from "react";
+import { BookUser, Layers, ShieldX, Wrench } from "lucide-react";
+import {
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router";
 
 import { HealthIndicator } from "@/components/common/HealthIndicator";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
+import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
+import { AssetsPanel } from "@/features/assets/AssetsPanel";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
 import { useClients } from "@/features/clients/useClients";
-import { AssetsPanel } from "@/features/assets/AssetsPanel";
+import { ProvidersPage } from "@/features/providers/ProvidersPage";
+import { ToolsPage } from "@/features/tools/ToolsPage";
+import { cn } from "@/lib/utils";
 
 export default function App() {
   const { clients, refresh } = useClients();
-  const [clientFilter, setClientFilter] = useState<ClientFilter>("all");
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+
+  const onList = pathname === "/";
+  const showClients = pathname === "/" || pathname.startsWith("/assets/");
+  const clientFilter: ClientFilter | null = onList ? (params.get("client") ?? "all") : null;
+
+  function selectClient(filter: ClientFilter) {
+    // En la lista se conservan el resto de filtros; desde otra vista se vuelve a la lista.
+    const next = new URLSearchParams(onList ? params : undefined);
+    if (filter === "all") next.delete("client");
+    else next.set("client", filter);
+    const search = next.toString();
+    navigate({ pathname: "/", search: search ? `?${search}` : "" }, { replace: onList });
+  }
 
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex h-16 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-info text-primary-foreground shadow-md shadow-primary/20">
-          <ShieldX className="size-5" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight">TakedownHQ</h1>
-          <p className="hidden truncate text-xs text-muted-foreground sm:block">
-            Registro de activos de takedown
-          </p>
-        </div>
+        <Link to="/" className="flex min-w-0 items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-info text-primary-foreground shadow-md shadow-primary/20">
+            <ShieldX className="size-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight">TakedownHQ</h1>
+            <p className="hidden truncate text-xs text-muted-foreground sm:block">
+              Plataforma centralizada de gestión de takedowns
+            </p>
+          </div>
+        </Link>
+        <nav className="ml-4 flex items-center gap-1 sm:ml-8" aria-label="Secciones">
+          <NavItem to="/" icon={<Layers />} active={showClients}>
+            Activos
+          </NavItem>
+          <NavItem to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
+            Proveedores
+          </NavItem>
+          <NavItem to="/tools" icon={<Wrench />} active={pathname === "/tools"}>
+            Herramientas
+          </NavItem>
+        </nav>
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <HealthIndicator />
           <ThemeToggle />
@@ -31,20 +74,61 @@ export default function App() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <aside className="flex max-h-[35dvh] shrink-0 flex-col border-b md:max-h-none md:w-72 md:border-r md:border-b-0">
-          <ClientsSidebar
-            clients={clients}
-            selected={clientFilter}
-            onSelect={setClientFilter}
-            onChange={refresh}
+        {showClients && (
+          <aside className="flex max-h-[35dvh] shrink-0 flex-col border-b md:max-h-none md:w-72 md:border-r md:border-b-0">
+            <ClientsSidebar
+              clients={clients}
+              selected={clientFilter}
+              onSelect={selectClient}
+              onChange={refresh}
+            />
+          </aside>
+        )}
+        <Routes>
+          <Route
+            index
+            element={<AssetsPanel clients={clients ?? []} onChange={() => void refresh()} />}
           />
-        </aside>
-        <AssetsPanel
-          clients={clients ?? []}
-          clientFilter={clientFilter}
-          onChange={() => void refresh()}
-        />
+          <Route
+            path="assets/:assetId"
+            element={<AssetDetailPage clients={clients ?? []} onChange={() => void refresh()} />}
+          />
+          <Route path="providers" element={<ProvidersPage />} />
+          <Route path="tools" element={<ToolsPage />} />
+          <Route
+            path="*"
+            element={
+              <section className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+                Página no encontrada.
+              </section>
+            }
+          />
+        </Routes>
       </div>
     </div>
+  );
+}
+
+interface NavItemProps {
+  to: string;
+  icon: ReactNode;
+  /** Activo calculado fuera: «Activos» también cubre el detalle de un activo. */
+  active: boolean;
+  children: ReactNode;
+}
+
+function NavItem({ to, icon, active, children }: NavItemProps) {
+  return (
+    <NavLink
+      to={to}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground [&>svg]:size-4",
+        active && "bg-accent font-medium text-foreground",
+      )}
+    >
+      {icon}
+      <span className="hidden sm:inline">{children}</span>
+    </NavLink>
   );
 }

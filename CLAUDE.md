@@ -21,25 +21,71 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Fechas del activo** (todas en UTC):
   - `created_at`: alta en la app.
   - `detected_at`: detección, opcional.
-  - `whois_created_at`: creación del dominio según WHOIS. Solo para el tipo dominio y por ahora se introduce a mano.
+  - `whois_created_at`: creación del dominio según WHOIS. Solo para el tipo dominio. La rellena la herramienta WHOIS (RDAP) o se introduce a mano.
+- **Registrador** (`registrar`): solo para dominios. Lo rellena o corrige la herramienta WHOIS (RDAP) o se introduce a mano. Entra en la búsqueda de texto. En el detalle sustituye a «Plataforma», que los dominios no usan.
+- **Subdominios** (`subdomain_count` y `subdomains`): solo para dominios. Los rellena la herramienta «subdomains». `AssetRead` lleva solo el recuento; el listado (hasta 5.000) se pide con `GET /assets/{id}/subdomains`. En el detalle, el número se despliega para ver el listado.
+- **Contacto del registrador** (`registrar_iana_id`, `registrar_abuse_email`, `registrar_abuse_phone`): solo para dominios. Los rellena WHOIS a partir de la entidad `registrar` de RDAP y su contacto `abuse`, obligatorio en gTLD.
+- **Hosting** (`hosting`): solo para dominios. Lista de IPs, cada una con su ASN, red, organización, país, CIDR, contacto de abuso y CDN si lo hay. `[]` significa que no resuelve. Lo rellena la herramienta «hosting».
+- **Registros DNS** (`dns_records`): solo para dominios. Diccionario tipo → valores (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA). `{}` significa que no resuelve (NXDOMAIN). Lo rellena la herramienta «dns».
 - **Ciclo de vida** (`AssetStatus`): `detected` (Detectado) → `confirmed` (Confirmado) → `requested` (Solicitado) → `taken_down` (Retirado), con las ramas `rejected` (Rechazado), `reactivated` (Reactivado, cuando vuelve a estar en línea tras retirarse) y `discarded` (Descartado, falso positivo).
   - Las transiciones son libres.
   - El estado nunca se cambia con el PUT del activo, sino con `POST /assets/{id}/status`, que anota cada cambio con nota opcional en `asset_status_changes`.
   - El alta crea la primera entrada del historial.
+- **Vistas (react-router):**
+  - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.
+  - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial.
 - **Tipos de activo:** `domain`, `url`, `ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`.
 - **Normalización** (`schemas/asset.py`): el valor se valida y normaliza según el tipo antes de guardarse. Se aceptan valores defanged, que se guardan refanged; los dominios en minúsculas y punycode, las IPs en forma canónica y los teléfonos en formato internacional compacto.
 
 Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `AssetType` en `models/asset.py` (y su normalizador si procede), una migración de Alembic con `ALTER TYPE asset_type ADD VALUE`, y `AssetType` en `types/assets.ts` junto con su entrada en `features/assets/assetTypes.ts`.
 
+### Herramientas
+
+- **Catálogo** en `backend/app/tools/`: cada herramienta es una subclase de `Tool` que declara:
+  - `asset_types`: los tipos de activo a los que aplica.
+  - `writes`: las propiedades del activo que puede modificar.
+  - `default_config`: su configuración inicial.
+  - `run(AssetSnapshot) -> ToolResult`: síncrono, se ejecuta en el worker y no toca la BD. Devuelve `changes` (propiedades a modificar) y `output` (resumen para la UI).
+- **Configuración** (`tool_configs`, editable en `/tools`): activa o no, disparo al registrar, al cambiar a ciertos estados y ejecución periódica cada N horas. La ejecución manual está siempre disponible en el detalle del activo.
+- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente.
+- **Log de cambios** (`asset_property_changes`): cada propiedad que modifica una herramienta guarda el valor anterior, el nuevo, la herramienta y la ejecución. En la UI, la propiedad muestra el icono de la herramienta mientras conserve ese valor.
+- **Herramientas disponibles:**
+  - `whois`, WHOIS (RDAP), para dominios: rellena `whois_created_at` y `registrar` y guarda además expiración, estado y nameservers en la ejecución. Usa el bootstrap RDAP de IANA y, para subdominios, sube al dominio registrado.
+  - `subdomains`, Subdominios (CT), para dominios: descubrimiento pasivo con Certificate Transparency. Usa crt.sh (con reintentos) y, si falla, la API pública de Cert Spotter, que sin clave admite unas 10 peticiones por hora y de la que solo se leen 5 páginas. Rellena `subdomain_count` y `subdomains`.
+  - `hosting`, Hosting (IP/ASN), para dominios: resuelve A/AAAA, obtiene el ASN con el DNS de Team Cymru y la red y el contacto de abuso con RDAP del RIR (bootstrap de IANA). Marca como CDN los ASN de `tools/providers.py`. Analiza como máximo 8 IPs.
+  - `dns`, Registros DNS, para dominios: usa dnspython contra los resolvers de `DNS_RESOLVERS` (por defecto 1.1.1.1 y 8.8.8.8, nunca el de la red local). NXDOMAIN no es un error: deja `dns_records = {}`. Si un tipo falla (timeout, SERVFAIL), conserva su valor anterior.
+- **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`.
+- **Propiedades de tipo lista:** el log no guarda la lista entera, sino un resumen del diff (`142 elementos · +3: a, b, c`). Si el contenido no cambia, no se registra nada. Los elementos que son diccionarios (`hosting`) se comparan por contenido y en el log se muestran por su `label`. Las de tipo diccionario de listas (`dns_records`) se registran por clave, como `dns_records.MX`.
+- **Para añadir una herramienta:** crear la subclase en `app/tools/`, registrarla en `TOOLS` (`app/tools/__init__.py`) y darle icono y etiquetas en `frontend/src/features/tools/toolMeta.ts`. Si escribe una propiedad nueva del activo, añadirla a `FIELD_META`, y también al `AssetSnapshot` si alguna herramienta necesita leerla.
+
+### Proveedores y vías de takedown
+
+- **Catálogo de proveedores** (`models/provider.py`, `/providers` en la API y en la UI):
+  - **Datos:** nombre, `kinds` (registrar, registry, hosting, cdn, dns, mail, platform, blocklist), `asset_types` (vacío = todos), `channels` (`{kind: email|form|phone|web, value, label, preferred}`), notas y si está activo.
+  - **Reglas para reconocerlo** (`match_rules`): `iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes` (dominios del servicio, para URLs, perfiles y correos), `platforms` (nombre en el campo «Plataforma» del activo) y `tlds`.
+  - **Precarga:** la migración `0008` lo carga con proveedores conocidos. Solo incluye canales públicos y estables; en redes sociales enlaza el centro de ayuda, marcado para sustituirlo por el formulario concreto. Los contactos de abuso de registradores y redes salen de RDAP.
+- **Naturaleza del activo** (`nature`, opcional, la fija el analista para cualquier tipo):
+  - `malicious_registration`: primero el registrador.
+  - `compromised`: primero CDN y hosting; el registrador, al final.
+  - `platform_abuse`: primero el servicio o plataforma.
+  - Si no está fijada, en dominios se deduce de la antigüedad WHOIS (90 días o menos = registro malicioso) y la UI indica que es deducida.
+- **Motor de vías** (`services/takedown_service.py`, `GET /assets/{id}/takedown-routes`): se calcula al consultarse. Son recomendaciones: se devuelven **todas**, ordenadas, cada una con su motivo, notas, canales (primero los del catálogo y luego los de RDAP) y el proveedor reconocido (`provider_id`).
+  - **Dominio:** CDN, registrador, hosting o plataforma (por ASN), DNS y correo de terceros (por NS/MX), registro del TLD (por catálogo e IANA) y escalado a ICANN.
+  - **IP:** CDN y hosting, a partir de la herramienta Hosting, que también aplica a IPs.
+  - **URL:** la plataforma, si el host está en el catálogo. Si no, las vías del dominio cuando está registrado como activo (`via_asset_*`) o la sugerencia de registrarlo (`suggest_domain`, con botón en la UI).
+  - **RRSS, apps, teléfonos, anuncios, correos y otros:** la plataforma por nombre o por dominio. Si no está en el catálogo, la vía pide añadirla. En correos se usa el dominio de la dirección como en las URLs.
+  - **Listas de bloqueo:** las del catálogo aplicables al tipo, siempre en paralelo.
+- `tools/providers.py` solo guarda los ASN de CDN que usa la herramienta Hosting (las herramientas no acceden a la BD) y los canales de escalado (ICANN, ficha del TLD en IANA).
+
 ### Pendiente
 
+- **Vías de takedown, fase 4 (casos):** solicitudes por vía, plantillas por proveedor y tiempos de respuesta por proveedor.
 - **Alta masiva de activos.** Aparcado: de momento el alta es de uno en uno. Diseño acordado:
   - **Entrada:** texto pegado, un activo por línea, con campos comunes al lote (cliente, estado inicial, detección, plataforma, notas). El tipo se autodetecta por línea (`guess_type`), con opción de forzarlo para todo el lote. El CSV queda para más adelante.
   - **Vista previa:** `POST /assets/bulk?dry_run=true` devuelve por línea el valor normalizado, el tipo y el resultado (nuevo / duplicado en el lote / ya registrado / inválido con motivo). Los duplicados se detectan después de normalizar.
   - **Confirmación:** el mismo endpoint sin `dry_run` hace un alta parcial (solo las líneas válidas) en una transacción, con `ON CONFLICT DO NOTHING`. El historial recibe la nota «Alta masiva (lote …)».
   - **Procesamiento síncrono,** con un límite de unas 5.000 líneas, porque no sale a la red.
   - **Validación compartida:** extraer de `schemas/asset.py` las funciones `normalize_value(type, raw)` y `guess_type(raw)`, que usarán tanto el alta individual como la masiva.
-- **Fecha WHOIS automática:** consultar RDAP en un worker de Celery al dar de alta un dominio.
 
 ## Stack Tecnológico
 
@@ -164,11 +210,11 @@ docker compose restart frontend
 # Tras crear migraciones nuevas (se aplican al arrancar el backend)
 docker compose restart backend
 
-# Tras cambiar tareas de Celery (el worker no recarga en caliente)
-docker compose restart worker
+# Tras cambiar tareas de Celery o herramientas (el worker y beat no recargan en caliente)
+docker compose restart worker beat
 
 # Tras añadir dependencias Python
-docker compose up -d --build backend worker
+docker compose up -d --build backend worker beat
 ```
 
 ### Backend (Desarrollo local sin contenedor de app)

@@ -12,7 +12,8 @@ export type ClientFilter = "all" | "unassigned" | (string & {});
 
 interface ClientsSidebarProps {
   clients: ClientRead[] | null;
-  selected: ClientFilter;
+  /** `null` cuando la vista actual no está filtrada por cliente (p. ej. detalle de un activo). */
+  selected: ClientFilter | null;
   onSelect: (filter: ClientFilter) => void;
   onChange: () => Promise<void>;
 }

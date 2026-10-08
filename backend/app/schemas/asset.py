@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.models.asset import AssetStatus, AssetType
+from app.models.asset import AssetNature, AssetStatus, AssetType
 from app.schemas.client import ClientRef
 
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
@@ -95,6 +95,8 @@ class AssetUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=10_000)
     detected_at: datetime | None = None
     whois_created_at: datetime | None = None
+    registrar: str | None = Field(default=None, max_length=255)
+    nature: AssetNature | None = None
 
     @model_validator(mode="after")
     def normalize(self) -> "AssetUpdate":
@@ -102,6 +104,9 @@ class AssetUpdate(BaseModel):
         _check_past(self.whois_created_at, "Creación WHOIS")
         if self.whois_created_at is not None and self.type != AssetType.DOMAIN:
             raise ValueError("La fecha de creación WHOIS solo aplica a activos de tipo dominio")
+        self.registrar = (self.registrar or "").strip() or None
+        if self.registrar is not None and self.type != AssetType.DOMAIN:
+            raise ValueError("El registrador solo aplica a activos de tipo dominio")
         value = self.value.strip()
         if self.type in _REFANG_TYPES:
             value = refang(value)
@@ -137,6 +142,22 @@ class AssetStatusChangeRead(BaseModel):
     changed_at: datetime
 
 
+class HostingEntry(BaseModel):
+    """Una IP del dominio (herramienta «hosting»)."""
+
+    ip: str
+    asn: int | None = None
+    as_name: str | None = None
+    network: str | None = None
+    org: str | None = None
+    country: str | None = None
+    cidr: str | None = None
+    abuse_email: str | None = None
+    rir: str | None = None
+    cdn: str | None = None
+    label: str | None = None
+
+
 class AssetRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -146,12 +167,25 @@ class AssetRead(BaseModel):
     platform: str | None
     notes: str | None
     client: ClientRef | None
+    nature: AssetNature | None
     status: AssetStatus
     status_changed_at: datetime
     detected_at: datetime | None
     whois_created_at: datetime | None
+    registrar: str | None
+    registrar_iana_id: str | None
+    registrar_abuse_email: str | None
+    registrar_abuse_phone: str | None
+    subdomain_count: int | None
+    dns_records: dict[str, list[str]] | None
+    hosting: list[HostingEntry] | None
     created_at: datetime
     updated_at: datetime
+
+
+class AssetSubdomains(BaseModel):
+    count: int | None
+    items: list[str]
 
 
 class AssetPage(BaseModel):

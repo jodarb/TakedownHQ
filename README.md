@@ -44,8 +44,8 @@ docker compose restart backend   # aplica la migración al arrancar
 ```bash
 docker compose logs -f backend worker     # logs
 docker compose restart frontend           # tras añadir dependencias npm
-docker compose restart worker             # tras cambiar tareas de Celery
-docker compose up -d --build backend worker  # tras añadir dependencias Python
+docker compose restart worker beat        # tras cambiar tareas de Celery o herramientas
+docker compose up -d --build backend worker beat  # tras añadir dependencias Python
 docker compose down                       # parar
 docker compose down -v                    # parar y borrar la base de datos
 ```

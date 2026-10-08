@@ -55,6 +55,17 @@ services:
       redis:
         condition: service_healthy
 
+  # Planificador de Celery: encola las ejecuciones periódicas de herramientas.
+  beat:
+    build: ./backend
+    <<: *backend-env
+    command: celery -A app.workers.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    volumes:
+      - ./backend:/app
+    depends_on:
+      redis:
+        condition: service_healthy
+
   frontend:
     build: ./frontend
     # npm install al arrancar: tras añadir dependencias basta con `docker compose restart frontend`

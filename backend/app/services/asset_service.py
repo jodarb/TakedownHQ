@@ -8,7 +8,9 @@ from sqlalchemy.orm import joinedload
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_status_change import AssetStatusChange
 from app.models.client import Client
+from app.models.tool import ToolTrigger
 from app.schemas.asset import AssetCreate, AssetStatusUpdate, AssetUpdate
+from app.services import tool_service
 from app.services.exceptions import ConflictError
 
 
@@ -34,6 +36,7 @@ def _filtered(
         stmt = stmt.where(
             Asset.value.ilike(pattern)
             | Asset.platform.ilike(pattern)
+            | Asset.registrar.ilike(pattern)
             | Asset.notes.ilike(pattern)
         )
     return stmt
@@ -83,6 +86,7 @@ async def create_asset(db: AsyncSession, data: AssetCreate) -> Asset:
     asset.status_changes.append(AssetStatusChange(from_status=None, to_status=data.status))
     db.add(asset)
     await _commit(db, data)
+    await tool_service.dispatch(db, asset, ToolTrigger.ON_CREATE)
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 
@@ -110,6 +114,7 @@ async def change_status(db: AsyncSession, asset: Asset, data: AssetStatusUpdate)
     asset.status = data.status
     asset.status_changed_at = change.changed_at
     await db.commit()
+    await tool_service.dispatch(db, asset, ToolTrigger.ON_STATUS_CHANGE, data.status)
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 

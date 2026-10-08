@@ -1,0 +1,110 @@
+// Metadatos de UI para herramientas: iconos, etiquetas de disparadores, estados de ejecución
+// y formato de las propiedades que modifican.
+import { Network, ScanSearch, ServerCog, Signpost, Wrench, type LucideIcon } from "lucide-react";
+
+import { formatUtc } from "@/lib/utils";
+import type { ToolRunStatus, ToolTrigger } from "@/types/tools";
+
+/** Icono por herramienta (clave del catálogo en backend/app/tools). */
+const TOOL_ICONS: Record<string, LucideIcon> = {
+  whois: ScanSearch,
+  subdomains: Network,
+  dns: Signpost,
+  hosting: ServerCog,
+};
+
+export function toolIcon(key: string): LucideIcon {
+  return TOOL_ICONS[key] ?? Wrench;
+}
+
+export const TRIGGER_LABELS: Record<ToolTrigger, string> = {
+  manual: "Manual",
+  on_create: "Al registrar",
+  on_status_change: "Cambio de estado",
+  scheduled: "Periódica",
+};
+
+export const RUN_STATUS_META: Record<ToolRunStatus, { label: string; className: string }> = {
+  pending: { label: "En cola", className: "bg-warning/15 text-warning" },
+  running: { label: "En curso", className: "bg-info/15 text-info" },
+  success: { label: "Correcta", className: "bg-success/15 text-success" },
+  failed: { label: "Fallida", className: "bg-destructive/15 text-destructive" },
+};
+
+export function isActiveRun(status: ToolRunStatus): boolean {
+  return status === "pending" || status === "running";
+}
+
+/** Propiedades del activo que pueden modificar las herramientas. */
+const FIELD_META: Record<string, { label: string; datetime?: boolean }> = {
+  whois_created_at: { label: "Creación WHOIS", datetime: true },
+  registrar: { label: "Registrador" },
+  registrar_iana_id: { label: "IANA ID del registrador" },
+  registrar_abuse_email: { label: "Email de abuso del registrador" },
+  registrar_abuse_phone: { label: "Teléfono de abuso del registrador" },
+  hosting: { label: "Hosting" },
+  subdomain_count: { label: "Subdominios" },
+  // El log guarda un resumen del diff («142 elementos · +3: a, b, c»), no la lista completa.
+  subdomains: { label: "Listado de subdominios" },
+  // Diccionario de listas: el log registra cada clave por separado («dns_records.MX»).
+  dns_records: { label: "DNS" },
+};
+
+export function fieldLabel(field: string): string {
+  const [base = field, key] = field.split(".", 2);
+  const label = FIELD_META[base]?.label ?? base;
+  return key ? `${label} · ${key}` : label;
+}
+
+export function formatFieldValue(field: string, value: string | null): string {
+  if (value === null) return "—";
+  return FIELD_META[field]?.datetime ? formatUtc(value) : value;
+}
+
+/** Etiquetas de las claves de `output` de las ejecuciones. */
+const OUTPUT_LABELS: Record<string, string> = {
+  domain: "Dominio consultado",
+  registrar: "Registrador",
+  created: "Creación",
+  expires: "Expiración",
+  updated: "Última actualización",
+  status: "Estado del dominio",
+  nameservers: "Nameservers",
+  rdap_server: "Servidor RDAP",
+  source: "Fuente",
+  count: "Subdominios encontrados",
+  certificates: "Certificados analizados",
+  fallback_reason: "Motivo de usar la fuente de respaldo",
+  partial: "Aviso",
+  resolvers: "Resolvers consultados",
+  registrar_iana_id: "IANA ID del registrador",
+  registrar_abuse_email: "Email de abuso del registrador",
+  registrar_abuse_phone: "Teléfono de abuso del registrador",
+  ips: "IPs",
+  cdn: "CDN",
+  abuse: "Contactos de abuso",
+  errors: "Errores",
+  a: "A",
+  aaaa: "AAAA",
+  cname: "CNAME",
+  mx: "MX",
+  ns: "NS",
+  txt: "TXT",
+  soa: "SOA",
+  caa: "CAA",
+};
+
+export function outputLabel(key: string): string {
+  return OUTPUT_LABELS[key] ?? key;
+}
+
+/** Periodicidades ofrecidas en la configuración (horas). */
+export const SCHEDULE_OPTIONS: { hours: number | null; label: string }[] = [
+  { hours: null, label: "Nunca" },
+  { hours: 1, label: "Cada hora" },
+  { hours: 6, label: "Cada 6 horas" },
+  { hours: 12, label: "Cada 12 horas" },
+  { hours: 24, label: "Cada día" },
+  { hours: 24 * 7, label: "Cada semana" },
+  { hours: 24 * 30, label: "Cada 30 días" },
+];

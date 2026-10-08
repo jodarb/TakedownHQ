@@ -4,20 +4,36 @@ from app.schemas.asset import (
     AssetRead,
     AssetStatusChangeRead,
     AssetStatusUpdate,
+    AssetSubdomains,
     AssetUpdate,
 )
 from app.schemas.client import ClientCreate, ClientRead, ClientRef
 from app.schemas.health import HealthResponse
+from app.schemas.tool import (
+    AssetPropertyChangeRead,
+    ToolConfigRead,
+    ToolConfigUpdate,
+    ToolRead,
+    ToolRunPage,
+    ToolRunRead,
+)
 
 __all__ = [
     "AssetCreate",
+    "AssetPropertyChangeRead",
     "AssetPage",
     "AssetRead",
     "AssetStatusChangeRead",
     "AssetStatusUpdate",
+    "AssetSubdomains",
     "AssetUpdate",
     "ClientCreate",
     "ClientRead",
     "ClientRef",
     "HealthResponse",
+    "ToolConfigRead",
+    "ToolConfigUpdate",
+    "ToolRead",
+    "ToolRunPage",
+    "ToolRunRead",
 ]

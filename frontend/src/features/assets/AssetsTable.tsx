@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Check, Copy, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Link, useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { cn, defang, formatUtc, formatUtcDate } from "@/lib/utils";
 import type { AssetRead } from "@/types/assets";
 
 import { AssetStatusMenu } from "./AssetStatusMenu";
+import { CopyButton } from "./CopyButton";
 import { ASSET_TYPE_META } from "./assetTypes";
 
 const ROW_HEIGHT = 40;
@@ -33,6 +35,7 @@ export function AssetsTable({
   onStatusChanged,
 }: AssetsTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { search } = useLocation();
 
   const virtualizer = useVirtualizer({
     count: items.length + (hasMore ? 1 : 0),
@@ -80,12 +83,13 @@ export function AssetsTable({
               <div
                 key={row.key}
                 role="row"
-                className={cn(COLUMNS, "group absolute inset-x-0 border-b border-border/50 hover:bg-accent/50")}
+                className={cn(COLUMNS, "group absolute inset-x-0 cursor-pointer border-b border-border/50 hover:bg-accent/50")}
                 style={{ height: row.size, transform: `translateY(${row.start}px)` }}
               >
                 {asset ? (
                   <AssetRow
                     asset={asset}
+                    backSearch={search}
                     onEdit={onEdit}
                     onDelete={onDelete}
                     onStatusChanged={onStatusChanged}
@@ -106,18 +110,27 @@ export function AssetsTable({
 
 interface AssetRowProps {
   asset: AssetRead;
+  /** Filtros de la lista, para volver a ellos desde el detalle. */
+  backSearch: string;
   onEdit: (asset: AssetRead) => void;
   onDelete: (asset: AssetRead) => void;
   onStatusChanged: () => void;
 }
 
-function AssetRow({ asset, onEdit, onDelete, onStatusChanged }: AssetRowProps) {
+function AssetRow({ asset, backSearch, onEdit, onDelete, onStatusChanged }: AssetRowProps) {
   const meta = ASSET_TYPE_META[asset.type];
   const Icon = meta.icon;
   const shown = meta.defang ? defang(asset.value) : asset.value;
 
   return (
     <>
+      {/* Enlace que cubre toda la fila; los controles van por encima con z-10. */}
+      <Link
+        to={`/assets/${asset.id}`}
+        state={{ back: backSearch }}
+        className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        aria-label={`Ver detalle de ${shown}`}
+      />
       <span className="flex min-w-0 items-center gap-2 text-xs">
         <Icon className="size-4 shrink-0 text-primary" />
         <span className="truncate">{meta.label}</span>
@@ -126,9 +139,14 @@ function AssetRow({ asset, onEdit, onDelete, onStatusChanged }: AssetRowProps) {
         <span className="truncate font-mono text-xs" title={shown}>
           {shown}
         </span>
-        <CopyButton value={asset.value} />
+        <CopyButton
+          value={asset.value}
+          className="relative z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        />
       </span>
-      <AssetStatusMenu asset={asset} onChanged={onStatusChanged} />
+      <span className="relative z-10 w-fit">
+        <AssetStatusMenu asset={asset} onChanged={onStatusChanged} />
+      </span>
       <span className="truncate text-xs text-muted-foreground">{asset.platform ?? "—"}</span>
       <span className="truncate text-xs">
         {asset.client?.name ?? <span className="text-muted-foreground">Sin cliente</span>}
@@ -136,7 +154,7 @@ function AssetRow({ asset, onEdit, onDelete, onStatusChanged }: AssetRowProps) {
       <DateCell iso={asset.detected_at} />
       <DateCell iso={asset.whois_created_at} />
       <DateCell iso={asset.created_at} />
-      <span className="flex justify-end gap-0.5">
+      <span className="relative z-10 flex justify-end gap-0.5">
         <Button
           variant="ghost"
           size="icon"
@@ -167,29 +185,5 @@ function DateCell({ iso }: { iso: string | null }) {
     <span className="font-mono text-xs text-muted-foreground" title={formatUtc(iso)}>
       {formatUtcDate(iso)}
     </span>
-  );
-}
-
-/** Copia el valor real (sin defang) al portapapeles. */
-function CopyButton({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-
-  async function onCopy() {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-6 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-3.5"
-      onClick={() => void onCopy()}
-      aria-label="Copiar valor original"
-      title="Copiar valor original"
-    >
-      {copied ? <Check className="text-success" /> : <Copy />}
-    </Button>
   );
 }

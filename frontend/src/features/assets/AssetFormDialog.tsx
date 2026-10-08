@@ -22,15 +22,17 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { fromUtcInput, toUtcInput } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
-import type { AssetCreate, AssetRead, AssetStatus, AssetType } from "@/types/assets";
+import type { AssetCreate, AssetNature, AssetRead, AssetStatus, AssetType } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 
-import { AssetHistory } from "./AssetHistory";
+import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
 
 /** Valor del Select para "sin cliente" (Radix no admite value=""). */
 const NO_CLIENT = "none";
+/** Valor del Select para naturaleza sin determinar. */
+const NO_NATURE = "unknown";
 
 interface AssetFormDialogProps {
   open: boolean;
@@ -69,6 +71,8 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
     status: asset?.status ?? "detected",
     detected_at: asset?.detected_at ?? null,
     whois_created_at: asset?.whois_created_at ?? null,
+    registrar: asset?.registrar ?? null,
+    nature: asset?.nature ?? null,
   }));
   const [statusNote, setStatusNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -88,6 +92,7 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
       ...form,
       platform: meta.platforms ? form.platform : null,
       whois_created_at: isDomain ? form.whois_created_at : null,
+      registrar: isDomain ? form.registrar : null,
     };
     try {
       if (asset) {
@@ -225,6 +230,37 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
         </div>
       </div>
 
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-nature`}>
+          Naturaleza <OptionalHint />
+        </Label>
+        <Select
+          value={form.nature ?? NO_NATURE}
+          onValueChange={(v) => set("nature", v === NO_NATURE ? null : (v as AssetNature))}
+        >
+          <SelectTrigger id={`${id}-nature`} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_NATURE}>
+              <span className="text-muted-foreground">Sin determinar</span>
+            </SelectItem>
+            {ASSET_NATURES.map((n) => (
+              <SelectItem key={n} value={n}>
+                {ASSET_NATURE_META[n].label}
+                <span className="text-xs text-muted-foreground">
+                  · {ASSET_NATURE_META[n].description}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Determina el orden de las vías de takedown. Sin determinar, en dominios se deduce de la
+          antigüedad WHOIS.
+        </p>
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={`${id}-detected`}>
@@ -254,6 +290,21 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
         )}
       </div>
 
+      {isDomain && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-registrar`}>
+            Registrador <OptionalHint />
+          </Label>
+          <Input
+            id={`${id}-registrar`}
+            value={form.registrar ?? ""}
+            onChange={(e) => set("registrar", e.target.value || null)}
+            placeholder="Lo rellena la herramienta WHOIS; se puede indicar a mano"
+            autoComplete="off"
+          />
+        </div>
+      )}
+
       <div className="grid gap-2">
         <Label htmlFor={`${id}-notes`}>
           Notas <OptionalHint />
@@ -266,13 +317,6 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
           rows={3}
         />
       </div>
-
-      {asset && (
-        <div className="grid gap-2">
-          <Label>Historial de estados</Label>
-          <AssetHistory assetId={asset.id} />
-        </div>
-      )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 

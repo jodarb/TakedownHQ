@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,32 +16,35 @@ import { assetsApi } from "@/services/assets";
 import type { ClientRead } from "@/types/clients";
 import type { AssetRead, AssetStatus, AssetType } from "@/types/assets";
 
-import type { ClientFilter } from "../clients/ClientsSidebar";
 import { AssetFormDialog } from "./AssetFormDialog";
 import { AssetsTable } from "./AssetsTable";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
+import { useAssetFilters } from "./useAssetFilters";
 import { useAssets } from "./useAssets";
 
 const ALL = "all";
 
 interface AssetsPanelProps {
   clients: ClientRead[];
-  clientFilter: ClientFilter;
   /** Se llama tras crear, editar o eliminar (p. ej. para refrescar contadores). */
   onChange: () => void;
 }
 
-export function AssetsPanel({ clients, clientFilter, onChange }: AssetsPanelProps) {
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState<AssetType | undefined>(undefined);
-  const [status, setStatus] = useState<AssetStatus | undefined>(undefined);
+export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
+  const { client: clientFilter, type, status, q: urlQuery, update } = useAssetFilters();
+  const [query, setQuery] = useState(urlQuery);
   const [version, setVersion] = useState(0);
   const [dialog, setDialog] = useState<{ open: boolean; asset: AssetRead | null }>({
     open: false,
     asset: null,
   });
   const q = useDebouncedValue(query.trim());
+
+  // La búsqueda se escribe en la URL tras el debounce, no en cada pulsación.
+  useEffect(() => {
+    if (q !== urlQuery) update({ q });
+  }, [q, urlQuery, update]);
 
   const selectedClient =
     clientFilter === "all" || clientFilter === "unassigned" ? null : clientFilter;
@@ -82,7 +85,7 @@ export function AssetsPanel({ clients, clientFilter, onChange }: AssetsPanelProp
         </div>
         <Select
           value={type ?? ALL}
-          onValueChange={(v) => setType(v === ALL ? undefined : (v as AssetType))}
+          onValueChange={(v) => update({ type: v as AssetType | typeof ALL })}
         >
           <SelectTrigger className="w-52" aria-label="Filtrar por tipo">
             <SelectValue />
@@ -101,7 +104,7 @@ export function AssetsPanel({ clients, clientFilter, onChange }: AssetsPanelProp
         </Select>
         <Select
           value={status ?? ALL}
-          onValueChange={(v) => setStatus(v === ALL ? undefined : (v as AssetStatus))}
+          onValueChange={(v) => update({ status: v as AssetStatus | typeof ALL })}
         >
           <SelectTrigger className="w-44" aria-label="Filtrar por estado">
             <SelectValue />

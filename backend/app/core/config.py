@@ -19,6 +19,9 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    # Resolvers públicos para la herramienta DNS (no se usa el resolver de la red local).
+    dns_resolvers: list[str] = ["1.1.1.1", "8.8.8.8"]
+
     @property
     def database_url(self) -> str:
         return (

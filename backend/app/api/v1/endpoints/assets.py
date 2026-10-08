@@ -11,9 +11,12 @@ from app.schemas.asset import (
     AssetRead,
     AssetStatusChangeRead,
     AssetStatusUpdate,
+    AssetSubdomains,
     AssetUpdate,
 )
-from app.services import asset_service
+from app.schemas.tool import AssetPropertyChangeRead, ToolRunPage, ToolRunRead
+from app.schemas.takedown import TakedownRoutes
+from app.services import asset_service, takedown_service, tool_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
@@ -96,6 +99,68 @@ async def list_asset_history(
     await _get_asset_or_404(asset_id, db)
     changes = await asset_service.list_status_changes(db, asset_id)
     return [AssetStatusChangeRead.model_validate(c) for c in changes]
+
+
+@router.get("/{asset_id}/takedown-routes", response_model=TakedownRoutes)
+async def get_asset_takedown_routes(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> TakedownRoutes:
+    """Vías de takedown sugeridas, ordenadas por prioridad (se calculan al consultarlas)."""
+    return await takedown_service.routes_for(db, await _get_asset_or_404(asset_id, db))
+
+
+@router.get("/{asset_id}/subdomains", response_model=AssetSubdomains)
+async def list_asset_subdomains(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> AssetSubdomains:
+    """Listado de subdominios descubiertos (herramienta «subdomains»)."""
+    asset = await _get_asset_or_404(asset_id, db)
+    return AssetSubdomains(count=asset.subdomain_count, items=asset.subdomains or [])
+
+
+@router.post(
+    "/{asset_id}/tools/{tool_key}/runs",
+    response_model=ToolRunRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def run_asset_tool(
+    asset_id: uuid.UUID, tool_key: str, db: AsyncSession = Depends(get_db)
+) -> ToolRunRead:
+    """Lanza manualmente una herramienta sobre el activo (se ejecuta en el worker)."""
+    asset = await _get_asset_or_404(asset_id, db)
+    try:
+        run = await tool_service.run_manually(db, asset, tool_key)
+    except tool_service.ToolNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
+    except tool_service.ToolNotApplicableError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return ToolRunRead.model_validate(run)
+
+
+@router.get("/{asset_id}/tool-runs", response_model=ToolRunPage)
+async def list_asset_tool_runs(
+    asset_id: uuid.UUID,
+    tool_key: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> ToolRunPage:
+    """Ejecuciones de herramientas sobre el activo, de la más reciente a la más antigua."""
+    await _get_asset_or_404(asset_id, db)
+    total, runs = await tool_service.list_runs(
+        db, asset_id, tool_key=tool_key, limit=limit, offset=offset
+    )
+    return ToolRunPage(total=total, items=[ToolRunRead.model_validate(r) for r in runs])
+
+
+@router.get("/{asset_id}/property-changes", response_model=list[AssetPropertyChangeRead])
+async def list_asset_property_changes(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[AssetPropertyChangeRead]:
+    """Log de propiedades del activo modificadas por herramientas."""
+    await _get_asset_or_404(asset_id, db)
+    changes = await tool_service.list_property_changes(db, asset_id)
+    return [AssetPropertyChangeRead.model_validate(c) for c in changes]
 
 
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)

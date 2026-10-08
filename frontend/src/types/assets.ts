@@ -25,6 +25,9 @@ export type AssetStatus =
   | "reactivated"
   | "discarded";
 
+/** models/asset.py → AssetNature. Nula = sin determinar. */
+export type AssetNature = "malicious_registration" | "compromised" | "platform_abuse";
+
 /** schemas/asset.py → AssetUpdate (edición completa con PUT; el estado va aparte). */
 export interface AssetUpdate {
   type: AssetType;
@@ -36,6 +39,9 @@ export interface AssetUpdate {
   detected_at: string | null;
   /** ISO 8601 con zona horaria (UTC). Solo para dominios. */
   whois_created_at: string | null;
+  /** Solo para dominios. */
+  registrar: string | null;
+  nature: AssetNature | null;
 }
 
 /** schemas/asset.py → AssetCreate */
@@ -66,12 +72,44 @@ export interface AssetRead {
   platform: string | null;
   notes: string | null;
   client: ClientRef | null;
+  nature: AssetNature | null;
   status: AssetStatus;
   status_changed_at: string;
   detected_at: string | null;
   whois_created_at: string | null;
+  registrar: string | null;
+  registrar_iana_id: string | null;
+  registrar_abuse_email: string | null;
+  registrar_abuse_phone: string | null;
+  /** Solo para dominios; lo rellena la herramienta «subdomains». */
+  subdomain_count: number | null;
+  /** Solo para dominios; herramienta «dns». Tipo → valores. `{}` = no resuelve. */
+  dns_records: Record<string, string[]> | null;
+  /** Solo para dominios; herramienta «hosting». `[]` = sin IPs. */
+  hosting: HostingEntry[] | null;
   created_at: string;
   updated_at: string;
+}
+
+/** schemas/asset.py → HostingEntry: una IP del dominio. */
+export interface HostingEntry {
+  ip: string;
+  asn: number | null;
+  as_name: string | null;
+  network: string | null;
+  org: string | null;
+  country: string | null;
+  cidr: string | null;
+  abuse_email: string | null;
+  rir: string | null;
+  cdn: string | null;
+  label: string | null;
+}
+
+/** schemas/asset.py → AssetSubdomains */
+export interface AssetSubdomains {
+  count: number | null;
+  items: string[];
 }
 
 /** schemas/asset.py → AssetPage */
