@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     clients,
     evidence,
     health,
+    iocs,
     providers,
     tools,
     web_captures,
@@ -18,3 +19,4 @@ api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
 api_router.include_router(providers.router, prefix="/providers", tags=["providers"])
 api_router.include_router(web_captures.router, prefix="/web-captures", tags=["web-captures"])
 api_router.include_router(evidence.router, prefix="/evidence", tags=["evidence"])
+api_router.include_router(iocs.router, prefix="/iocs", tags=["iocs"])

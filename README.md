@@ -37,6 +37,7 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
   - Registrador, hosting/CDN, DNS, registro del TLD y listas de bloqueo, con sus canales de abuso.
   - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.
 - **Catálogo de proveedores:** canales de denuncia y reglas para reconocerlos (IANA ID, ASN, sufijos de NS/MX/host, plataforma, TLD). Los proveedores descubiertos se añaden con un clic desde las vías.
+- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio. Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**. La exportación a MISP y OpenCTI está en la hoja de ruta.
 - **Evidencias:** ficheros con título y nota por activo (hasta 50 MB, con SHA-256). Se descargan siempre como adjunto, nunca se abren en el navegador.
 
 ## Hoja de ruta

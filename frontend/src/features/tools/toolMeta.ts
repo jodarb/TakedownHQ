@@ -134,6 +134,11 @@ export function outputLabel(key: string): string {
   return OUTPUT_LABELS[key] ?? key;
 }
 
+/** «Cada 6 horas», «Cada día»… o «Cada N h» si no es una de las opciones de la configuración. */
+export function scheduleLabel(hours: number): string {
+  return SCHEDULE_OPTIONS.find((o) => o.hours === hours)?.label ?? `Cada ${hours} h`;
+}
+
 /** Periodicidades ofrecidas en la configuración (horas). */
 export const SCHEDULE_OPTIONS: { hours: number | null; label: string }[] = [
   { hours: null, label: "Nunca" },

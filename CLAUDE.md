@@ -31,6 +31,8 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Contacto del registrador** (`registrar_iana_id`, `registrar_abuse_email`, `registrar_abuse_phone`): solo para dominios. Los rellena WHOIS a partir de la entidad `registrar` de RDAP y su contacto `abuse`, obligatorio en gTLD.
 - **Hosting** (`hosting`): solo para dominios. Lista de IPs, cada una con su ASN, red, organización, país, CIDR, contacto de abuso y CDN si lo hay. `[]` significa que no resuelve. Lo rellena la herramienta «hosting». En «Detalles» se muestra un bloque por ASN (`HostingField`): un nombre (el del proveedor del catálogo con ese ASN; si no, la organización; si no, el nombre del AS), AS y país, sus IPs con IPv4/IPv6 (red y CIDR al pasar el ratón; a partir de 3, «+N IPs») y los contactos de abuso sin repetir.
 - **Webs** (`websites`): solo para dominios. Lista de hosts (el dominio y sus subdominios) con web en la última ejecución de «web». Cada visita queda en la tabla `web_captures`, con su cadena de redirecciones, huellas, captura y cambio detectado. En «Detalles», debajo de los subdominios, se muestran el número de hosts con web y el de los que acaban (tras las redirecciones) en un código 2xx, calculados con la última captura de cada host (`GET /assets/{id}/web-hosts`, que el detalle carga una vez y comparte con la caja de Webs).
+- **IPv4 e IPv6** (detalle de dominios): las IPs a las que resuelve, sacadas de los registros A y AAAA de la herramienta «dns» (no hay campo propio), con su botón IOC.
+- **URL raíz** (detalle de dominios): si hay web en la raíz del dominio, su URL final (tras redirecciones) y su código HTTP, sacados de la última captura de «web» para ese host (`GET /assets/{id}/web-hosts`), con su botón IOC.
 - **Registros DNS** (`dns_records`): solo para dominios. Diccionario tipo → valores (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA). `{}` significa que no resuelve (NXDOMAIN). Lo rellena la herramienta «dns».
 - **Ciclo de vida** (`AssetStatus`): `detected` (Detectado) → `confirmed` (Confirmado) → `requested` (Solicitado) → `taken_down` (Retirado), con las ramas `rejected` (Rechazado), `reactivated` (Reactivado, cuando vuelve a estar en línea tras retirarse) y `discarded` (Descartado, falso positivo).
   - Las transiciones son libres.
@@ -46,6 +48,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
   - Barra lateral (en la lista y en el detalle): arriba, **alta rápida de activo** (`features/assets/QuickAssetForm.tsx`: solo tipo y valor; se asigna al cliente seleccionado y abre el detalle del activo creado); debajo, alta y listado de clientes. El alta completa sigue en el botón «Nuevo activo» de la lista.
   - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.
   - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial.
+  - `/iocs`: lista de IOCs (ver «IOCs»).
 - **Tipos de activo:** de momento solo se pueden dar de alta **`domain` y `url`** (`ENABLED_ASSET_TYPES` en `models/asset.py` y `ASSET_TYPES` en `features/assets/assetTypes.ts`; `AssetCreate` rechaza el resto). Se irán habilitando uno a uno. Los demás (`ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`) siguen en el enum, en la BD y en el código (normalizadores, vías de plataforma, Hosting para IPs), ocultos. Para habilitar uno: añadirlo a las dos listas y revisar su lógica.
 - **Normalización** (`schemas/asset.py`): el valor se valida y normaliza según el tipo antes de guardarse. Se aceptan valores defanged, que se guardan refanged; los dominios en minúsculas y punycode, las IPs en forma canónica y los teléfonos en formato internacional compacto.
 
@@ -59,7 +62,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - `default_config`: su configuración inicial.
   - `run(AssetSnapshot) -> ToolResult`: síncrono, se ejecuta en el worker y no toca la BD. Devuelve `changes` (propiedades a modificar) y `output` (resumen para la UI).
 - **Configuración** (`tool_configs`, editable en `/tools`): activa o no, disparo al registrar, al cambiar a ciertos estados y ejecución periódica cada N horas. La ejecución manual está siempre disponible en el detalle del activo.
-- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente. Solo «¿Sigue en línea?» trae intervalo por defecto (6 h); el resto se programan desde `/tools`.
+- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente. Solo «¿Sigue en línea?» trae intervalo por defecto (6 h); el resto se programan desde `/tools`. En el detalle del activo, cada herramienta indica si es periódica y cada cuánto («Periódica · Cada 6 horas»), con enlace a su configuración.
 - **Cambios de estado desde una herramienta:** una herramienta puede devolver `ToolResult.status_change` (estado y nota). El runner lo aplica, lo anota en el historial y lanza los disparadores de cambio de estado, igual que un cambio manual. Las propiedades de `Tool.unlogged` se actualizan sin anotarse en el registro de cambios (p. ej. la hora de la última comprobación).
 - **Log de cambios** (`asset_property_changes`): cada propiedad que modifica una herramienta guarda el valor anterior, el nuevo, la herramienta y la ejecución. En la UI, la propiedad muestra el icono de la herramienta mientras conserve ese valor.
 - **Herramientas disponibles:**
@@ -85,6 +88,24 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 - **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`.
 - **Propiedades de tipo lista:** el log no guarda la lista entera, sino un resumen del diff (`142 elementos · +3: a, b, c`). Si el contenido no cambia, no se registra nada. Los elementos que son diccionarios (`hosting`) se comparan por contenido y en el log se muestran por su `label`. Las de tipo diccionario de listas (`dns_records`) se registran por clave, como `dns_records.MX`.
 - **Para añadir una herramienta:** crear la subclase en `app/tools/`, registrarla en `TOOLS` (`app/tools/__init__.py`) y darle icono y etiquetas en `frontend/src/features/tools/toolMeta.ts`. Si escribe una propiedad nueva del activo, añadirla a `FIELD_META`, y también al `AssetSnapshot` si alguna herramienta necesita leerla.
+
+### IOCs
+
+- **Modelo** (`models/ioc.py`):
+  - `Ioc` lleva tipo, valor normalizado, TLP 2.0 (`clear` / `green` / `amber` / `red`, por defecto `amber`), confianza (`low` / `medium` / `high`), etiquetas, notas, `shareable` (por defecto sí) y primera y última vez visto.
+  - `IocSighting` es cada aparición en un activo: origen (`manual` o la clave de la herramienta), `tool_run_id` y contexto («Hosting», «DNS · NS», «Web · host»…).
+  - **Un valor es un solo IOC** (único por `type` + `value`) aunque aparezca en varios activos.
+- **Tipos** (`IocType`, guardados como texto para añadir más sin migración): `domain`, `url`, `ip`, `email`, `hash_sha256`, `telegram_bot`, `telegram_chat`, `webhook`, `wallet`, `phone`, `other`. Se normalizan con los mismos normalizadores que los activos y admiten valores defanged (`schemas/ioc.normalize_ioc`).
+- **API** (`/iocs`):
+  - `GET` con filtros `type`, `tlp`, `shareable`, `client_id`, `asset_id` y `q`.
+  - `POST` marca el valor: crea el IOC o reutiliza el existente y añade o actualiza el avistamiento; no pisa el TLP ni otras propiedades de un IOC existente.
+  - `PATCH` cambia TLP, confianza, etiquetas, notas y si es compartible; `DELETE` borra el IOC.
+  - `DELETE /iocs/{id}/sightings/{asset_id}` lo desmarca en un activo, y si se queda sin avistamientos se borra.
+- **UI:**
+  - En el detalle del dominio, botón «IOC» (`features/iocs/IocMarks.tsx`, con contexto de React) **solo** en los campos IPv4, IPv6 y URL raíz de «Detalles». Es una decisión deliberada: se irá ampliando a otros sitios poco a poco. Si ya está marcado, muestra su TLP.
+  - Caja «IOCs» del activo (`AssetIocsCard`): lista de los marcados, en cuántos otros activos aparece cada uno y desmarcar. Sin alta manual.
+  - Página `/iocs` (`IocsPage`): lista virtualizada con filtros en la URL; cada IOC se edita en un diálogo con sus avistamientos.
+- **Pendiente** (`docs/PLAN.md`, 2.2): exportar a STIX 2.1, MISP y CSV, y envío directo a MISP/OpenCTI. Las herramientas aún no generan IOCs (lo harán las de análisis de contenido, TLS y dirbuster).
 
 ### Capturas web
 

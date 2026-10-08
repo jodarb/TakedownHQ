@@ -16,6 +16,7 @@ import {
 import { cn, defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
+import { iocsApi } from "@/services/iocs";
 import { providersApi } from "@/services/providers";
 import { toolsApi } from "@/services/tools";
 import type {
@@ -27,8 +28,11 @@ import type {
 } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
+import type { Ioc } from "@/types/iocs";
 import type { WebHostSummary } from "@/types/webCaptures";
 
+import { AssetIocsCard } from "../iocs/AssetIocsCard";
+import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
 import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
 import { isActiveRun } from "../tools/toolMeta";
@@ -134,6 +138,24 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
       .catch(() => setTools([]));
   }, []);
 
+  // IOCs marcados en el activo: los botones «IOC» del detalle y la caja de IOCs.
+  const [iocs, setIocs] = useState<Ioc[] | null>(null);
+  const [iocsVersion, setIocsVersion] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    iocsApi
+      .list({ asset_id: assetId, limit: 2000 })
+      .then((res) => {
+        if (!cancelled) setIocs(res.items);
+      })
+      .catch(() => {
+        if (!cancelled) setIocs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId, iocsVersion]);
+
   // Nombre del proveedor del catálogo por ASN, para titular los bloques de Hosting (se recarga con
   // el activo: p. ej. tras dar de alta un proveedor desde las vías de takedown).
   const [providerByAsn, setProviderByAsn] = useState<Map<number, string>>(new Map());
@@ -213,330 +235,383 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const shown = meta.defang ? defang(asset.value) : asset.value;
 
   return (
-    <section className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6">
-        {backLink}
+    <IocMarksProvider
+      assetId={asset.id}
+      iocs={iocs ?? []}
+      onChange={() => setIocsVersion((v) => v + 1)}
+    >
+      <section className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6">
+          {backLink}
 
-        {/* 1. Identificación del activo + cambio de estado */}
-        {/* Sin items-start: la tarjeta de estado se estira al alto de la cabecera. */}
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-          <header className="grid min-w-0 content-center gap-4 py-2">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Icon className="size-4 text-primary" />
-              {meta.label}
-              {asset.platform && <> · {asset.platform}</>}
-            </div>
-            <h2 className="flex items-start gap-1.5 font-mono text-2xl font-semibold tracking-tight break-all">
-              {shown}
-              <CopyButton value={asset.value} className="mt-1" />
-            </h2>
-            {/* Cliente y naturaleza se cambian aquí: al pulsar el valor se abre un desplegable con
+          {/* 1. Identificación del activo + cambio de estado */}
+          {/* Sin items-start: la tarjeta de estado se estira al alto de la cabecera. */}
+          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+            <header className="grid min-w-0 content-center gap-4 py-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Icon className="size-4 text-primary" />
+                {meta.label}
+                {asset.platform && <> · {asset.platform}</>}
+              </div>
+              <h2 className="flex items-start gap-1.5 font-mono text-2xl font-semibold tracking-tight break-all">
+                {shown}
+                <CopyButton value={asset.value} className="mt-1" />
+              </h2>
+              {/* Cliente y naturaleza se cambian aquí: al pulsar el valor se abre un desplegable con
                 buscador. */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-base">
-              <AssetStatusBadge status={asset.status} className="px-3 py-1 text-sm" />
-              <SearchableSelect
-                value={asset.client?.id ?? NONE}
-                options={[
-                  { value: NONE, label: "Sin cliente", muted: true },
-                  ...clients.map((c) => ({ value: c.id, label: c.name })),
-                ]}
-                onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}
-                searchPlaceholder="Buscar cliente…"
-                emptyText="Ningún cliente coincide."
-                ariaLabel="Cambiar cliente"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Building2 className="size-4 shrink-0 text-muted-foreground" />
-                  {asset.client?.name ?? <span className="text-muted-foreground">Sin cliente</span>}
-                </span>
-              </SearchableSelect>
-              <SearchableSelect
-                value={asset.nature ?? NONE}
-                options={[
-                  { value: NONE, label: "Sin determinar", muted: true },
-                  ...ASSET_NATURES.map((n) => ({
-                    value: n,
-                    label: ASSET_NATURE_META[n].label,
-                    description: ASSET_NATURE_META[n].description,
-                  })),
-                ]}
-                onSelect={(v) =>
-                  patchFromSelect({ nature: v === NONE ? null : (v as AssetNature) })
-                }
-                searchPlaceholder="Buscar naturaleza…"
-                ariaLabel="Cambiar naturaleza"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Fingerprint className="size-4 shrink-0 text-muted-foreground" />
-                  {asset.nature ? (
-                    ASSET_NATURE_META[asset.nature].label
-                  ) : (
-                    <span className="text-muted-foreground">Naturaleza sin determinar</span>
-                  )}
-                </span>
-              </SearchableSelect>
-            </div>
-            {patchError && <p className="text-sm text-destructive">{patchError}</p>}
-            {/* Notas: siempre visibles, aunque estén vacías; se editan al pulsarlas. */}
-            <div className="max-w-3xl">
-              <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
-            </div>
-          </header>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-base">
+                <AssetStatusBadge status={asset.status} className="px-3 py-1 text-sm" />
+                <SearchableSelect
+                  value={asset.client?.id ?? NONE}
+                  options={[
+                    { value: NONE, label: "Sin cliente", muted: true },
+                    ...clients.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                  onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}
+                  searchPlaceholder="Buscar cliente…"
+                  emptyText="Ningún cliente coincide."
+                  ariaLabel="Cambiar cliente"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Building2 className="size-4 shrink-0 text-muted-foreground" />
+                    {asset.client?.name ?? (
+                      <span className="text-muted-foreground">Sin cliente</span>
+                    )}
+                  </span>
+                </SearchableSelect>
+                <SearchableSelect
+                  value={asset.nature ?? NONE}
+                  options={[
+                    { value: NONE, label: "Sin determinar", muted: true },
+                    ...ASSET_NATURES.map((n) => ({
+                      value: n,
+                      label: ASSET_NATURE_META[n].label,
+                      description: ASSET_NATURE_META[n].description,
+                    })),
+                  ]}
+                  onSelect={(v) =>
+                    patchFromSelect({ nature: v === NONE ? null : (v as AssetNature) })
+                  }
+                  searchPlaceholder="Buscar naturaleza…"
+                  ariaLabel="Cambiar naturaleza"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Fingerprint className="size-4 shrink-0 text-muted-foreground" />
+                    {asset.nature ? (
+                      ASSET_NATURE_META[asset.nature].label
+                    ) : (
+                      <span className="text-muted-foreground">Naturaleza sin determinar</span>
+                    )}
+                  </span>
+                </SearchableSelect>
+              </div>
+              {patchError && <p className="text-sm text-destructive">{patchError}</p>}
+              {/* Notas: siempre visibles, aunque estén vacías; se editan al pulsarlas. */}
+              <div className="max-w-3xl">
+                <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
+              </div>
+            </header>
 
-          {/* Caja de acción: fondo con el tono primario para distinguirla de las informativas. */}
-          <Card className="justify-center gap-3 border-primary/15 bg-primary/5 py-4">
-            <CardHeader>
-              <CardTitle className="text-sm">Cambiar estado</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {asset.status_suggestion && <StatusSuggestion asset={asset} onChanged={onUpdated} />}
-              <StatusChangeForm key={asset.status} asset={asset} onChanged={onUpdated} />
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 2. Detalles + ciclo de vida, con el historial de estados a la derecha */}
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-          <div className="grid min-w-0 content-start gap-4">
-            <Card>
+            {/* Caja de acción: fondo con el tono primario para distinguirla de las informativas. */}
+            <Card className="justify-center gap-3 border-primary/15 bg-primary/5 py-4">
               <CardHeader>
-                <CardTitle className="text-sm">Detalles</CardTitle>
+                <CardTitle className="text-sm">Cambiar estado</CardTitle>
               </CardHeader>
-              {/* Dos columnas solo si la caja es ancha (container query), si no apiladas. */}
-              <CardContent className="@container">
-                <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
-                  <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
-                    <Field label="Tipo">{meta.label}</Field>
-                    <Field label="Valor">
-                      <span className="font-mono text-sm break-all">{shown}</span>
-                    </Field>
-                    <Field label="En línea">
-                      <span className="flex flex-wrap items-start gap-2">
-                        <LivenessField asset={asset} />
-                        <ToolMarker
-                          field="liveness_state"
-                          current={asset.liveness_state}
-                          changes={propertyChanges}
-                          toolNames={toolNames}
-                        />
-                      </span>
-                    </Field>
-                    {asset.type === "domain" ? (
-                      <Field label="Registrador">
-                        <span className="grid gap-0.5">
-                          <span className="flex flex-wrap items-center gap-2">
-                            {asset.registrar ?? <Empty />}
-                            {asset.registrar_iana_id && (
-                              <span className="text-xs text-muted-foreground">
-                                IANA {asset.registrar_iana_id}
+              <CardContent className="grid gap-3">
+                {asset.status_suggestion && (
+                  <StatusSuggestion asset={asset} onChanged={onUpdated} />
+                )}
+                <StatusChangeForm key={asset.status} asset={asset} onChanged={onUpdated} />
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* 2. Detalles + ciclo de vida, con el historial de estados a la derecha */}
+          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+            <div className="grid min-w-0 content-start gap-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Detalles</CardTitle>
+                </CardHeader>
+                {/* Dos columnas solo si la caja es ancha (container query), si no apiladas. */}
+                <CardContent className="@container">
+                  <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
+                    <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
+                      <Field label="Tipo">{meta.label}</Field>
+                      <Field label="Valor">
+                        <span className="font-mono text-sm break-all">{shown}</span>
+                      </Field>
+                      <Field label="En línea">
+                        <span className="flex flex-wrap items-start gap-2">
+                          <LivenessField asset={asset} />
+                          <ToolMarker
+                            field="liveness_state"
+                            current={asset.liveness_state}
+                            changes={propertyChanges}
+                            toolNames={toolNames}
+                          />
+                        </span>
+                      </Field>
+                      {asset.type === "domain" && (
+                        <>
+                          <Field label="IPv4">
+                            <ResolvedIps
+                              records={asset.dns_records}
+                              rtype="A"
+                              marker={
+                                <ToolMarker
+                                  field="dns_records.A"
+                                  changes={propertyChanges}
+                                  toolNames={toolNames}
+                                />
+                              }
+                            />
+                          </Field>
+                          <Field label="IPv6">
+                            <ResolvedIps
+                              records={asset.dns_records}
+                              rtype="AAAA"
+                              marker={
+                                <ToolMarker
+                                  field="dns_records.AAAA"
+                                  changes={propertyChanges}
+                                  toolNames={toolNames}
+                                />
+                              }
+                            />
+                          </Field>
+                          <Field label="URL raíz">
+                            <RootUrl
+                              domain={asset.value}
+                              hosts={webHosts ?? (webHostsError ? [] : null)}
+                            />
+                          </Field>
+                        </>
+                      )}
+                      {asset.type === "domain" ? (
+                        <Field label="Registrador">
+                          <span className="grid gap-0.5">
+                            <span className="flex flex-wrap items-center gap-2">
+                              {asset.registrar ?? <Empty />}
+                              {asset.registrar_iana_id && (
+                                <span className="text-xs text-muted-foreground">
+                                  IANA {asset.registrar_iana_id}
+                                </span>
+                              )}
+                              <ToolMarker
+                                field="registrar"
+                                current={asset.registrar}
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            </span>
+                            {(asset.registrar_abuse_email ?? asset.registrar_abuse_phone) && (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                abuse:{" "}
+                                {[asset.registrar_abuse_email, asset.registrar_abuse_phone]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </span>
                             )}
+                          </span>
+                        </Field>
+                      ) : (
+                        <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
+                      )}
+                      {asset.type === "domain" && (
+                        <Field label="Registro del TLD">
+                          <span className="flex flex-wrap items-center gap-2">
+                            {asset.registry_name ?? <Empty />}
                             <ToolMarker
-                              field="registrar"
-                              current={asset.registrar}
+                              field="registry_name"
+                              current={asset.registry_name}
                               changes={propertyChanges}
                               toolNames={toolNames}
                             />
                           </span>
-                          {(asset.registrar_abuse_email ?? asset.registrar_abuse_phone) && (
-                            <span className="font-mono text-xs text-muted-foreground">
-                              abuse:{" "}
-                              {[asset.registrar_abuse_email, asset.registrar_abuse_phone]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          )}
-                        </span>
-                      </Field>
-                    ) : (
-                      <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
-                    )}
-                    {asset.type === "domain" && (
-                      <Field label="Registro del TLD">
-                        <span className="flex flex-wrap items-center gap-2">
-                          {asset.registry_name ?? <Empty />}
-                          <ToolMarker
-                            field="registry_name"
-                            current={asset.registry_name}
-                            changes={propertyChanges}
-                            toolNames={toolNames}
-                          />
-                        </span>
-                      </Field>
-                    )}
-                    {(asset.type === "domain" || asset.type === "ip") && (
-                      <Field label="Hosting">
-                        <HostingField
-                          hosting={asset.hosting}
-                          providerByAsn={providerByAsn}
-                          marker={
-                            <ToolMarker
-                              field="hosting"
-                              changes={propertyChanges}
-                              toolNames={toolNames}
-                            />
-                          }
-                        />
-                      </Field>
-                    )}
-                    {asset.type === "domain" && (
-                      <Field label="Registros DNS">
-                        <DnsRecordsField
-                          records={asset.dns_records}
-                          marker={
-                            <ToolMarker
-                              field="dns_records"
-                              changes={propertyChanges}
-                              toolNames={toolNames}
-                            />
-                          }
-                        />
-                      </Field>
-                    )}
-                    {asset.type === "domain" && (
-                      <Field label="Subdominios">
-                        <SubdomainsField
-                          assetId={asset.id}
-                          count={asset.subdomain_count}
-                          marker={
-                            <ToolMarker
-                              field="subdomain_count"
-                              current={
-                                asset.subdomain_count === null
-                                  ? null
-                                  : String(asset.subdomain_count)
-                              }
-                              changes={propertyChanges}
-                              toolNames={toolNames}
-                            />
-                          }
-                        />
-                      </Field>
-                    )}
-                    {asset.type === "domain" && (
-                      <>
-                        <Field label="Webs">
-                          <WebCount hosts={webHosts} count={countWebs(webHosts, false)} />
                         </Field>
-                        <Field label="Webs con código válido">
-                          <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
-                        </Field>
-                      </>
-                    )}
-                  </dl>
-                  <dl className="grid content-start gap-x-6 gap-y-3 border-t pt-5 sm:grid-cols-[150px_1fr] @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-10">
-                    <DateField label="Registro (UTC)" iso={asset.created_at} />
-                    <Field label="Detección (UTC)">
-                      <InlineDateTime
-                        iso={asset.detected_at}
-                        onSave={(detected_at) => patchAsset({ detected_at })}
-                        ariaLabel="Editar fecha de detección"
-                      />
-                    </Field>
-                    {asset.type === "domain" && (
-                      <DateField
-                        label="Creación WHOIS (UTC)"
-                        iso={asset.whois_created_at}
-                        marker={
-                          <ToolMarker
-                            field="whois_created_at"
-                            current={asset.whois_created_at}
-                            changes={propertyChanges}
-                            toolNames={toolNames}
+                      )}
+                      {(asset.type === "domain" || asset.type === "ip") && (
+                        <Field label="Hosting">
+                          <HostingField
+                            hosting={asset.hosting}
+                            providerByAsn={providerByAsn}
+                            marker={
+                              <ToolMarker
+                                field="hosting"
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            }
                           />
-                        }
-                      />
-                    )}
-                    <DateField label="Última modificación (UTC)" iso={asset.updated_at} />
-                  </dl>
-                </div>
-              </CardContent>
-            </Card>
+                        </Field>
+                      )}
+                      {asset.type === "domain" && (
+                        <Field label="Registros DNS">
+                          <DnsRecordsField
+                            records={asset.dns_records}
+                            marker={
+                              <ToolMarker
+                                field="dns_records"
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            }
+                          />
+                        </Field>
+                      )}
+                      {asset.type === "domain" && (
+                        <Field label="Subdominios">
+                          <SubdomainsField
+                            assetId={asset.id}
+                            count={asset.subdomain_count}
+                            marker={
+                              <ToolMarker
+                                field="subdomain_count"
+                                current={
+                                  asset.subdomain_count === null
+                                    ? null
+                                    : String(asset.subdomain_count)
+                                }
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            }
+                          />
+                        </Field>
+                      )}
+                      {asset.type === "domain" && (
+                        <>
+                          <Field label="Webs">
+                            <WebCount hosts={webHosts} count={countWebs(webHosts, false)} />
+                          </Field>
+                          <Field label="Webs con código válido">
+                            <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
+                          </Field>
+                        </>
+                      )}
+                    </dl>
+                    <dl className="grid content-start gap-x-6 gap-y-3 border-t pt-5 sm:grid-cols-[150px_1fr] @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-10">
+                      <DateField label="Registro (UTC)" iso={asset.created_at} />
+                      <Field label="Detección (UTC)">
+                        <InlineDateTime
+                          iso={asset.detected_at}
+                          onSave={(detected_at) => patchAsset({ detected_at })}
+                          ariaLabel="Editar fecha de detección"
+                        />
+                      </Field>
+                      {asset.type === "domain" && (
+                        <DateField
+                          label="Creación WHOIS (UTC)"
+                          iso={asset.whois_created_at}
+                          marker={
+                            <ToolMarker
+                              field="whois_created_at"
+                              current={asset.whois_created_at}
+                              changes={propertyChanges}
+                              toolNames={toolNames}
+                            />
+                          }
+                        />
+                      )}
+                      <DateField label="Última modificación (UTC)" iso={asset.updated_at} />
+                    </dl>
+                  </div>
+                </CardContent>
+              </Card>
 
-            {/* 3. Diagrama del ciclo de vida */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Ciclo de vida</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <AssetStatusDiagram
-                  status={asset.status}
-                  changes={changes.filter((c) => c.field === "status")}
-                />
-              </CardContent>
-            </Card>
+              {/* 3. Diagrama del ciclo de vida */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Ciclo de vida</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <AssetStatusDiagram
+                    status={asset.status}
+                    changes={changes.filter((c) => c.field === "status")}
+                  />
+                </CardContent>
+              </Card>
 
-            {/* Evidencias subidas por el analista (ficheros con título y nota) */}
-            <EvidenceCard assetId={asset.id} />
-          </div>
+              {/* Evidencias subidas por el analista (ficheros con título y nota) */}
+              <EvidenceCard assetId={asset.id} />
 
-          {/* En escritorio ocupa el alto de la columna izquierda y hace scroll por dentro. */}
-          <div className="relative min-h-0">
-            <Card className="max-h-[28rem] lg:absolute lg:inset-0 lg:max-h-none">
-              <CardHeader>
-                <CardTitle className="text-sm">Historial de estados</CardTitle>
-              </CardHeader>
-              <CardContent className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-                <AssetHistory changes={changes} />
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        {/* Vías de takedown sugeridas a partir de los datos de las herramientas */}
-        <TakedownRoutesCard
-          assetId={asset.id}
-          clientId={asset.client?.id ?? null}
-          refreshKey={asset.updated_at}
-          toolNames={toolNames}
-        />
-
-        {/* Webs del dominio y sus subdominios (herramienta «web») */}
-        {asset.type === "domain" && (
-          <WebsCard
-            assetId={asset.id}
-            hosts={webHosts}
-            error={webHostsError}
-            refreshKey={asset.updated_at}
-          />
-        )}
-
-        {/* 4. Herramientas aplicables al tipo de activo */}
-        <section className="grid gap-3" aria-labelledby="asset-tools-title">
-          <h3 id="asset-tools-title" className="text-sm font-semibold">
-            Herramientas
-          </h3>
-          {assetTools.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No hay herramientas para este tipo de activo.
-            </p>
-          ) : (
-            <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {assetTools.map((tool) => (
-                <AssetToolTile
-                  key={tool.key}
-                  assetId={asset.id}
-                  tool={tool}
-                  activeRun={runs.some((r) => r.tool_key === tool.key && isActiveRun(r.status))}
-                  refreshKey={version}
-                  onRunStarted={() => setVersion((v) => v + 1)}
-                />
-              ))}
+              {/* IOCs marcados en el activo */}
+              <AssetIocsCard
+                assetId={asset.id}
+                iocs={iocs}
+                onChange={() => setIocsVersion((v) => v + 1)}
+              />
             </div>
-          )}
-        </section>
 
-        {/* Registro de cambios hechos por herramientas */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Registro de cambios por herramientas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <AssetChangeLog changes={propertyChanges} toolNames={toolNames} />
-          </CardContent>
-        </Card>
-      </div>
-    </section>
+            {/* En escritorio ocupa el alto de la columna izquierda y hace scroll por dentro. */}
+            <div className="relative min-h-0">
+              <Card className="max-h-[28rem] lg:absolute lg:inset-0 lg:max-h-none">
+                <CardHeader>
+                  <CardTitle className="text-sm">Historial de estados</CardTitle>
+                </CardHeader>
+                <CardContent className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+                  <AssetHistory changes={changes} />
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          {/* Vías de takedown sugeridas a partir de los datos de las herramientas */}
+          <TakedownRoutesCard
+            assetId={asset.id}
+            clientId={asset.client?.id ?? null}
+            refreshKey={asset.updated_at}
+            toolNames={toolNames}
+          />
+
+          {/* Webs del dominio y sus subdominios (herramienta «web») */}
+          {asset.type === "domain" && (
+            <WebsCard
+              assetId={asset.id}
+              hosts={webHosts}
+              error={webHostsError}
+              refreshKey={asset.updated_at}
+            />
+          )}
+
+          {/* 4. Herramientas aplicables al tipo de activo */}
+          <section className="grid gap-3" aria-labelledby="asset-tools-title">
+            <h3 id="asset-tools-title" className="text-sm font-semibold">
+              Herramientas
+            </h3>
+            {assetTools.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No hay herramientas para este tipo de activo.
+              </p>
+            ) : (
+              <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {assetTools.map((tool) => (
+                  <AssetToolTile
+                    key={tool.key}
+                    assetId={asset.id}
+                    tool={tool}
+                    activeRun={runs.some((r) => r.tool_key === tool.key && isActiveRun(r.status))}
+                    refreshKey={version}
+                    onRunStarted={() => setVersion((v) => v + 1)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Registro de cambios hechos por herramientas */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Registro de cambios por herramientas</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <AssetChangeLog changes={propertyChanges} toolNames={toolNames} />
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+    </IocMarksProvider>
   );
 }
 
@@ -707,6 +782,73 @@ function WebCount({ hosts, count }: { hosts: WebHostSummary[] | null; count: num
   if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   if (hosts.length === 0) return <span className="text-muted-foreground">Sin analizar</span>;
   return <span className="font-medium">{(count ?? 0).toLocaleString("es-ES")}</span>;
+}
+
+/**
+ * Web en la raíz del dominio según la última captura de «Webs y capturas» para ese host: la URL
+ * final (tras redirecciones) y su código HTTP, con su botón IOC.
+ */
+function RootUrl({ domain, hosts }: { domain: string; hosts: WebHostSummary[] | null }) {
+  if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  const root = hosts.find((h) => h.host === domain)?.latest;
+  if (!root) return <span className="text-muted-foreground">Sin analizar</span>;
+  if (!root.reachable || !root.final_url) {
+    return <span className="text-muted-foreground">Sin web en la raíz del dominio</span>;
+  }
+  return (
+    <span className="grid gap-0.5">
+      <span className="flex items-start gap-1.5 font-mono text-xs break-all">
+        {defang(root.final_url)}
+        <IocToggle type="url" value={root.final_url} context="URL raíz del dominio" />
+      </span>
+      <span className="text-xs text-muted-foreground">
+        HTTP {root.status_code ?? "—"} · captura {formatUtc(root.captured_at)}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * IPs a las que resuelve el dominio (registros A o AAAA de la herramienta DNS), defanged y con su
+ * botón IOC.
+ */
+function ResolvedIps({
+  records,
+  rtype,
+  marker,
+}: {
+  records: AssetRead["dns_records"];
+  rtype: "A" | "AAAA";
+  marker: ReactNode;
+}) {
+  if (records === null) {
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Sin analizar</span>
+        {marker}
+      </span>
+    );
+  }
+  const ips = records[rtype] ?? [];
+  return (
+    <span className="flex flex-wrap items-start gap-2">
+      {ips.length === 0 ? (
+        <span className="text-muted-foreground">
+          {Object.keys(records).length === 0 ? "No resuelve" : "Sin registros " + rtype}
+        </span>
+      ) : (
+        <span className="grid gap-0.5">
+          {ips.map((ip) => (
+            <span key={ip} className="flex items-center gap-1.5 font-mono text-xs">
+              {defang(ip)}
+              <IocToggle type="ip" value={ip} context={`DNS · ${rtype}`} />
+            </span>
+          ))}
+        </span>
+      )}
+      {marker}
+    </span>
+  );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

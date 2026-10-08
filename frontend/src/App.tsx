@@ -1,8 +1,8 @@
 // Punto de entrada de la UI: alta rápida de activos y clientes a la izquierda; a la derecha, la
 // lista de activos (/), el detalle de uno (/assets/:assetId), el catálogo de proveedores
-// (/providers) o la configuración de herramientas (/tools).
+// (/providers), los IOCs (/iocs) o la configuración de herramientas (/tools).
 import type { ReactNode } from "react";
-import { BookUser, Layers, Wrench } from "lucide-react";
+import { BookUser, Crosshair, Layers, Wrench } from "lucide-react";
 import {
   Link,
   NavLink,
@@ -20,6 +20,7 @@ import { AssetsPanel } from "@/features/assets/AssetsPanel";
 import { QuickAssetForm } from "@/features/assets/QuickAssetForm";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
 import { useClients } from "@/features/clients/useClients";
+import { IocsPage } from "@/features/iocs/IocsPage";
 import { ProvidersPage } from "@/features/providers/ProvidersPage";
 import { ToolsPage } from "@/features/tools/ToolsPage";
 import { cn } from "@/lib/utils";
@@ -70,6 +71,9 @@ export default function App() {
             <NavItem to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
               Proveedores
             </NavItem>
+            <NavItem to="/iocs" icon={<Crosshair />} active={pathname === "/iocs"}>
+              IOCs
+            </NavItem>
             <NavItem to="/tools" icon={<Wrench />} active={pathname === "/tools"}>
               Herramientas
             </NavItem>
@@ -115,6 +119,7 @@ export default function App() {
             element={<AssetDetailPage clients={clients ?? []} onChange={() => void refresh()} />}
           />
           <Route path="providers" element={<ProvidersPage />} />
+          <Route path="iocs" element={<IocsPage clients={clients ?? []} />} />
           <Route path="tools" element={<ToolsPage />} />
           <Route
             path="*"

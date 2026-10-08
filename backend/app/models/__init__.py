@@ -5,6 +5,7 @@ from app.models.asset_status_change import AssetStatusChange
 from app.models.base import Base, TimestampMixin
 from app.models.client import Client
 from app.models.evidence import Evidence
+from app.models.ioc import Ioc, IocSighting
 from app.models.provider import Provider, ProviderKind
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger
 from app.models.web_capture import WebCapture
@@ -18,6 +19,8 @@ __all__ = [
     "Base",
     "Client",
     "Evidence",
+    "Ioc",
+    "IocSighting",
     "Provider",
     "ProviderKind",
     "TimestampMixin",

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ChevronUp, Loader2, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, Loader2, Play, Repeat } from "lucide-react";
+import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import { assetsApi } from "@/services/assets";
 import type { ToolRead, ToolRun } from "@/types/tools";
 
 import { ToolRunBadge } from "./ToolRunBadge";
-import { outputLabel, toolIcon, TRIGGER_LABELS } from "./toolMeta";
+import { outputLabel, scheduleLabel, toolIcon, TRIGGER_LABELS } from "./toolMeta";
 
 interface AssetToolTileProps {
   assetId: string;
@@ -92,6 +93,7 @@ export function AssetToolTile({
                 : `${total.toLocaleString("es-ES")} ${total === 1 ? "ejecución" : "ejecuciones"}`}
               {!tool.config.enabled && " · Desactivada"}
             </p>
+            <ScheduleBadge tool={tool} />
           </div>
           <Button
             size="sm"
@@ -199,6 +201,29 @@ export function AssetToolTile({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Si la herramienta se ejecuta periódicamente y cada cuánto (se configura en Herramientas). */
+function ScheduleBadge({ tool }: { tool: ToolRead }) {
+  const hours = tool.config.enabled ? tool.config.schedule_interval_hours : null;
+  return (
+    <Link
+      to="/tools"
+      className={
+        hours
+          ? "mt-1 inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/25"
+          : "mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+      }
+      title={
+        hours
+          ? `Se lanza sola sobre los activos no descartados que no la hayan ejecutado en las últimas ${hours} h. Cambiar en Herramientas.`
+          : "No se ejecuta periódicamente. Configurar en Herramientas."
+      }
+    >
+      <Repeat className="size-3" />
+      {hours ? `Periódica · ${scheduleLabel(hours)}` : "Sin ejecución periódica"}
+    </Link>
   );
 }
 

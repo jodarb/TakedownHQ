@@ -62,7 +62,9 @@ Implementado como la herramienta `liveness` («¿Sigue en línea?»): ver CLAUDE
 
 Muchas herramientas de las fases siguientes producen indicadores, así que la lista de IOCs va antes que ellas.
 
-### 2.1 Modelo y vista de IOCs · M
+### 2.1 Modelo y vista de IOCs · M · ✅ Hecho (2026-10-09)
+Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen IOCs con `source` = herramienta (bloques 3.x y 5).
+
 - **Tabla `iocs`:**
 
   | Campo | Contenido |
