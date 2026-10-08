@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
-    project_name: str = "AJBWebAppTemplate"
+    project_name: str = "TakedownHQ"
     api_v1_prefix: str = "/api/v1"
 
     postgres_user: str = "app"

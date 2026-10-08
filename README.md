@@ -1,15 +1,13 @@
-# AJBWebAppTemplate
+# TakedownHQ
 
-Plantilla base para herramientas web de ciberseguridad, análisis forense y CTI.
+Aplicación web para gestionar takedowns de dominios, URLs, perfiles de redes sociales y otros activos online: registro de objetivos, evidencias, solicitudes a proveedores y seguimiento de su estado.
+
+Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBWebAppTemplate).
 
 - **Backend:** FastAPI · Pydantic v2 · SQLAlchemy 2 (async) · Alembic · PostgreSQL 16
 - **Tareas en segundo plano:** Celery + Redis
 - **Frontend:** React 19 · TypeScript (strict) · Vite · Tailwind CSS v4 · shadcn/ui
 - **Entorno:** Docker Compose
-
-<!-- example:start -->
-Incluye una vista de ejemplo (*Timeline Explorer*) que recorre todo el stack y se elimina con un script.
-<!-- example:end -->
 
 ## Requisitos
 
@@ -30,45 +28,6 @@ docker compose up -d --build
 | Documentación de la API (Swagger) | http://localhost:8000/docs |
 
 Las migraciones se aplican solas al arrancar el backend.
-
-<!-- example:start -->
-## Crear un proyecto nuevo
-
-La forma recomendada es el botón **Use this template** del repositorio en GitHub, que crea un repositorio nuevo con historial limpio. Después:
-
-```bash
-# 1. Clonar el repositorio creado desde la plantilla
-git clone https://github.com/jodarb/mi-herramienta.git ~/Code/mi-herramienta
-cd ~/Code/mi-herramienta
-
-# 2. Quitar la vista de ejemplo (opcional: puedes mantenerla como referencia al principio)
-./scripts/remove-example.sh
-
-# 3. Configurar y arrancar
-cp .env.example .env
-docker compose up -d --build
-
-# 4. Commit inicial del proyecto
-git add -A && git commit -m "Proyecto inicial desde AJBWebAppTemplate" && git push
-```
-
-Sin GitHub (solo en local), sustituye el paso 1 por:
-
-```bash
-git clone https://github.com/jodarb/AJBWebAppTemplate.git ~/Code/mi-herramienta
-cd ~/Code/mi-herramienta
-rm -rf .git && git init
-```
-
-El script del paso 2 también limpia las partes de `CLAUDE.md` y `README.md` que solo aplican a la plantilla (incluida esta sección) y se borra a sí mismo. Después, renombra el proyecto en:
-
-- `backend/app/core/config.py` → `project_name` (o la variable `PROJECT_NAME` en `.env`)
-- `frontend/index.html` → `<title>`
-- `CLAUDE.md` → título y descripción
-- `README.md` → título, descripción e introducción
-
-El nombre del proyecto en Docker Compose se toma de la carpeta, así que cada proyecto tiene sus propios contenedores y volúmenes. Si vas a tener varias herramientas en marcha a la vez, cambia los puertos (`FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_EXPOSE_PORT`, `REDIS_EXPOSE_PORT`) en su `.env`.
-<!-- example:end -->
 
 ## Modelos y migraciones
 

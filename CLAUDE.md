@@ -1,6 +1,18 @@
-# AJBWebAppTemplate
+# TakedownHQ
 
-Plantilla base desacoplada para herramientas web de ciberseguridad, análisis forense y CTI.
+Aplicación web para gestionar takedowns de contenido malicioso o fraudulento: dominios, URLs, perfiles de redes sociales y otros activos online. Permite registrar los objetivos, documentar la evidencia, enviar y seguir las solicitudes de retirada a los proveedores responsables (registradores, hostings, plataformas de RRSS…) y comprobar si el contenido sigue activo.
+
+Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBWebAppTemplate).
+
+## Dominio
+
+Conceptos principales (orientativos, se concretan al diseñar los modelos):
+
+- **Objetivo (target):** el activo a retirar. Tipos: dominio, URL, perfil de RRSS, y otros que se añadan (apps, anuncios, cuentas de mensajería…).
+- **Caso / takedown:** la solicitud de retirada de uno o varios objetivos, con su estado y su historial.
+- **Proveedor:** entidad a la que se pide la retirada (registrador, hosting, CDN, plataforma de RRSS) y su vía de contacto (email de abuse, formulario web, API).
+- **Evidencia:** capturas, WHOIS/RDAP, DNS, cabeceras HTTP y otros datos que justifican la solicitud.
+- **Estado:** el ciclo de vida del caso, por ejemplo: detectado → solicitado → en curso → retirado / rechazado. Cada cambio de estado queda registrado con su timestamp UTC.
 
 ## Stack Tecnológico
 
@@ -15,12 +27,10 @@ Plantilla base desacoplada para herramientas web de ciberseguridad, análisis fo
 ## Estructura del Repositorio
 
 ```text
-AJBWebAppTemplate/
+TakedownHQ/
 ├── docker-compose.yml
 ├── .env.example
 ├── README.md
-├── scripts/
-│   └── remove-example.sh      # Elimina la vista de ejemplo (y se borra a sí mismo)
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -48,7 +58,6 @@ AJBWebAppTemplate/
     │   ├── hooks/
     │   ├── lib/
     │   │   └── utils.ts       # Reexporta cn() (paquete `cn`) y helpers como formatUtc()
-    │   ├── sample/            # Vista de ejemplo (eliminable)
     │   ├── services/          # Clientes API (api.ts: request() + health)
     │   ├── types/             # Tipos TypeScript que reflejan los esquemas Pydantic
     │   ├── App.tsx
@@ -78,7 +87,8 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 
 3. **Formatos de Datos Técnicos:**
    - Fechas y timestamps siempre en formato UTC o ISO 8601 explícito.
-   - Textos técnicos (rutas NTFS, valores de registro, hashes SHA256) deben usar clase `font-mono text-xs` o `text-sm`.
+   - Textos técnicos (dominios, URLs, IPs, registros DNS, hashes SHA256) deben usar clase `font-mono text-xs` o `text-sm`.
+   - Los dominios y URLs maliciosos se muestran **defanged** por defecto (`hxxps://ejemplo[.]com`) y nunca como enlaces clicables, salvo acción explícita del usuario.
 
 ---
 
@@ -87,20 +97,20 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 ### Backend (FastAPI / Python)
 - Rutas tipadas estrictamente mediante esquemas de entrada y salida de Pydantic.
 - Operaciones asíncronas (`async def`) para llamadas a base de datos y endpoints I/O.
-- Procesamiento intensivo de archivos (MFT, EVTX, volcados de memoria) delegado siempre a tareas en segundo plano (`backend/app/workers/`).
+- Todo lo lento o que sale a la red (WHOIS/RDAP, resolución DNS, capturas de pantalla, envío de solicitudes de takedown, comprobaciones periódicas de si el objetivo sigue activo) se delega siempre a tareas en segundo plano (`backend/app/workers/`), nunca dentro de la petición HTTP.
 - Migraciones gestionadas siempre con Alembic; evitar creación directa de esquemas sin control de versiones. Todo modelo nuevo debe importarse en `models/__init__.py` para que `alembic revision --autogenerate` lo detecte.
 - Dependencias: añadir en `requirements.in` y regenerar el lock con `uv pip compile requirements.in --python-version 3.12 -o requirements.txt`. Nunca editar `requirements.txt` a mano.
 
 ### Frontend (React / TypeScript)
 - TypeScript en modo estricto (`strict: true`). Sin uso de `any`.
 - Los tipos que reflejen contratos de la API deben mantenerse sincronizados con los esquemas Pydantic del backend.
-- Para datasets masivos (ej. MFT parseadas), utilizar virtualización de filas (TanStack Virtual / Table).
+- Para listados grandes (objetivos, casos, historial de comprobaciones), utilizar virtualización de filas (TanStack Virtual / Table).
 
 ---
 
 ## Piezas reutilizables
 
-Se conservan al eliminar el ejemplo:
+Heredadas de la plantilla:
 
 - `GET /api/v1/health`: estado de PostgreSQL y Redis.
 - `hooks/useTheme.ts` + `components/common/ThemeToggle.tsx`: botón que alterna claro/oscuro (oscuro por defecto, persistido en `localStorage`, script anti-parpadeo en `index.html`).
@@ -109,20 +119,6 @@ Se conservan al eliminar el ejemplo:
 - `lib/utils.ts`: `cn`, `formatUtc`, `formatBytes`.
 
 ---
-
-<!-- example:start — scripts/remove-example.sh elimina este bloque -->
-## Ejemplo incluido (eliminable)
-
-La plantilla trae una vista de ejemplo, **Timeline Explorer**, que recorre todo el stack y sirve de patrón:
-
-- **Backend:** modelos `Job` y `TimelineEvent` (migraciones `0001`, `0002`), endpoints `/api/v1/jobs` y `/api/v1/jobs/{id}/events` (paginación, búsqueda `q`, filtro `source`).
-- **Worker:** `jobs.run_example` (`workers/tasks.py`) ingiere ~25.000 eventos sintéticos (`services/sample_data.py`) por lotes.
-- **Frontend:** `src/sample/` (paneles divididos, tabla virtualizada con scroll infinito), `types/jobs.ts` y `services/jobs.ts`. `App.tsx` solo monta `<SamplePage />`.
-
-Para eliminarlo: `./scripts/remove-example.sh`. El script indica los pasos siguientes (migración inicial, etc.).
-
----
-<!-- example:end -->
 
 ## Comandos Habituales
 

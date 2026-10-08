@@ -1,5 +1,4 @@
-from app.models.base import Base
-from app.models.job import Job, JobStatus
-from app.models.timeline_event import TimelineEvent
+# Importar aquí todos los modelos para que Alembic los detecte (autogenerate).
+from app.models.base import Base, TimestampMixin
 
-__all__ = ["Base", "Job", "JobStatus", "TimelineEvent"]
+__all__ = ["Base", "TimestampMixin"]
