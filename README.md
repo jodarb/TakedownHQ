@@ -34,11 +34,12 @@ Las migraciones se aplican solas al arrancar el backend.
 <!-- example:start -->
 ## Crear un proyecto nuevo
 
+La forma recomendada es el botón **Use this template** del repositorio en GitHub, que crea un repositorio nuevo con historial limpio. Después:
+
 ```bash
-# 1. Copiar la plantilla con un historial git limpio
-git clone ~/Code/AJBWebAppTemplate ~/Code/mi-herramienta
+# 1. Clonar el repositorio creado desde la plantilla
+git clone https://github.com/jodarb/mi-herramienta.git ~/Code/mi-herramienta
 cd ~/Code/mi-herramienta
-rm -rf .git && git init
 
 # 2. Quitar la vista de ejemplo (opcional: puedes mantenerla como referencia al principio)
 ./scripts/remove-example.sh
@@ -47,8 +48,16 @@ rm -rf .git && git init
 cp .env.example .env
 docker compose up -d --build
 
-# 4. Primer commit
-git add -A && git commit -m "Proyecto inicial desde AJBWebAppTemplate"
+# 4. Commit inicial del proyecto
+git add -A && git commit -m "Proyecto inicial desde AJBWebAppTemplate" && git push
+```
+
+Sin GitHub (solo en local), sustituye el paso 1 por:
+
+```bash
+git clone https://github.com/jodarb/AJBWebAppTemplate.git ~/Code/mi-herramienta
+cd ~/Code/mi-herramienta
+rm -rf .git && git init
 ```
 
 El script del paso 2 también limpia las partes de `CLAUDE.md` y `README.md` que solo aplican a la plantilla (incluida esta sección) y se borra a sí mismo. Después, renombra el proyecto en:
