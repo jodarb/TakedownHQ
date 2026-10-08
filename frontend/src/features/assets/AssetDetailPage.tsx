@@ -42,6 +42,7 @@ import { InlineDateTime } from "./InlineDateTime";
 import { InlineNotes } from "./InlineNotes";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
+import { EvidenceCard } from "./EvidenceCard";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
@@ -419,6 +420,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 />
               </CardContent>
             </Card>
+
+            {/* Evidencias subidas por el analista (ficheros con título y nota) */}
+            <EvidenceCard assetId={asset.id} />
           </div>
 
           {/* En escritorio ocupa el alto de la columna izquierda y hace scroll por dentro. */}

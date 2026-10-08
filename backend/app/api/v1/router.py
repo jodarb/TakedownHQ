@@ -1,6 +1,14 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import assets, clients, health, providers, tools, web_captures
+from app.api.v1.endpoints import (
+    assets,
+    clients,
+    evidence,
+    health,
+    providers,
+    tools,
+    web_captures,
+)
 
 api_router = APIRouter()
 api_router.include_router(health.router, prefix="/health", tags=["health"])
@@ -9,3 +17,4 @@ api_router.include_router(assets.router, prefix="/assets", tags=["assets"])
 api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
 api_router.include_router(providers.router, prefix="/providers", tags=["providers"])
 api_router.include_router(web_captures.router, prefix="/web-captures", tags=["web-captures"])
+api_router.include_router(evidence.router, prefix="/evidence", tags=["evidence"])

@@ -1,0 +1,172 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Download, FileText, Loader2, Upload } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { formatBytes, formatUtc } from "@/lib/utils";
+import { assetsApi } from "@/services/assets";
+import { EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, type Evidence } from "@/types/evidence";
+
+/**
+ * Evidencias del activo: subida de un fichero con título y nota, y debajo el listado de lo
+ * subido (de lo más reciente a lo más antiguo) con scroll propio.
+ */
+export function EvidenceCard({ assetId }: { assetId: string }) {
+  const id = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [items, setItems] = useState<Evidence[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    assetsApi
+      .evidence(assetId)
+      .then((res) => {
+        if (!cancelled) setItems(res);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId]);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!file || !title.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const created = await assetsApi.uploadEvidence(
+        assetId,
+        file,
+        title.trim(),
+        note.trim() || null,
+      );
+      setItems((prev) => [created, ...(prev ?? [])]);
+      setFile(null);
+      setTitle("");
+      setNote("");
+      if (fileInput.current) fileInput.current.value = "";
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">
+          Evidencias{items && items.length > 0 ? ` (${items.length})` : ""}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <form onSubmit={onSubmit} className="grid gap-3 rounded-md border bg-muted/30 p-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-file`} className="text-xs">
+                Fichero
+              </Label>
+              <Input
+                id={`${id}-file`}
+                ref={fileInput}
+                type="file"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                className="text-xs"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-title`} className="text-xs">
+                Título
+              </Label>
+              <Input
+                id={`${id}-title`}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={EVIDENCE_TITLE_MAX}
+                placeholder="Captura del formulario de login"
+              />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-note`} className="text-xs">
+              Nota <span className="font-normal text-muted-foreground">(opcional)</span>
+            </Label>
+            <Textarea
+              id={`${id}-note`}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={EVIDENCE_NOTE_MAX}
+              rows={2}
+              placeholder="Origen, contexto, qué demuestra…"
+            />
+          </div>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+          <div className="flex items-center gap-3">
+            <Button type="submit" size="sm" disabled={submitting || !file || !title.trim()}>
+              {submitting ? <Loader2 className="animate-spin" /> : <Upload />}
+              Subir evidencia
+            </Button>
+            <span className="text-xs text-muted-foreground">Máximo 50 MB por fichero.</span>
+          </div>
+        </form>
+
+        {loadError && <p className="text-sm text-destructive">{loadError}</p>}
+        {!items && !loadError && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        {items?.length === 0 && (
+          <p className="text-sm text-muted-foreground">Aún no hay evidencias.</p>
+        )}
+        {items && items.length > 0 && (
+          // Altura limitada: el listado hace scroll por dentro en vez de alargar la página.
+          <ul className="grid max-h-96 gap-2 overflow-y-auto pr-1">
+            {items.map((ev) => (
+              <EvidenceItem key={ev.id} evidence={ev} />
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function EvidenceItem({ evidence: ev }: { evidence: Evidence }) {
+  return (
+    <li className="grid min-w-0 gap-1 rounded-md border p-3">
+      <div className="flex min-w-0 items-start gap-2">
+        <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <span className="text-sm font-medium [overflow-wrap:anywhere]">{ev.title}</span>
+          <span className="font-mono text-xs text-muted-foreground">
+            {formatUtc(ev.uploaded_at)}
+          </span>
+        </div>
+        {/* Siempre como descarga (el backend la sirve como adjunto): nunca se abre en la app. */}
+        <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 text-xs">
+          <a href={ev.download_url} download={ev.filename} title="Descargar el fichero">
+            <Download />
+            Descargar
+          </a>
+        </Button>
+      </div>
+      {ev.note && (
+        <p className="pl-6 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{ev.note}</p>
+      )}
+      <p className="flex flex-wrap gap-x-3 pl-6 font-mono text-xs text-muted-foreground">
+        <span className="[overflow-wrap:anywhere]">{ev.filename}</span>
+        <span>{formatBytes(ev.size)}</span>
+        <span title={`SHA-256: ${ev.sha256}`}>sha256:{ev.sha256.slice(0, 12)}…</span>
+      </p>
+    </li>
+  );
+}

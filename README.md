@@ -1,4 +1,24 @@
+<div align="center">
+
+<img src="docs/LogoTakedownHQ.png" alt="TakedownHQ" width="260" />
+
 # TakedownHQ
+
+**Plataforma centralizada de gestión de takedowns**
+
+Detecta, documenta y derriba dominios, URLs, perfiles y apps fraudulentas,<br />
+con las vías de retirada adecuadas para cada activo.
+
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![React 19](https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL_16-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Celery + Redis](https://img.shields.io/badge/Celery_+_Redis-37814A?style=flat-square&logo=celery&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
+
+</div>
+
+---
 
 Aplicación web para gestionar takedowns de dominios, URLs, perfiles de redes sociales y otros activos online: registro de activos, evidencias, solicitudes a proveedores y seguimiento de su estado.
 

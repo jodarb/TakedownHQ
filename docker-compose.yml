@@ -38,6 +38,7 @@ services:
     volumes:
       - ./backend:/app
       - captures:/data/captures:ro
+      - evidence:/data/evidence
     depends_on:
       db:
         condition: service_healthy
@@ -114,6 +115,7 @@ services:
 volumes:
   pgdata:
   captures:
+  evidence:
 
 networks:
   default:

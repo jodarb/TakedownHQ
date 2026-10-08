@@ -8,6 +8,7 @@ import type {
   AssetPatch,
   AssetSubdomains,
 } from "@/types/assets";
+import type { Evidence } from "@/types/evidence";
 import type { TakedownRoutes } from "@/types/takedown";
 import type { WebCapturePage, WebHostSummary } from "@/types/webCaptures";
 import type { AssetPropertyChange, ToolRun, ToolRunPage, ToolRunQuery } from "@/types/tools";
@@ -33,6 +34,14 @@ export const assetsApi = {
     request<WebCapturePage>(`/assets/${id}/web-captures${toSearchParams({ ...query })}`),
   takedownRoutes: (id: string) => request<TakedownRoutes>(`/assets/${id}/takedown-routes`),
   subdomains: (id: string) => request<AssetSubdomains>(`/assets/${id}/subdomains`),
+  evidence: (id: string) => request<Evidence[]>(`/assets/${id}/evidence`),
+  uploadEvidence: (id: string, file: File, title: string, note: string | null) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("title", title);
+    if (note) body.append("note", note);
+    return request<Evidence>(`/assets/${id}/evidence`, { method: "POST", body });
+  },
   history: (id: string) => request<AssetHistoryEntry[]>(`/assets/${id}/history`),
   runTool: (id: string, toolKey: string) =>
     request<ToolRun>(`/assets/${id}/tools/${toolKey}/runs`, { method: "POST" }),

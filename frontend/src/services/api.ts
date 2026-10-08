@@ -35,9 +35,11 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // Con FormData (subida de ficheros) el navegador pone el Content-Type multipart con su boundary.
+  const isForm = init?.body instanceof FormData;
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: { ...(isForm ? {} : { "Content-Type": "application/json" }), ...init?.headers },
   });
   if (!res.ok) {
     throw new ApiError(res.status, await errorMessage(res));

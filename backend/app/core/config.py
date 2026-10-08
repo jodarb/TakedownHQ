@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     capture_launcher_url: str = "http://capture-launcher:8080"
     captures_dir: str = "/data/captures"
 
+    # Evidencias subidas por el analista (volumen propio) y tamaño máximo por fichero.
+    evidence_dir: str = "/data/evidence"
+    evidence_max_bytes: int = 50 * 1024 * 1024
+
     @property
     def database_url(self) -> str:
         return (

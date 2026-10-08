@@ -1,0 +1,91 @@
+import hashlib
+import uuid
+from pathlib import Path, PurePath
+
+from fastapi import UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.models.evidence import Evidence
+_CHUNK = 1024 * 1024
+
+
+class EvidenceTooLargeError(Exception):
+    """El fichero supera settings.evidence_max_bytes. Se traduce a 413."""
+
+
+class EmptyEvidenceError(Exception):
+    """Fichero vacío. Se traduce a 422."""
+
+
+def evidence_root() -> Path:
+    return Path(settings.evidence_dir).resolve()
+
+
+def _clean_filename(name: str | None) -> str:
+    # Solo el nombre (sin rutas) y sin caracteres de control; se usa para mostrar y descargar.
+    base = PurePath((name or "").replace("\\", "/")).name
+    base = "".join(ch for ch in base if ch.isprintable()).strip()
+    return base[:255] or "fichero"
+
+
+async def create_evidence(
+    db: AsyncSession, asset_id: uuid.UUID, file: UploadFile, title: str, note: str | None
+) -> Evidence:
+    """Guarda el fichero en disco (calculando SHA-256 y tamaño) y registra la evidencia."""
+    evidence_id = uuid.uuid4()
+    relative = f"{asset_id}/{evidence_id}"
+    path = evidence_root() / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with path.open("wb") as out:
+            while chunk := await file.read(_CHUNK):
+                size += len(chunk)
+                if size > settings.evidence_max_bytes:
+                    raise EvidenceTooLargeError(
+                        f"El fichero supera el máximo de {settings.evidence_max_bytes // 2**20} MB"
+                    )
+                digest.update(chunk)
+                out.write(chunk)
+        if size == 0:
+            raise EmptyEvidenceError("El fichero está vacío")
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+    evidence = Evidence(
+        id=evidence_id,
+        asset_id=asset_id,
+        title=title.strip(),
+        note=(note or "").strip() or None,
+        filename=_clean_filename(file.filename),
+        content_type=(file.content_type or "application/octet-stream")[:255],
+        size=size,
+        sha256=digest.hexdigest(),
+        storage_path=relative,
+    )
+    db.add(evidence)
+    try:
+        await db.commit()
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    await db.refresh(evidence)
+    return evidence
+
+
+async def list_evidence(db: AsyncSession, asset_id: uuid.UUID) -> list[Evidence]:
+    result = await db.execute(
+        select(Evidence)
+        .where(Evidence.asset_id == asset_id)
+        .order_by(Evidence.uploaded_at.desc(), Evidence.id)
+    )
+    return list(result.scalars().all())
+
+
+async def get_evidence(db: AsyncSession, evidence_id: uuid.UUID) -> Evidence | None:
+    return await db.get(Evidence, evidence_id)

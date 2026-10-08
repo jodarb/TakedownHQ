@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -14,10 +14,17 @@ from app.schemas.asset import (
     AssetStatusUpdate,
     AssetSubdomains,
 )
+from app.schemas.evidence import EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, EvidenceRead
 from app.schemas.tool import AssetPropertyChangeRead, ToolRunPage, ToolRunRead
 from app.schemas.takedown import TakedownRoutes
 from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
-from app.services import asset_service, takedown_service, tool_service, web_capture_service
+from app.services import (
+    asset_service,
+    evidence_service,
+    takedown_service,
+    tool_service,
+    web_capture_service,
+)
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
@@ -191,3 +198,40 @@ async def list_asset_property_changes(
     await _get_asset_or_404(asset_id, db)
     changes = await tool_service.list_property_changes(db, asset_id)
     return [AssetPropertyChangeRead.model_validate(c) for c in changes]
+
+
+@router.get("/{asset_id}/evidence", response_model=list[EvidenceRead])
+async def list_asset_evidence(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[EvidenceRead]:
+    """Evidencias del activo, de la más reciente a la más antigua."""
+    await _get_asset_or_404(asset_id, db)
+    items = await evidence_service.list_evidence(db, asset_id)
+    return [EvidenceRead.model_validate(e) for e in items]
+
+
+@router.post(
+    "/{asset_id}/evidence", response_model=EvidenceRead, status_code=status.HTTP_201_CREATED
+)
+async def upload_asset_evidence(
+    asset_id: uuid.UUID,
+    file: UploadFile = File(...),
+    title: str = Form(..., min_length=1, max_length=EVIDENCE_TITLE_MAX),
+    note: str | None = Form(default=None, max_length=EVIDENCE_NOTE_MAX),
+    db: AsyncSession = Depends(get_db),
+) -> EvidenceRead:
+    """Sube un fichero de evidencia (multipart) con título y nota opcional."""
+    await _get_asset_or_404(asset_id, db)
+    if not title.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="El título es obligatorio"
+        )
+    try:
+        evidence = await evidence_service.create_evidence(db, asset_id, file, title, note)
+    except evidence_service.EvidenceTooLargeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(e)
+        ) from e
+    except evidence_service.EmptyEvidenceError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+    return EvidenceRead.model_validate(evidence)

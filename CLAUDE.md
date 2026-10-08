@@ -37,7 +37,13 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
   - El estado se cambia con `POST /assets/{id}/status`, que anota cada cambio en `asset_status_changes` con una nota opcional de hasta 500 caracteres (`STATUS_NOTE_MAX`). En la UI las notas se ajustan al ancho de la caja y crecen solo en vertical.
   - El alta crea la primera entrada del historial.
   - El historial también recoge los cambios de **cliente** y **naturaleza** (`field` = `client` / `nature`, con `from_value` y `to_value`; el cliente se guarda con su nombre de ese momento y la naturaleza con su valor de `AssetNature`). Los anota `PATCH /assets/{id}` solo si el valor cambia. El diagrama del ciclo de vida usa solo las entradas de estado.
+- **Evidencias** (`models/evidence.py`, `features/assets/EvidenceCard.tsx`): ficheros que sube el analista para un activo, cada uno con título (obligatorio, 200 caracteres) y nota (opcional, 2.000).
+  - `POST /assets/{id}/evidence` (multipart: `file`, `title`, `note`; requiere `python-multipart`) y `GET /assets/{id}/evidence` (de la más reciente a la más antigua). Máximo 50 MB por fichero (`EVIDENCE_MAX_BYTES`); los vacíos se rechazan.
+  - Se guardan en el volumen `evidence` (`settings.evidence_dir`, `/data/evidence/<activo>/<evidencia>`), nunca con el nombre original, y con su SHA-256 y tamaño.
+  - `GET /evidence/{id}/file` las sirve **siempre como adjunto**, como `application/octet-stream`, con `nosniff` y `CSP: sandbox`: una evidencia puede ser contenido malicioso (HTML de phishing, scripts…) y nunca se abre en el navegador.
+  - En el detalle, la caja va debajo del ciclo de vida: formulario de subida y listado con scroll propio. No hay edición ni borrado.
 - **Vistas (react-router):**
+  - Barra lateral (en la lista y en el detalle): arriba, **alta rápida de activo** (`features/assets/QuickAssetForm.tsx`: solo tipo y valor; se asigna al cliente seleccionado y abre el detalle del activo creado); debajo, alta y listado de clientes. El alta completa sigue en el botón «Nuevo activo» de la lista.
   - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.
   - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial.
 - **Tipos de activo:** `domain`, `url`, `ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`.

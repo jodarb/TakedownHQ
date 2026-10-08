@@ -1,6 +1,6 @@
-// Punto de entrada de la UI: clientes a la izquierda; a la derecha, la lista de activos (/),
-// el detalle de uno (/assets/:assetId), el catálogo de proveedores (/providers) o la
-// configuración de herramientas (/tools).
+// Punto de entrada de la UI: alta rápida de activos y clientes a la izquierda; a la derecha, la
+// lista de activos (/), el detalle de uno (/assets/:assetId), el catálogo de proveedores
+// (/providers) o la configuración de herramientas (/tools).
 import type { ReactNode } from "react";
 import { BookUser, Layers, Wrench } from "lucide-react";
 import {
@@ -17,6 +17,7 @@ import { HealthIndicator } from "@/components/common/HealthIndicator";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
+import { QuickAssetForm } from "@/features/assets/QuickAssetForm";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
 import { useClients } from "@/features/clients/useClients";
 import { ProvidersPage } from "@/features/providers/ProvidersPage";
@@ -25,7 +26,7 @@ import { cn } from "@/lib/utils";
 
 export default function App() {
   const { clients, refresh } = useClients();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
 
@@ -75,7 +76,20 @@ export default function App() {
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {showClients && (
-          <aside className="flex max-h-[35dvh] shrink-0 flex-col border-b md:max-h-none md:w-72 md:border-r md:border-b-0">
+          <aside className="flex max-h-[35dvh] shrink-0 flex-col overflow-y-auto border-b md:max-h-none md:w-72 md:overflow-visible md:border-r md:border-b-0">
+            {/* Alta rápida: al crear el activo se abre su detalle (y se refrescan los contadores). */}
+            <QuickAssetForm
+              clients={clients}
+              clientId={
+                clientFilter && clientFilter !== "all" && clientFilter !== "unassigned"
+                  ? clientFilter
+                  : null
+              }
+              onCreated={(asset) => {
+                void refresh();
+                navigate(`/assets/${asset.id}`, { state: { back: onList ? search : "" } });
+              }}
+            />
             <ClientsSidebar
               clients={clients}
               selected={clientFilter}
