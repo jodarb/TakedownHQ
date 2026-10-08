@@ -7,7 +7,9 @@ Plantilla base para herramientas web de ciberseguridad, análisis forense y CTI.
 - **Frontend:** React 19 · TypeScript (strict) · Vite · Tailwind CSS v4 · shadcn/ui
 - **Entorno:** Docker Compose
 
+<!-- example:start -->
 Incluye una vista de ejemplo (*Timeline Explorer*) que recorre todo el stack y se elimina con un script.
+<!-- example:end -->
 
 ## Requisitos
 
@@ -29,6 +31,7 @@ docker compose up -d --build
 
 Las migraciones se aplican solas al arrancar el backend.
 
+<!-- example:start -->
 ## Crear un proyecto nuevo
 
 ```bash
@@ -43,25 +46,30 @@ rm -rf .git && git init
 # 3. Configurar y arrancar
 cp .env.example .env
 docker compose up -d --build
+
+# 4. Primer commit
+git add -A && git commit -m "Proyecto inicial desde AJBWebAppTemplate"
 ```
 
-Después, renombra el proyecto en:
+El script del paso 2 también limpia las partes de `CLAUDE.md` y `README.md` que solo aplican a la plantilla (incluida esta sección) y se borra a sí mismo. Después, renombra el proyecto en:
 
 - `backend/app/core/config.py` → `project_name` (o la variable `PROJECT_NAME` en `.env`)
 - `frontend/index.html` → `<title>`
 - `CLAUDE.md` → título y descripción
+- `README.md` → título, descripción e introducción
 
-El nombre del proyecto en Docker Compose se toma de la carpeta, así que cada proyecto tiene sus propios contenedores y volúmenes.
+El nombre del proyecto en Docker Compose se toma de la carpeta, así que cada proyecto tiene sus propios contenedores y volúmenes. Si vas a tener varias herramientas en marcha a la vez, cambia los puertos (`FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_EXPOSE_PORT`, `REDIS_EXPOSE_PORT`) en su `.env`.
+<!-- example:end -->
 
-Tras eliminar el ejemplo, crea tus modelos en `backend/app/models/`, impórtalos en `models/__init__.py` y genera la migración inicial:
+## Modelos y migraciones
+
+Crea los modelos en `backend/app/models/`, impórtalos en `models/__init__.py` y genera la migración:
 
 ```bash
 docker compose up -d
-docker compose exec backend alembic revision --autogenerate -m "initial schema"
+docker compose exec backend alembic revision --autogenerate -m "descripción del cambio"
 docker compose restart backend   # aplica la migración al arrancar
-```
-
-El mismo comando sirve para cada cambio posterior de modelos. `docker compose exec backend alembic check` confirma que modelos y migraciones están sincronizados.
+``` `docker compose exec backend alembic check` confirma que modelos y migraciones están sincronizados.
 
 ## Comandos habituales
 

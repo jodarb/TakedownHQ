@@ -79,6 +79,17 @@ export default function App() {
 }
 EOF
 
+echo "→ Docs: eliminando las secciones solo de plantilla de CLAUDE.md y README.md"
+for doc in CLAUDE.md README.md; do
+  # Bloques <!-- example:start --> … <!-- example:end --> y líneas del árbol que ya no existen
+  perl -0pi -e 's/<!-- example:start.*?<!-- example:end -->\n\n?//gs' "$doc"
+  perl -ni -e 'print unless /# Vista de ejemplo \(eliminable\)|^├── scripts\/$|remove-example\.sh/' "$doc"
+done
+
+echo "→ Eliminando este script (ya no es necesario)"
+rm -f "$ROOT/scripts/remove-example.sh"
+rmdir "$ROOT/scripts" 2>/dev/null || true
+
 cat <<'EOF'
 
 ✔ Ejemplo eliminado. Siguientes pasos:
@@ -88,5 +99,10 @@ cat <<'EOF'
        docker compose up -d
        docker compose exec backend alembic revision --autogenerate -m "initial schema"
        docker compose restart backend
-  4. Actualiza la sección "Ejemplo incluido" de CLAUDE.md
+  4. Renombra el proyecto en:
+       - backend/app/core/config.py → project_name (o PROJECT_NAME en .env)
+       - frontend/index.html → <title>
+       - CLAUDE.md y README.md → título y descripción
+  5. Si vas a tener varias herramientas en marcha a la vez, cambia los puertos en .env
+     (FRONTEND_PORT, BACKEND_PORT, POSTGRES_EXPOSE_PORT, REDIS_EXPOSE_PORT)
 EOF

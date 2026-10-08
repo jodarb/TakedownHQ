@@ -20,7 +20,7 @@ AJBWebAppTemplate/
 ├── .env.example
 ├── README.md
 ├── scripts/
-│   └── remove-example.sh      # Elimina la vista de ejemplo
+│   └── remove-example.sh      # Elimina la vista de ejemplo (y se borra a sí mismo)
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -74,7 +74,7 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 
 2. **Componentes UI (shadcn/ui):**
    - Utilizar únicamente componentes atómicos en `src/components/ui`.
-   - **Desacoplamiento estructural:** No prefijar sidebars, headers ni barras de navegación globales en la plantilla base. Cada proyecto instancia su propio layout (lienzos a pantalla completa para grafos, paneles divididos para triage o vistas modulares).
+   - **Desacoplamiento estructural:** No hay layout global compartido (sidebars, headers, navegación). Cada herramienta define el suyo en `App.tsx` según su caso de uso (lienzos a pantalla completa para grafos, paneles divididos para triage o vistas modulares). Los componentes de `components/common/` no deben asumir un layout concreto.
 
 3. **Formatos de Datos Técnicos:**
    - Fechas y timestamps siempre en formato UTC o ISO 8601 explícito.
@@ -98,6 +98,19 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 
 ---
 
+## Piezas reutilizables
+
+Se conservan al eliminar el ejemplo:
+
+- `GET /api/v1/health`: estado de PostgreSQL y Redis.
+- `hooks/useTheme.ts` + `components/common/ThemeToggle.tsx`: botón que alterna claro/oscuro (oscuro por defecto, persistido en `localStorage`, script anti-parpadeo en `index.html`).
+- `components/common/StatusBadge.tsx`: badge de estado con los colores semánticos.
+- `hooks/usePolling.ts`, `hooks/useDebouncedValue.ts`.
+- `lib/utils.ts`: `cn`, `formatUtc`, `formatBytes`.
+
+---
+
+<!-- example:start — scripts/remove-example.sh elimina este bloque -->
 ## Ejemplo incluido (eliminable)
 
 La plantilla trae una vista de ejemplo, **Timeline Explorer**, que recorre todo el stack y sirve de patrón:
@@ -108,9 +121,8 @@ La plantilla trae una vista de ejemplo, **Timeline Explorer**, que recorre todo 
 
 Para eliminarlo: `./scripts/remove-example.sh`. El script indica los pasos siguientes (migración inicial, etc.).
 
-Piezas que **no** son del ejemplo y se conservan: `GET /api/v1/health`, `hooks/useTheme.ts` + `components/common/ThemeToggle.tsx` (botón que alterna claro/oscuro, oscuro por defecto, persistido en `localStorage`, script anti-parpadeo en `index.html`), `components/common/StatusBadge.tsx`, `hooks/usePolling.ts`, `hooks/useDebouncedValue.ts`, `lib/utils.ts` (`cn`, `formatUtc`, `formatBytes`).
-
 ---
+<!-- example:end -->
 
 ## Comandos Habituales
 
