@@ -28,7 +28,7 @@ export type AssetStatus =
 /** models/asset.py → AssetNature. Nula = sin determinar. */
 export type AssetNature = "malicious_registration" | "compromised" | "platform_abuse";
 
-/** schemas/asset.py → AssetUpdate (edición completa con PUT; el estado va aparte). */
+/** schemas/asset.py → AssetUpdate: campos comunes al alta. */
 export interface AssetUpdate {
   type: AssetType;
   value: string;
@@ -47,6 +47,13 @@ export interface AssetUpdate {
 /** schemas/asset.py → AssetCreate */
 export interface AssetCreate extends AssetUpdate {
   status: AssetStatus;
+}
+
+/** schemas/asset.py → AssetPatch: lo único editable tras el alta (solo los campos enviados). */
+export interface AssetPatch {
+  client_id?: string | null;
+  nature?: AssetNature | null;
+  notes?: string | null;
 }
 
 /** schemas/asset.py → AssetStatusUpdate */
@@ -87,6 +94,8 @@ export interface AssetRead {
   dns_records: Record<string, string[]> | null;
   /** Solo para dominios; herramienta «hosting». `[]` = sin IPs. */
   hosting: HostingEntry[] | null;
+  /** Solo para dominios; herramienta «web»: hosts con web en la última ejecución. */
+  websites: string[] | null;
   created_at: string;
   updated_at: string;
 }

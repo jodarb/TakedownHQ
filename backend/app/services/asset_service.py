@@ -9,7 +9,7 @@ from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_status_change import AssetStatusChange
 from app.models.client import Client
 from app.models.tool import ToolTrigger
-from app.schemas.asset import AssetCreate, AssetStatusUpdate, AssetUpdate
+from app.schemas.asset import AssetCreate, AssetPatch, AssetStatusUpdate, AssetUpdate
 from app.services import tool_service
 from app.services.exceptions import ConflictError
 
@@ -90,11 +90,18 @@ async def create_asset(db: AsyncSession, data: AssetCreate) -> Asset:
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 
-async def update_asset(db: AsyncSession, asset: Asset, data: AssetUpdate) -> Asset:
-    await _check_client(db, data.client_id)
-    for field, value in data.model_dump().items():
-        setattr(asset, field, value)
-    await _commit(db, data)
+async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset:
+    """Cliente, naturaleza y notas: los únicos campos editables tras el alta."""
+    fields = data.model_fields_set & {"client_id", "nature", "notes"}
+    if "client_id" in fields:
+        await _check_client(db, data.client_id)
+    for field in fields:
+        setattr(asset, field, getattr(data, field))
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        raise ConflictError(f"El activo {asset.value} ya está registrado para ese cliente") from e
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 
@@ -125,11 +132,6 @@ async def list_status_changes(db: AsyncSession, asset_id: uuid.UUID) -> list[Ass
         .order_by(AssetStatusChange.changed_at.desc())
     )
     return list(result.scalars().all())
-
-
-async def delete_asset(db: AsyncSession, asset: Asset) -> None:
-    await db.delete(asset)
-    await db.commit()
 
 
 async def _check_client(db: AsyncSession, client_id: uuid.UUID | None) -> None:

@@ -22,7 +22,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { fromUtcInput, toUtcInput } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
-import type { AssetCreate, AssetNature, AssetRead, AssetStatus, AssetType } from "@/types/assets";
+import type { AssetCreate, AssetNature, AssetStatus, AssetType } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
@@ -37,15 +37,17 @@ const NO_NATURE = "unknown";
 interface AssetFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Activo a editar; `null` para alta. */
-  asset: AssetRead | null;
   clients: ClientRead[];
   /** Cliente preseleccionado en el alta. */
   defaultClientId: string | null;
   onSaved: () => void;
 }
 
-/** Monta el formulario de nuevo en cada apertura para partir de un estado limpio. */
+/**
+ * Alta de un activo. Tras el alta no se edita: el estado, el cliente, la naturaleza y las notas se
+ * cambian desde su detalle, y el resto de propiedades las rellenan las herramientas.
+ * Monta el formulario de nuevo en cada apertura para partir de un estado limpio.
+ */
 export function AssetFormDialog({ open, onOpenChange, ...props }: AssetFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -60,27 +62,25 @@ type AssetFormProps = Omit<AssetFormDialogProps, "open" | "onOpenChange"> & {
   onClose: () => void;
 };
 
-function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetFormProps) {
+function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProps) {
   const id = useId();
   const [form, setForm] = useState<AssetCreate>(() => ({
-    type: asset?.type ?? "domain",
-    value: asset?.value ?? "",
-    platform: asset?.platform ?? null,
-    client_id: asset ? (asset.client?.id ?? null) : defaultClientId,
-    notes: asset?.notes ?? null,
-    status: asset?.status ?? "detected",
-    detected_at: asset?.detected_at ?? null,
-    whois_created_at: asset?.whois_created_at ?? null,
-    registrar: asset?.registrar ?? null,
-    nature: asset?.nature ?? null,
+    type: "domain",
+    value: "",
+    platform: null,
+    client_id: defaultClientId,
+    notes: null,
+    status: "detected",
+    detected_at: null,
+    whois_created_at: null,
+    registrar: null,
+    nature: null,
   }));
-  const [statusNote, setStatusNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const meta = ASSET_TYPE_META[form.type];
   const isDomain = form.type === "domain";
-  const statusChanged = asset !== null && form.status !== asset.status;
   const set = <K extends keyof AssetCreate>(key: K, value: AssetCreate[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
@@ -95,15 +95,7 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
       registrar: isDomain ? form.registrar : null,
     };
     try {
-      if (asset) {
-        const { status, ...update } = data;
-        await assetsApi.update(asset.id, update);
-        if (statusChanged) {
-          await assetsApi.changeStatus(asset.id, { status, note: statusNote.trim() || null });
-        }
-      } else {
-        await assetsApi.create(data);
-      }
+      await assetsApi.create(data);
       onSaved();
       onClose();
     } catch (err) {
@@ -116,7 +108,7 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{asset ? "Editar activo" : "Nuevo activo"}</DialogTitle>
+        <DialogTitle>Nuevo activo</DialogTitle>
         <DialogDescription>
           Dominios, URLs, IPs y correos se pueden pegar defanged (hxxps://ejemplo[.]com).
         </DialogDescription>
@@ -157,10 +149,10 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor={`${id}-status`}>{asset ? "Estado" : "Estado inicial"}</Label>
+        <Label htmlFor={`${id}-status`}>Estado inicial</Label>
         <Select value={form.status} onValueChange={(v) => set("status", v as AssetStatus)}>
           <SelectTrigger id={`${id}-status`} className="w-full">
-            <SelectValue />
+            <SelectValue>{ASSET_STATUS_META[form.status].label}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {ASSET_STATUSES.map((s) => (
@@ -173,14 +165,6 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
             ))}
           </SelectContent>
         </Select>
-        {statusChanged && (
-          <Input
-            value={statusNote}
-            onChange={(e) => setStatusNote(e.target.value)}
-            placeholder="Nota del cambio de estado (opcional), p. ej. enviado a abuse@registrador"
-            aria-label="Nota del cambio de estado"
-          />
-        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -239,7 +223,13 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
           onValueChange={(v) => set("nature", v === NO_NATURE ? null : (v as AssetNature))}
         >
           <SelectTrigger id={`${id}-nature`} className="w-full">
-            <SelectValue />
+            <SelectValue>
+              {form.nature ? (
+                ASSET_NATURE_META[form.nature].label
+              ) : (
+                <span className="text-muted-foreground">Sin determinar</span>
+              )}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_NATURE}>
@@ -326,7 +316,7 @@ function AssetForm({ asset, clients, defaultClientId, onSaved, onClose }: AssetF
         </Button>
         <Button type="submit" disabled={submitting || !form.value.trim()}>
           {submitting && <Loader2 className="animate-spin" />}
-          {asset ? "Guardar cambios" : "Registrar"}
+          Registrar
         </Button>
       </DialogFooter>
     </form>

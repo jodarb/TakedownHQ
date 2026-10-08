@@ -40,6 +40,8 @@ class ToolConfig(TimestampMixin, Base):
     trigger_statuses: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     # Intervalo de la ejecución periódica; nulo = sin ejecución periódica.
     schedule_interval_hours: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Parámetros propios de la herramienta (Tool.settings_schema), p. ej. {"max_hosts": 50}.
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
 class ToolRun(Base):

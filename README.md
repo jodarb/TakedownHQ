@@ -29,6 +29,8 @@ docker compose up -d --build
 
 Las migraciones se aplican solas al arrancar el backend.
 
+La herramienta de capturas web crea un contenedor efímero por cada visita. Para ello el servicio `capture-launcher` monta el socket de Docker (`/var/run/docker.sock`), y es el único que lo hace. La primera vez se descarga la imagen de Chromium y Playwright, de alrededor de 2 GB. Más detalles en [CLAUDE.md](CLAUDE.md).
+
 ## Modelos y migraciones
 
 Crea los modelos en `backend/app/models/`, impórtalos en `models/__init__.py` y genera la migración:

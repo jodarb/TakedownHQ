@@ -11,10 +11,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { defang } from "@/lib/utils";
-import { assetsApi } from "@/services/assets";
 import type { ClientRead } from "@/types/clients";
-import type { AssetRead, AssetStatus, AssetType } from "@/types/assets";
+import type { AssetStatus, AssetType } from "@/types/assets";
 
 import { AssetFormDialog } from "./AssetFormDialog";
 import { AssetsTable } from "./AssetsTable";
@@ -35,10 +33,7 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
   const { client: clientFilter, type, status, q: urlQuery, update } = useAssetFilters();
   const [query, setQuery] = useState(urlQuery);
   const [version, setVersion] = useState(0);
-  const [dialog, setDialog] = useState<{ open: boolean; asset: AssetRead | null }>({
-    open: false,
-    asset: null,
-  });
+  const [creating, setCreating] = useState(false);
   const q = useDebouncedValue(query.trim());
 
   // La búsqueda se escribe en la URL tras el debounce, no en cada pulsación.
@@ -49,25 +44,19 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
   const selectedClient =
     clientFilter === "all" || clientFilter === "unassigned" ? null : clientFilter;
   const assets = useAssets(
-    { client_id: selectedClient ?? undefined, unassigned: clientFilter === "unassigned", type, status, q },
+    {
+      client_id: selectedClient ?? undefined,
+      unassigned: clientFilter === "unassigned",
+      type,
+      status,
+      q,
+    },
     version,
   );
 
   function onSaved() {
     setVersion((v) => v + 1);
     onChange();
-  }
-
-  async function onDelete(asset: AssetRead) {
-    const meta = ASSET_TYPE_META[asset.type];
-    const shown = meta.defang ? defang(asset.value) : asset.value;
-    if (!window.confirm(`¿Eliminar ${meta.label.toLowerCase()} ${shown}?`)) return;
-    try {
-      await assetsApi.delete(asset.id);
-      onSaved();
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : String(err));
-    }
   }
 
   return (
@@ -121,7 +110,7 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
         <span className="font-mono text-xs text-muted-foreground">
           {assets.total.toLocaleString("es-ES")} {assets.total === 1 ? "activo" : "activos"}
         </span>
-        <Button className="ml-auto" onClick={() => setDialog({ open: true, asset: null })}>
+        <Button className="ml-auto" onClick={() => setCreating(true)}>
           <Plus /> Nuevo activo
         </Button>
       </div>
@@ -136,16 +125,13 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
           hasMore={assets.hasMore}
           loading={assets.loading}
           onLoadMore={assets.loadMore}
-          onEdit={(asset) => setDialog({ open: true, asset })}
-          onDelete={(asset) => void onDelete(asset)}
           onStatusChanged={onSaved}
         />
       )}
 
       <AssetFormDialog
-        open={dialog.open}
-        onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
-        asset={dialog.asset}
+        open={creating}
+        onOpenChange={setCreating}
         clients={clients}
         defaultClientId={selectedClient}
         onSaved={onSaved}

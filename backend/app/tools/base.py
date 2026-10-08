@@ -18,6 +18,7 @@ class AssetSnapshot:
     whois_created_at: datetime | None
     registrar: str | None
     subdomain_count: int | None
+    subdomains: list[str] | None
     dns_records: dict[str, list[str]] | None
 
 
@@ -27,6 +28,21 @@ class ToolResult:
     changes: dict[str, Any] = field(default_factory=dict)
     # Resumen serializable a JSON que se guarda en la ejecución y se muestra en la UI.
     output: dict[str, Any] = field(default_factory=dict)
+    # Visitas web (herramienta «web»): el runner las compara con la anterior del mismo host, guarda
+    # la captura en disco y las registra en web_captures. Ver tools/web.py para el formato.
+    captures: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ToolSetting:
+    """Parámetro configurable de una herramienta (se edita en la página de Herramientas)."""
+
+    key: str
+    label: str
+    default: int
+    minimum: int
+    maximum: int
+    help: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,7 +67,20 @@ class Tool(ABC):
     # Propiedades del activo que la herramienta puede modificar.
     writes: ClassVar[tuple[str, ...]] = ()
     default_config: ClassVar[DefaultConfig] = DefaultConfig()
+    settings_schema: ClassVar[tuple[ToolSetting, ...]] = ()
 
     @abstractmethod
-    def run(self, asset: AssetSnapshot) -> ToolResult:
-        """Se ejecuta en el worker de Celery (síncrono, puede salir a la red)."""
+    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+        """Se ejecuta en el worker de Celery (síncrono, puede salir a la red). `settings` trae los
+        parámetros de `settings_schema` ya validados y con sus valores por defecto."""
+
+    def resolve_settings(self, stored: dict[str, Any] | None) -> dict[str, Any]:
+        """Valores guardados dentro de rango, o el valor por defecto."""
+        stored = stored or {}
+        result: dict[str, Any] = {}
+        for s in self.settings_schema:
+            value = stored.get(s.key, s.default)
+            result[s.key] = (
+                value if isinstance(value, int) and s.minimum <= value <= s.maximum else s.default
+            )
+        return result

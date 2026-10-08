@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.tool import ToolConfig
-from app.schemas.tool import ToolConfigRead, ToolConfigUpdate, ToolRead
+from app.schemas.tool import ToolConfigRead, ToolConfigUpdate, ToolRead, ToolSettingRead
 from app.services import tool_service
 from app.tools import TOOLS, Tool
 
@@ -17,7 +17,21 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         description=tool.description,
         asset_types=sorted(tool.asset_types, key=lambda t: t.value),
         writes=list(tool.writes),
-        config=ToolConfigRead.model_validate(config),
+        settings_schema=[
+            ToolSettingRead(
+                key=s.key,
+                label=s.label,
+                default=s.default,
+                minimum=s.minimum,
+                maximum=s.maximum,
+                help=s.help,
+            )
+            for s in tool.settings_schema
+        ],
+        # Parámetros con sus valores por defecto aplicados.
+        config=ToolConfigRead.model_validate(config).model_copy(
+            update={"settings": tool.resolve_settings(config.settings)}
+        ),
     )
 
 
@@ -36,4 +50,6 @@ async def update_tool_config(
         config = await tool_service.update_config(db, tool_key, data)
     except tool_service.ToolNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
+    except tool_service.ToolSettingsError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     return _read(TOOLS[tool_key], config)

@@ -1,13 +1,29 @@
 """Catálogo de herramientas. Para añadir una: subclase de Tool en este paquete y registrarla aquí."""
 
-from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
+from app.tools.base import (
+    AssetSnapshot,
+    DefaultConfig,
+    Tool,
+    ToolError,
+    ToolResult,
+    ToolSetting,
+)
 from app.tools.dns import DnsTool
 from app.tools.hosting import HostingTool
 from app.tools.subdomains import SubdomainsTool
+from app.tools.web import WebTool
 from app.tools.whois import WhoisTool
 
 TOOLS: dict[str, Tool] = {
-    tool.key: tool for tool in [WhoisTool(), DnsTool(), HostingTool(), SubdomainsTool()]
+    tool.key: tool for tool in [WhoisTool(), DnsTool(), HostingTool(), SubdomainsTool(), WebTool()]
 }
 
-__all__ = ["TOOLS", "AssetSnapshot", "DefaultConfig", "Tool", "ToolError", "ToolResult"]
+__all__ = [
+    "TOOLS",
+    "AssetSnapshot",
+    "DefaultConfig",
+    "Tool",
+    "ToolError",
+    "ToolResult",
+    "ToolSetting",
+]

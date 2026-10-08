@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
-import { Button } from "@/components/ui/button";
 import { cn, defang, formatUtc, formatUtcDate } from "@/lib/utils";
 import type { AssetRead } from "@/types/assets";
 
@@ -13,15 +12,13 @@ import { ASSET_TYPE_META } from "./assetTypes";
 
 const ROW_HEIGHT = 40;
 const COLUMNS =
-  "grid grid-cols-[150px_minmax(220px,1fr)_110px_100px_130px_80px_80px_80px_64px] items-center gap-2 px-3";
+  "grid grid-cols-[150px_minmax(220px,1fr)_110px_100px_130px_80px_80px_80px] items-center gap-2 px-3";
 
 interface AssetsTableProps {
   items: AssetRead[];
   hasMore: boolean;
   loading: boolean;
   onLoadMore: () => void;
-  onEdit: (asset: AssetRead) => void;
-  onDelete: (asset: AssetRead) => void;
   onStatusChanged: () => void;
 }
 
@@ -30,8 +27,6 @@ export function AssetsTable({
   hasMore,
   loading,
   onLoadMore,
-  onEdit,
-  onDelete,
   onStatusChanged,
 }: AssetsTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -69,7 +64,6 @@ export function AssetsTable({
           <span title="Fecha de detección (UTC)">Detección</span>
           <span title="Fecha de creación del dominio según WHOIS (UTC)">WHOIS</span>
           <span title="Fecha de alta en TakedownHQ (UTC)">Alta</span>
-          <span className="sr-only">Acciones</span>
         </div>
 
         {!loading && items.length === 0 && (
@@ -83,17 +77,14 @@ export function AssetsTable({
               <div
                 key={row.key}
                 role="row"
-                className={cn(COLUMNS, "group absolute inset-x-0 cursor-pointer border-b border-border/50 hover:bg-accent/50")}
+                className={cn(
+                  COLUMNS,
+                  "group absolute inset-x-0 cursor-pointer border-b border-border/50 hover:bg-accent/50",
+                )}
                 style={{ height: row.size, transform: `translateY(${row.start}px)` }}
               >
                 {asset ? (
-                  <AssetRow
-                    asset={asset}
-                    backSearch={search}
-                    onEdit={onEdit}
-                    onDelete={onDelete}
-                    onStatusChanged={onStatusChanged}
-                  />
+                  <AssetRow asset={asset} backSearch={search} onStatusChanged={onStatusChanged} />
                 ) : (
                   <span className="col-span-full flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="size-3 animate-spin" /> Cargando…
@@ -112,12 +103,10 @@ interface AssetRowProps {
   asset: AssetRead;
   /** Filtros de la lista, para volver a ellos desde el detalle. */
   backSearch: string;
-  onEdit: (asset: AssetRead) => void;
-  onDelete: (asset: AssetRead) => void;
   onStatusChanged: () => void;
 }
 
-function AssetRow({ asset, backSearch, onEdit, onDelete, onStatusChanged }: AssetRowProps) {
+function AssetRow({ asset, backSearch, onStatusChanged }: AssetRowProps) {
   const meta = ASSET_TYPE_META[asset.type];
   const Icon = meta.icon;
   const shown = meta.defang ? defang(asset.value) : asset.value;
@@ -154,26 +143,6 @@ function AssetRow({ asset, backSearch, onEdit, onDelete, onStatusChanged }: Asse
       <DateCell iso={asset.detected_at} />
       <DateCell iso={asset.whois_created_at} />
       <DateCell iso={asset.created_at} />
-      <span className="relative z-10 flex justify-end gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          onClick={() => onEdit(asset)}
-          aria-label={`Editar ${shown}`}
-        >
-          <Pencil />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 hover:text-destructive"
-          onClick={() => onDelete(asset)}
-          aria-label={`Eliminar ${shown}`}
-        >
-          <Trash2 />
-        </Button>
-      </span>
     </>
   );
 }

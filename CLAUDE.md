@@ -18,6 +18,10 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 
 - **Clientes** (`models/client.py`): nombre único y notas. No se pueden borrar si tienen activos.
 - **Activos** (`models/asset.py`): tipo, valor, plataforma opcional (Instagram, Google Play, WhatsApp…), cliente opcional y notas. Un mismo `(tipo, valor, cliente)` no se repite.
+- **Edición de activos:** no hay edición completa ni borrado, ni en la UI ni en la API (no hay `PUT` ni `DELETE`).
+  - Tras el alta solo cambian el **estado** (`POST /assets/{id}/status`, con historial) y el **cliente**, la **naturaleza** y las **notas** (`PATCH /assets/{id}`, que aplica solo los campos enviados).
+  - El resto de propiedades las rellenan las herramientas.
+  - En el detalle, cliente y naturaleza se cambian pulsando su valor, que abre un desplegable con buscador (`components/common/SearchableSelect.tsx`). Las notas se muestran siempre, aunque estén vacías, y se editan al pulsarlas.
 - **Fechas del activo** (todas en UTC):
   - `created_at`: alta en la app.
   - `detected_at`: detección, opcional.
@@ -26,6 +30,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Subdominios** (`subdomain_count` y `subdomains`): solo para dominios. Los rellena la herramienta «subdomains». `AssetRead` lleva solo el recuento; el listado (hasta 5.000) se pide con `GET /assets/{id}/subdomains`. En el detalle, el número se despliega para ver el listado.
 - **Contacto del registrador** (`registrar_iana_id`, `registrar_abuse_email`, `registrar_abuse_phone`): solo para dominios. Los rellena WHOIS a partir de la entidad `registrar` de RDAP y su contacto `abuse`, obligatorio en gTLD.
 - **Hosting** (`hosting`): solo para dominios. Lista de IPs, cada una con su ASN, red, organización, país, CIDR, contacto de abuso y CDN si lo hay. `[]` significa que no resuelve. Lo rellena la herramienta «hosting».
+- **Webs** (`websites`): solo para dominios. Lista de hosts (el dominio y sus subdominios) con web en la última ejecución de «web». Cada visita queda en la tabla `web_captures`, con su cadena de redirecciones, huellas, captura y cambio detectado.
 - **Registros DNS** (`dns_records`): solo para dominios. Diccionario tipo → valores (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA). `{}` significa que no resuelve (NXDOMAIN). Lo rellena la herramienta «dns».
 - **Ciclo de vida** (`AssetStatus`): `detected` (Detectado) → `confirmed` (Confirmado) → `requested` (Solicitado) → `taken_down` (Retirado), con las ramas `rejected` (Rechazado), `reactivated` (Reactivado, cuando vuelve a estar en línea tras retirarse) y `discarded` (Descartado, falso positivo).
   - Las transiciones son libres.
@@ -54,9 +59,31 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - `subdomains`, Subdominios (CT), para dominios: descubrimiento pasivo con Certificate Transparency. Usa crt.sh (con reintentos) y, si falla, la API pública de Cert Spotter, que sin clave admite unas 10 peticiones por hora y de la que solo se leen 5 páginas. Rellena `subdomain_count` y `subdomains`.
   - `hosting`, Hosting (IP/ASN), para dominios: resuelve A/AAAA, obtiene el ASN con el DNS de Team Cymru y la red y el contacto de abuso con RDAP del RIR (bootstrap de IANA). Marca como CDN los ASN de `tools/providers.py`. Analiza como máximo 8 IPs.
   - `dns`, Registros DNS, para dominios: usa dnspython contra los resolvers de `DNS_RESOLVERS` (por defecto 1.1.1.1 y 8.8.8.8, nunca el de la red local). NXDOMAIN no es un error: deja `dns_records = {}`. Si un tipo falla (timeout, SERVFAIL), conserva su valor anterior.
+  - `web`, Webs y capturas, para dominios: ver «Capturas web» más abajo. Se lanza a mano y tiene el parámetro `max_hosts` (50 por defecto).
+- **Parámetros por herramienta:** `Tool.settings_schema` (`ToolSetting`: clave, etiqueta, valor por defecto, mínimo y máximo) y `ToolConfig.settings`. Se editan en la página de Herramientas y llegan a `Tool.run(asset, settings)` ya validados.
 - **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`.
 - **Propiedades de tipo lista:** el log no guarda la lista entera, sino un resumen del diff (`142 elementos · +3: a, b, c`). Si el contenido no cambia, no se registra nada. Los elementos que son diccionarios (`hosting`) se comparan por contenido y en el log se muestran por su `label`. Las de tipo diccionario de listas (`dns_records`) se registran por clave, como `dns_records.MX`.
 - **Para añadir una herramienta:** crear la subclase en `app/tools/`, registrarla en `TOOLS` (`app/tools/__init__.py`) y darle icono y etiquetas en `frontend/src/features/tools/toolMeta.ts`. Si escribe una propiedad nueva del activo, añadirla a `FIELD_META`, y también al `AssetSnapshot` si alguna herramienta necesita leerla.
+
+### Capturas web
+
+- **Hosts y visitas:** la herramienta `web` revisa el dominio más los subdominios que ya tenga el activo; no lanza la de subdominios y, si no hay lista, revisa solo el dominio. Para cada host prueba `https://host/` y, si falla, `http://host/`, siguiendo redirecciones. No recorre directorios.
+- **Aislamiento:** cada visita se hace en un **contenedor efímero** que se crea y se destruye por host.
+  - **Lanzador** (`capture/launcher`, servicio `capture-launcher`): es el único con el socket de Docker. Expone solo `POST /capture {host}` y crea siempre el mismo contenedor con una configuración endurecida y fija: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges` y límites de memoria, CPU y procesos.
+  - **Imagen de captura** (`capture/runner`, Chromium y Playwright): bloquea las peticiones a IPs privadas, de loopback o de enlace local (anti-SSRF). Devuelve la cadena de redirecciones (saltos HTTP 3xx y navegaciones por JavaScript o meta), el código HTTP, el título, la huella del texto visible normalizado, el hash perceptual (dHash de 64 bits) y la captura PNG.
+- **Redes:**
+  - `capture-control` (interna): solo el worker y el lanzador.
+  - `takedownhq-sandbox`: solo los contenedores de captura, con salida a Internet. No ven la BD, Redis, el backend ni el lanzador.
+  - El worker nunca se conecta a los sitios.
+- **Almacenamiento:** las capturas van al volumen `captures` (`settings.captures_dir`, en solo lectura en el backend, que las sirve en `GET /web-captures/{id}/screenshot`). Las filas van a `web_captures`; se guardan todas. Las lee `GET /assets/{id}/web-hosts` (última por host) y `GET /assets/{id}/web-captures` (historial paginado).
+- **Detección de cambios** (`services/web_capture_service.compare`, respecto a la captura anterior del mismo host). Hay cambio si:
+  - Cambia la disponibilidad (deja de responder o vuelve).
+  - Cambian la URL final, el código HTTP o el título.
+  - El aspecto cambia de forma apreciable (distancia dHash ≥ 10/64).
+  - Cambia el texto visible y además el aspecto cambia algo (≥ 5/64).
+  - El hash exacto del HTML no se usa: daría falsos positivos en cada visita.
+  - Cada cambio se anota en el registro de cambios como `web.<host>`, con el estado anterior, el motivo y la marca de tiempo.
+- **Mejoras pendientes:** runtime gVisor para los contenedores de captura en producción, y recorrido de directorios (dirbuster) como herramienta aparte.
 
 ### Proveedores y vías de takedown
 
@@ -209,6 +236,9 @@ docker compose restart frontend
 
 # Tras crear migraciones nuevas (se aplican al arrancar el backend)
 docker compose restart backend
+
+# Tras cambiar el script o la imagen de captura (capture/runner) o el lanzador
+docker compose up -d --build capture-runner capture-launcher
 
 # Tras cambiar tareas de Celery o herramientas (el worker y beat no recargan en caliente)
 docker compose restart worker beat

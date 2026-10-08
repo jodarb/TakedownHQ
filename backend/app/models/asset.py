@@ -113,6 +113,9 @@ class Asset(TimestampMixin, Base):
     # IPs del dominio con ASN, red, organización, país, contacto de abuso y CDN (herramienta
     # «hosting»). [] = no resuelve o sin IPs.
     hosting: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, default=None)
+    # Hosts (dominio y subdominios) con web en la última ejecución de «web». El detalle de cada
+    # visita (redirecciones, captura, cambios) está en web_captures.
+    websites: Mapped[list[str] | None] = mapped_column(JSONB, default=None)
 
     client: Mapped[Client | None] = relationship(back_populates="assets")
     status_changes: Mapped[list["AssetStatusChange"]] = relationship(

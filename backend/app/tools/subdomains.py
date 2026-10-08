@@ -93,7 +93,7 @@ class SubdomainsTool(Tool):
     writes = ("subdomain_count", "subdomains")
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
-    def run(self, asset: AssetSnapshot) -> ToolResult:
+    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
         domain = asset.value
         partial = False
         with httpx.Client(headers=HEADERS, follow_redirects=True) as client:

@@ -26,6 +26,10 @@ class ToolNotApplicableError(Exception):
     pass
 
 
+class ToolSettingsError(ValueError):
+    pass
+
+
 async def get_configs(db: AsyncSession) -> dict[str, ToolConfig]:
     """Configuración de cada herramienta del catálogo; crea con valores por defecto las que falten."""
     result = await db.execute(select(ToolConfig))
@@ -61,9 +65,22 @@ async def update_config(db: AsyncSession, key: str, data: ToolConfigUpdate) -> T
     config.trigger_on_create = data.trigger_on_create
     config.trigger_statuses = [s.value for s in data.trigger_statuses]
     config.schedule_interval_hours = data.schedule_interval_hours
+    config.settings = _validated_settings(get_tool(key), data.settings)
     await db.commit()
     await db.refresh(config)
     return config
+
+
+def _validated_settings(tool: Tool, values: dict[str, int]) -> dict[str, int]:
+    schema = {s.key: s for s in tool.settings_schema}
+    unknown = set(values) - set(schema)
+    if unknown:
+        raise ToolSettingsError(f"Parámetros desconocidos: {', '.join(sorted(unknown))}")
+    for key, value in values.items():
+        s = schema[key]
+        if not s.minimum <= value <= s.maximum:
+            raise ToolSettingsError(f"«{s.label}» debe estar entre {s.minimum} y {s.maximum}")
+    return tool.resolve_settings(values)
 
 
 async def dispatch(

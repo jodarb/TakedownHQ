@@ -86,7 +86,9 @@ def _check_past(value: datetime | None, label: str) -> None:
 
 
 class AssetUpdate(BaseModel):
-    """Edición completa de un activo (PUT). El estado se cambia aparte, con historial."""
+    """Campos de un activo comunes al alta (AssetCreate). Tras el alta solo se modifican el cliente,
+    la naturaleza y las notas (AssetPatch), el estado (con historial) y lo que rellenan las
+    herramientas."""
 
     type: AssetType
     value: str = Field(min_length=1, max_length=4096)
@@ -125,6 +127,20 @@ class AssetCreate(AssetUpdate):
     """Alta de un activo. `value` se valida y normaliza según `type`."""
 
     status: AssetStatus = AssetStatus.DETECTED
+
+
+class AssetPatch(BaseModel):
+    """Cambio parcial de un activo (PATCH): solo se aplican los campos enviados; `null` los vacía."""
+
+    client_id: uuid.UUID | None = None
+    nature: AssetNature | None = None
+    notes: str | None = Field(default=None, max_length=10_000)
+
+    @model_validator(mode="after")
+    def clean_notes(self) -> "AssetPatch":
+        if "notes" in self.model_fields_set:
+            self.notes = (self.notes or "").strip() or None
+        return self
 
 
 class AssetStatusUpdate(BaseModel):
@@ -179,6 +195,7 @@ class AssetRead(BaseModel):
     subdomain_count: int | None
     dns_records: dict[str, list[str]] | None
     hosting: list[HostingEntry] | None
+    websites: list[str] | None
     created_at: datetime
     updated_at: datetime
 

@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     # Resolvers públicos para la herramienta DNS (no se usa el resolver de la red local).
     dns_resolvers: list[str] = ["1.1.1.1", "8.8.8.8"]
 
+    # Capturas web: lanzador de contenedores efímeros (capture/launcher) y carpeta de imágenes.
+    capture_launcher_url: str = "http://capture-launcher:8080"
+    captures_dir: str = "/data/captures"
+
     @property
     def database_url(self) -> str:
         return (

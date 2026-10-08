@@ -6,6 +6,7 @@ from app.models.base import Base, TimestampMixin
 from app.models.client import Client
 from app.models.provider import Provider, ProviderKind
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger
+from app.models.web_capture import WebCapture
 
 __all__ = [
     "Asset",
@@ -22,4 +23,5 @@ __all__ = [
     "ToolRun",
     "ToolRunStatus",
     "ToolTrigger",
+    "WebCapture",
 ]

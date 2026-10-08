@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Building2, Loader2, Pencil, Trash2 } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Building2, Loader2 } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router";
 
+import { SearchableSelect } from "@/components/common/SearchableSelect";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,13 @@ import { defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
 import { toolsApi } from "@/services/tools";
-import type { AssetRead, AssetStatus, AssetStatusChange } from "@/types/assets";
+import type {
+  AssetNature,
+  AssetPatch,
+  AssetRead,
+  AssetStatus,
+  AssetStatusChange,
+} from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
 
@@ -25,19 +32,23 @@ import { AssetToolTile } from "../tools/AssetToolTile";
 import { isActiveRun } from "../tools/toolMeta";
 import { ToolMarker } from "../tools/ToolMarker";
 
-import { AssetFormDialog } from "./AssetFormDialog";
 import { AssetHistory } from "./AssetHistory";
 import { AssetStatusBadge } from "./AssetStatusBadge";
 import { AssetStatusDiagram } from "./AssetStatusDiagram";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
-import { ASSET_NATURE_META } from "./assetNatures";
+import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
+import { InlineNotes } from "./InlineNotes";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
 import { TakedownRoutesCard } from "./TakedownRoutesCard";
+import { WebsCard } from "./WebsCard";
 import { backSearch } from "./useAssetFilters";
+
+/** Valor de los desplegables para «sin cliente» / «sin determinar». */
+const NONE = "none";
 
 interface AssetDetailPageProps {
   clients: ClientRead[];
@@ -48,7 +59,6 @@ interface AssetDetailPageProps {
 export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const { assetId = "" } = useParams();
   const location = useLocation();
-  const navigate = useNavigate();
   const backTo = `/${backSearch(location.state)}`;
 
   const [asset, setAsset] = useState<AssetRead | null>(null);
@@ -58,7 +68,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const [propertyChanges, setPropertyChanges] = useState<AssetPropertyChange[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [editing, setEditing] = useState(false);
+  const [patchError, setPatchError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,18 +119,18 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     onChange();
   }
 
-  async function onDelete(target: AssetRead, shown: string) {
-    if (
-      !window.confirm(`¿Eliminar ${ASSET_TYPE_META[target.type].label.toLowerCase()} ${shown}?`)
-    ) {
-      return;
-    }
+  /** Cliente, naturaleza o notas: lo único editable del activo (además del estado). */
+  async function patchAsset(data: AssetPatch) {
+    if (!asset) return;
+    setPatchError(null);
+    onUpdated(await assetsApi.patch(asset.id, data));
+  }
+
+  async function patchFromSelect(data: AssetPatch) {
     try {
-      await assetsApi.delete(target.id);
-      onChange();
-      navigate(backTo);
+      await patchAsset(data);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : String(err));
+      setPatchError(err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -188,19 +198,6 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 <span className="text-base text-muted-foreground">Sin cliente</span>
               )}
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-                <Pencil /> Editar
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="hover:text-destructive"
-                onClick={() => void onDelete(asset, shown)}
-              >
-                <Trash2 /> Eliminar
-              </Button>
-            </div>
           </header>
 
           {/* Caja de acción: fondo con el tono primario para distinguirla de las informativas. */}
@@ -223,6 +220,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               </CardHeader>
               {/* Dos columnas solo si la caja es ancha (container query), si no apiladas. */}
               <CardContent className="@container">
+                {patchError && <p className="mb-3 text-sm text-destructive">{patchError}</p>}
                 <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
                   <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
                     <Field label="Tipo">{meta.label}</Field>
@@ -307,25 +305,48 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                         />
                       </Field>
                     )}
-                    <Field label="Naturaleza">
-                      {asset.nature ? (
-                        <span title={ASSET_NATURE_META[asset.nature].description}>
-                          {ASSET_NATURE_META[asset.nature].label}
-                        </span>
-                      ) : (
-                        <Empty text="Sin determinar" />
-                      )}
-                    </Field>
                     <Field label="Cliente">
-                      {asset.client?.name ?? <Empty text="Sin cliente" />}
+                      <SearchableSelect
+                        value={asset.client?.id ?? NONE}
+                        options={[
+                          { value: NONE, label: "Sin cliente", muted: true },
+                          ...clients.map((c) => ({ value: c.id, label: c.name })),
+                        ]}
+                        onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}
+                        searchPlaceholder="Buscar cliente…"
+                        emptyText="Ningún cliente coincide."
+                        ariaLabel="Cambiar cliente"
+                      >
+                        {asset.client?.name ?? <Empty text="Sin cliente" />}
+                      </SearchableSelect>
+                    </Field>
+                    <Field label="Naturaleza">
+                      <SearchableSelect
+                        value={asset.nature ?? NONE}
+                        options={[
+                          { value: NONE, label: "Sin determinar", muted: true },
+                          ...ASSET_NATURES.map((n) => ({
+                            value: n,
+                            label: ASSET_NATURE_META[n].label,
+                            description: ASSET_NATURE_META[n].description,
+                          })),
+                        ]}
+                        onSelect={(v) =>
+                          patchFromSelect({ nature: v === NONE ? null : (v as AssetNature) })
+                        }
+                        searchPlaceholder="Buscar naturaleza…"
+                        ariaLabel="Cambiar naturaleza"
+                      >
+                        {asset.nature ? (
+                          ASSET_NATURE_META[asset.nature].label
+                        ) : (
+                          <Empty text="Sin determinar" />
+                        )}
+                      </SearchableSelect>
                     </Field>
                     <DateField label="Detección (UTC)" iso={asset.detected_at} />
                     <Field label="Notas">
-                      {asset.notes ? (
-                        <p className="text-sm whitespace-pre-wrap">{asset.notes}</p>
-                      ) : (
-                        <Empty />
-                      )}
+                      <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
                     </Field>
                   </dl>
                   <dl className="grid content-start gap-x-6 gap-y-3 border-t pt-5 sm:grid-cols-[150px_1fr] @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-10">
@@ -382,6 +403,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
           toolNames={toolNames}
         />
 
+        {/* Webs del dominio y sus subdominios (herramienta «web») */}
+        {asset.type === "domain" && <WebsCard assetId={asset.id} refreshKey={asset.updated_at} />}
+
         {/* 4. Herramientas aplicables al tipo de activo */}
         <section className="grid gap-3" aria-labelledby="asset-tools-title">
           <h3 id="asset-tools-title" className="text-sm font-semibold">
@@ -417,15 +441,6 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
           </CardContent>
         </Card>
       </div>
-
-      <AssetFormDialog
-        open={editing}
-        onOpenChange={setEditing}
-        asset={asset}
-        clients={clients}
-        defaultClientId={null}
-        onSaved={() => onUpdated()}
-      />
     </section>
   );
 }
@@ -468,7 +483,10 @@ function StatusChangeForm({
             className="min-w-0 flex-1 bg-paper text-paper-foreground hover:bg-paper/90 data-[placeholder]:text-paper-foreground/55 dark:bg-paper dark:hover:bg-paper/90 [&_svg:not([class*='text-'])]:text-paper-foreground/55"
             aria-label="Nuevo estado"
           >
-            <SelectValue placeholder="Nuevo estado…" />
+            {/* Solo el nombre: la descripción, que alarga el selector, queda en la lista. */}
+            <SelectValue placeholder="Nuevo estado…">
+              {status ? ASSET_STATUS_META[status].label : undefined}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {ASSET_STATUSES.filter((s) => s !== asset.status).map((s) => (

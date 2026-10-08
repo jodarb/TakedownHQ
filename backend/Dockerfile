@@ -10,7 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN useradd --create-home --uid 1000 app
+RUN useradd --create-home --uid 1000 app \
+    # Carpeta del volumen de capturas web: al crearse vacío, Docker copia este propietario.
+    && mkdir -p /data/captures && chown app:app /data/captures
 USER app
 
 EXPOSE 8000

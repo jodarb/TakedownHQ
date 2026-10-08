@@ -11,7 +11,7 @@ import dns.exception
 import dns.rdatatype
 import dns.resolver
 
-from app.core.config import settings
+from app.core.config import settings as app_settings
 from app.models.asset import AssetType
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
 
@@ -48,9 +48,9 @@ class DnsTool(Tool):
     writes = ("dns_records",)
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
-    def run(self, asset: AssetSnapshot) -> ToolResult:
+    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
         resolver = dns.resolver.Resolver(configure=False)
-        resolver.nameservers = settings.dns_resolvers
+        resolver.nameservers = app_settings.dns_resolvers
         resolver.lifetime = LIFETIME
 
         records: dict[str, list[str]] = {}

@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -10,13 +10,14 @@ from app.schemas.asset import (
     AssetPage,
     AssetRead,
     AssetStatusChangeRead,
+    AssetPatch,
     AssetStatusUpdate,
     AssetSubdomains,
-    AssetUpdate,
 )
 from app.schemas.tool import AssetPropertyChangeRead, ToolRunPage, ToolRunRead
 from app.schemas.takedown import TakedownRoutes
-from app.services import asset_service, takedown_service, tool_service
+from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
+from app.services import asset_service, takedown_service, tool_service, web_capture_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
@@ -68,13 +69,15 @@ async def get_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> 
     return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
 
 
-@router.put("/{asset_id}", response_model=AssetRead)
-async def update_asset(
-    asset_id: uuid.UUID, data: AssetUpdate, db: AsyncSession = Depends(get_db)
+@router.patch("/{asset_id}", response_model=AssetRead)
+async def patch_asset(
+    asset_id: uuid.UUID, data: AssetPatch, db: AsyncSession = Depends(get_db)
 ) -> AssetRead:
+    """Cambia el cliente, la naturaleza o las notas (solo los campos enviados). El resto de
+    propiedades no se editan: el estado tiene su endpoint y las demás las rellenan herramientas."""
     asset = await _get_asset_or_404(asset_id, db)
     try:
-        asset = await asset_service.update_asset(db, asset, data)
+        asset = await asset_service.patch_asset(db, asset, data)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
@@ -107,6 +110,32 @@ async def get_asset_takedown_routes(
 ) -> TakedownRoutes:
     """Vías de takedown sugeridas, ordenadas por prioridad (se calculan al consultarlas)."""
     return await takedown_service.routes_for(db, await _get_asset_or_404(asset_id, db))
+
+
+@router.get("/{asset_id}/web-hosts", response_model=list[WebHostSummary])
+async def list_asset_web_hosts(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[WebHostSummary]:
+    """Hosts visitados por la herramienta «web»: última captura, nº de capturas y último cambio."""
+    await _get_asset_or_404(asset_id, db)
+    rows = await web_capture_service.hosts_summary(db, asset_id)
+    return [WebHostSummary.from_row(r) for r in rows]
+
+
+@router.get("/{asset_id}/web-captures", response_model=WebCapturePage)
+async def list_asset_web_captures(
+    asset_id: uuid.UUID,
+    host: str | None = Query(default=None, max_length=253),
+    limit: int = Query(default=20, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> WebCapturePage:
+    """Historial de capturas (de la más reciente a la más antigua), opcionalmente de un host."""
+    await _get_asset_or_404(asset_id, db)
+    total, items = await web_capture_service.list_captures(
+        db, asset_id, host=host, limit=limit, offset=offset
+    )
+    return WebCapturePage(total=total, items=[WebCaptureRead.model_validate(c) for c in items])
 
 
 @router.get("/{asset_id}/subdomains", response_model=AssetSubdomains)
@@ -161,9 +190,3 @@ async def list_asset_property_changes(
     await _get_asset_or_404(asset_id, db)
     changes = await tool_service.list_property_changes(db, asset_id)
     return [AssetPropertyChangeRead.model_validate(c) for c in changes]
-
-
-@router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Response:
-    await asset_service.delete_asset(db, await _get_asset_or_404(asset_id, db))
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -60,7 +60,7 @@ class WhoisTool(Tool):
     )
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
-    def run(self, asset: AssetSnapshot) -> ToolResult:
+    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
         domain = asset.value
         tld = domain.rsplit(".", 1)[-1]
         with rdap.client() as client:

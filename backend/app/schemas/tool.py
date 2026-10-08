@@ -14,6 +14,8 @@ class ToolConfigUpdate(BaseModel):
     trigger_statuses: list[AssetStatus] = Field(default_factory=list)
     # Entre 1 hora y 90 días; nulo = sin ejecución periódica.
     schedule_interval_hours: int | None = Field(default=None, ge=1, le=24 * 90)
+    # Parámetros propios de la herramienta (ToolRead.settings_schema).
+    settings: dict[str, int] = Field(default_factory=dict)
 
 
 class ToolConfigRead(ToolConfigUpdate):
@@ -22,12 +24,22 @@ class ToolConfigRead(ToolConfigUpdate):
     updated_at: datetime
 
 
+class ToolSettingRead(BaseModel):
+    key: str
+    label: str
+    default: int
+    minimum: int
+    maximum: int
+    help: str
+
+
 class ToolRead(BaseModel):
     key: str
     name: str
     description: str
     asset_types: list[AssetType]
     writes: list[str]
+    settings_schema: list[ToolSettingRead]
     config: ToolConfigRead
 
 

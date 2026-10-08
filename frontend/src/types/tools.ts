@@ -15,6 +15,18 @@ export interface ToolConfigUpdate {
   trigger_statuses: AssetStatus[];
   /** Nulo = sin ejecución periódica. */
   schedule_interval_hours: number | null;
+  /** Parámetros propios de la herramienta (ver ToolRead.settings_schema). */
+  settings: Record<string, number>;
+}
+
+/** schemas/tool.py → ToolSettingRead */
+export interface ToolSetting {
+  key: string;
+  label: string;
+  default: number;
+  minimum: number;
+  maximum: number;
+  help: string;
 }
 
 /** schemas/tool.py → ToolConfigRead */
@@ -30,6 +42,7 @@ export interface ToolRead {
   asset_types: AssetType[];
   /** Propiedades del activo que la herramienta puede modificar. */
   writes: string[];
+  settings_schema: ToolSetting[];
   config: ToolConfig;
 }
 

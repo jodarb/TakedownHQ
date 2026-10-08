@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -42,8 +43,8 @@ export function ToolsPage() {
           <h2 className="text-lg font-semibold tracking-tight">Herramientas</h2>
           <p className="text-sm text-muted-foreground">
             Se asocian a tipos de activo y se lanzan al registrar, al cambiar de estado,
-            periódicamente o a mano desde el detalle del activo. Cada propiedad que modifican
-            queda en el registro de cambios del activo.
+            periódicamente o a mano desde el detalle del activo. Cada propiedad que modifican queda
+            en el registro de cambios del activo.
           </p>
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
@@ -70,6 +71,7 @@ function ToolCard({ tool, onSaved }: { tool: ToolRead; onSaved: (tool: ToolRead)
     trigger_on_create: tool.config.trigger_on_create,
     trigger_statuses: tool.config.trigger_statuses,
     schedule_interval_hours: tool.config.schedule_interval_hours,
+    settings: tool.config.settings,
   }));
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -197,6 +199,31 @@ function ToolCard({ tool, onSaved }: { tool: ToolRead; onSaved: (tool: ToolRead)
               </p>
             </div>
           </fieldset>
+
+          {tool.settings_schema.length > 0 && (
+            <div className="grid gap-3">
+              <h3 className="text-sm font-medium">Parámetros</h3>
+              {tool.settings_schema.map((s) => (
+                <div key={s.key} className="grid gap-1.5 sm:max-w-64">
+                  <Label htmlFor={`${id}-${s.key}`}>{s.label}</Label>
+                  <Input
+                    id={`${id}-${s.key}`}
+                    type="number"
+                    min={s.minimum}
+                    max={s.maximum}
+                    value={form.settings[s.key] ?? s.default}
+                    onChange={(e) =>
+                      set("settings", { ...form.settings, [s.key]: Number(e.target.value) })
+                    }
+                    className="font-mono"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Entre {s.minimum} y {s.maximum} (por defecto {s.default}). {s.help}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="flex items-center gap-3">

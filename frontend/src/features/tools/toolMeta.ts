@@ -1,8 +1,16 @@
 // Metadatos de UI para herramientas: iconos, etiquetas de disparadores, estados de ejecución
 // y formato de las propiedades que modifican.
-import { Network, ScanSearch, ServerCog, Signpost, Wrench, type LucideIcon } from "lucide-react";
+import {
+  Camera,
+  Network,
+  ScanSearch,
+  ServerCog,
+  Signpost,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 
-import { formatUtc } from "@/lib/utils";
+import { defangText, formatUtc } from "@/lib/utils";
 import type { ToolRunStatus, ToolTrigger } from "@/types/tools";
 
 /** Icono por herramienta (clave del catálogo en backend/app/tools). */
@@ -11,6 +19,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   subdomains: Network,
   dns: Signpost,
   hosting: ServerCog,
+  web: Camera,
 };
 
 export function toolIcon(key: string): LucideIcon {
@@ -43,6 +52,9 @@ const FIELD_META: Record<string, { label: string; datetime?: boolean }> = {
   registrar_abuse_email: { label: "Email de abuso del registrador" },
   registrar_abuse_phone: { label: "Teléfono de abuso del registrador" },
   hosting: { label: "Hosting" },
+  websites: { label: "Hosts con web" },
+  // Cambios de una web concreta (herramienta «web»): «web.<host>».
+  web: { label: "Web" },
   subdomain_count: { label: "Subdominios" },
   // El log guarda un resumen del diff («142 elementos · +3: a, b, c»), no la lista completa.
   subdomains: { label: "Listado de subdominios" },
@@ -58,7 +70,8 @@ export function fieldLabel(field: string): string {
 
 export function formatFieldValue(field: string, value: string | null): string {
   if (value === null) return "—";
-  return FIELD_META[field]?.datetime ? formatUtc(value) : value;
+  // Los valores pueden contener dominios, subdominios o URLs del activo: siempre defanged.
+  return FIELD_META[field]?.datetime ? formatUtc(value) : defangText(value);
 }
 
 /** Etiquetas de las claves de `output` de las ejecuciones. */
@@ -83,6 +96,10 @@ const OUTPUT_LABELS: Record<string, string> = {
   ips: "IPs",
   cdn: "CDN",
   abuse: "Contactos de abuso",
+  hosts_checked: "Hosts revisados",
+  with_web: "Con web",
+  without_web: "Sin web",
+  note: "Nota",
   errors: "Errores",
   a: "A",
   aaaa: "AAAA",

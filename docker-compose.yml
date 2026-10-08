@@ -37,6 +37,7 @@ services:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
+      - captures:/data/captures:ro
     depends_on:
       db:
         condition: service_healthy
@@ -49,6 +50,10 @@ services:
     command: celery -A app.workers.celery_app worker --loglevel=info
     volumes:
       - ./backend:/app
+      - captures:/data/captures
+    networks:
+      - default
+      - capture-control
     depends_on:
       db:
         condition: service_healthy
@@ -66,6 +71,32 @@ services:
       redis:
         condition: service_healthy
 
+  # --- Capturas web -------------------------------------------------------------------------
+  # Lanzador: único servicio con el socket de Docker. Crea un contenedor de captura efímero y
+  # endurecido por cada host (capture/launcher/app.py). Solo es accesible desde el worker.
+  capture-launcher:
+    build: ./capture/launcher
+    environment:
+      CAPTURE_IMAGE: takedownhq-capture-runner:latest
+      SANDBOX_NETWORK: takedownhq-sandbox
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - capture-control
+    depends_on:
+      capture-runner:
+        condition: service_completed_successfully
+
+  # Solo construye la imagen de captura y crea la red aislada; termina al momento. Los
+  # contenedores de captura reales los crea el lanzador.
+  capture-runner:
+    build: ./capture/runner
+    image: takedownhq-capture-runner:latest
+    entrypoint: ["true"]
+    restart: "no"
+    networks:
+      - sandbox
+
   frontend:
     build: ./frontend
     # npm install al arrancar: tras añadir dependencias basta con `docker compose restart frontend`
@@ -82,3 +113,13 @@ services:
 
 volumes:
   pgdata:
+  captures:
+
+networks:
+  default:
+  # Worker ↔ lanzador. Interna: sin salida a Internet ni acceso al resto de servicios.
+  capture-control:
+    internal: true
+  # Red de los contenedores de captura: solo salida a Internet, sin ningún otro servicio.
+  sandbox:
+    name: takedownhq-sandbox

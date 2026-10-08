@@ -1,0 +1,101 @@
+"""Webs del dominio y sus subdominios: comprueba si hay una web detrás de cada host (https y, si
+falla, http, siguiendo redirecciones) y la captura. No recorre directorios.
+
+Cada visita la hace un contenedor efímero y aislado que crea el lanzador (capture/launcher); el
+worker nunca se conecta a los sitios. Los hosts son el dominio más los subdominios que ya tenga
+el activo (no se lanza la herramienta de subdominios).
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+import httpx
+
+from app.core.config import settings as app_settings
+from app.models.asset import AssetType
+from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+
+# Capturas en paralelo (cada una es un contenedor con Chromium: ~1 GB de RAM como máximo).
+CONCURRENCY = 2
+# Margen sobre el tiempo máximo que el lanzador da a cada contenedor.
+LAUNCHER_TIMEOUT = httpx.Timeout(150.0, connect=10.0)
+
+
+def _capture(client: httpx.Client, host: str) -> dict[str, Any]:
+    try:
+        res = client.post(f"{app_settings.capture_launcher_url}/capture", json={"host": host})
+    except httpx.HTTPError as e:
+        return {
+            "host": host,
+            "reachable": False,
+            "error": f"Lanzador no disponible: {e}",
+            "launcher_error": True,
+        }
+    try:
+        data = res.json()
+    except ValueError:
+        data = {}
+    if res.status_code != 200:
+        return {
+            "host": host,
+            "reachable": False,
+            "error": data.get("error") or f"El lanzador respondió HTTP {res.status_code}",
+            "launcher_error": True,
+        }
+    data["host"] = host
+    return data
+
+
+class WebTool(Tool):
+    key = "web"
+    name = "Webs y capturas"
+    description = (
+        "Comprueba si hay una web detrás del dominio y de sus subdominios conocidos (sin recorrer "
+        "directorios), registra las redirecciones y hace una captura en un contenedor aislado que "
+        "se destruye tras cada visita. Señala qué webs han cambiado desde la captura anterior."
+    )
+    asset_types = frozenset({AssetType.DOMAIN})
+    writes = ("websites",)
+    default_config = DefaultConfig(enabled=True)
+    settings_schema = (
+        ToolSetting(
+            key="max_hosts",
+            label="Máximo de hosts por ejecución",
+            default=50,
+            minimum=1,
+            maximum=500,
+            help="El dominio va siempre primero; después, los subdominios por orden alfabético.",
+        ),
+    )
+
+    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+        subdomains = sorted(s for s in (asset.subdomains or []) if s != asset.value)
+        hosts = [asset.value, *subdomains]
+        selected = hosts[: settings["max_hosts"]]
+
+        with (
+            httpx.Client(timeout=LAUNCHER_TIMEOUT) as client,
+            ThreadPoolExecutor(CONCURRENCY) as pool,
+        ):
+            results = list(pool.map(lambda h: _capture(client, h), selected))
+
+        if all(r.get("launcher_error") for r in results):
+            raise ToolError(results[0].get("error") or "El lanzador de capturas no responde")
+
+        websites = sorted(r["host"] for r in results if r.get("reachable"))
+        output: dict[str, Any] = {
+            "hosts_checked": len(selected),
+            "with_web": websites,
+            "without_web": sorted(r["host"] for r in results if not r.get("reachable")),
+        }
+        if len(hosts) > len(selected):
+            output["partial"] = (
+                f"Solo se revisaron {len(selected)} de {len(hosts)} hosts (límite configurable)"
+            )
+        if asset.subdomains is None:
+            output["note"] = "Sin subdominios analizados: solo se revisó el dominio"
+        return ToolResult(
+            changes={"websites": websites},
+            output=output,
+            captures=[r for r in results if not r.get("launcher_error")],
+        )

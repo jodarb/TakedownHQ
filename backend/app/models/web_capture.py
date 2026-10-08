@@ -1,0 +1,44 @@
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+
+class WebCapture(Base):
+    """Visita a un host (dominio o subdominio) del activo: respuesta, redirecciones, huellas para
+    detectar cambios y ruta de la captura (en settings.captures_dir). Se guardan todas."""
+
+    __tablename__ = "web_captures"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assets.id", ondelete="CASCADE"), index=True
+    )
+    tool_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tool_runs.id", ondelete="SET NULL"), default=None
+    )
+    host: Mapped[str] = mapped_column(String(253), index=True)
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    reachable: Mapped[bool] = mapped_column(Boolean)
+    requested_url: Mapped[str | None] = mapped_column(Text, default=None)
+    final_url: Mapped[str | None] = mapped_column(Text, default=None)
+    status_code: Mapped[int | None] = mapped_column(Integer, default=None)
+    title: Mapped[str | None] = mapped_column(Text, default=None)
+    # [{url, status, via: http|browser}] desde la URL pedida hasta la final.
+    redirect_chain: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    text_hash: Mapped[str | None] = mapped_column(String(64), default=None)
+    visual_hash: Mapped[str | None] = mapped_column(String(16), default=None)
+    screenshot_path: Mapped[str | None] = mapped_column(Text, default=None)
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+    # Resultado de comparar con la captura anterior del mismo host.
+    changed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    change_summary: Mapped[str | None] = mapped_column(Text, default=None)

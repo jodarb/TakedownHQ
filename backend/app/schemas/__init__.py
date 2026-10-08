@@ -1,6 +1,7 @@
 from app.schemas.asset import (
     AssetCreate,
     AssetPage,
+    AssetPatch,
     AssetRead,
     AssetStatusChangeRead,
     AssetStatusUpdate,
@@ -22,6 +23,7 @@ __all__ = [
     "AssetCreate",
     "AssetPropertyChangeRead",
     "AssetPage",
+    "AssetPatch",
     "AssetRead",
     "AssetStatusChangeRead",
     "AssetStatusUpdate",

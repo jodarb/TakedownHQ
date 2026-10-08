@@ -4,7 +4,10 @@ export { cn } from "cn";
 
 /** Formatea un timestamp ISO 8601 como UTC explícito: 2026-10-08 14:03:21Z */
 export function formatUtc(iso: string): string {
-  return new Date(iso).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "Z");
+  return new Date(iso)
+    .toISOString()
+    .replace("T", " ")
+    .replace(/\.\d{3}Z$/, "Z");
 }
 
 /** Solo la fecha de un timestamp ISO 8601, en UTC: 2026-10-08 */
@@ -46,4 +49,25 @@ export function defang(value: string): string {
     return `${scheme.replace(/^http/i, "hxxp")}://${host.replaceAll(".", "[.]")}${rest}`;
   }
   return value.replaceAll(".", "[.]").replace("@", "[@]");
+}
+
+const URL_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s«»"'<>]+/gi;
+const HOST_IN_TEXT = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi;
+
+/**
+ * Defang de las URLs y nombres de host que aparecen dentro de un texto libre (resúmenes de
+ * cambios, errores…): «Cambió: https://a.com → b.com» → «Cambió: hxxps://a[.]com → b[.]com».
+ */
+export function defangText(text: string): string {
+  return text
+    .replace(URL_IN_TEXT, (url) => defang(url))
+    .replace(HOST_IN_TEXT, (host) => host.replaceAll(".", "[.]"));
+}
+
+/** Resume errores de navegación: «… net::ERR_NAME_NOT_RESOLVED at https://…» → códigos únicos. */
+export function summarizeNetError(error: string): string {
+  const codes = [...new Set(error.match(/net::ERR_[A-Z_]+/g) ?? [])].map((c) =>
+    c.replace("net::", ""),
+  );
+  return codes.length ? `Sin respuesta (${codes.join(", ")})` : defangText(error);
 }
