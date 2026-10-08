@@ -4,9 +4,15 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
-from app.models.asset import ENABLED_ASSET_TYPES, AssetNature, AssetStatus, AssetType
+from app.models.asset import (
+    ENABLED_ASSET_TYPES,
+    AssetNature,
+    AssetStatus,
+    AssetType,
+    liveness_suggestion,
+)
 from app.models.asset_status_change import AssetHistoryField
 from app.schemas.client import ClientRef
 
@@ -211,12 +217,24 @@ class AssetRead(BaseModel):
     registrar_iana_id: str | None
     registrar_abuse_email: str | None
     registrar_abuse_phone: str | None
+    registry_name: str | None = None
+    registry_url: str | None = None
     subdomain_count: int | None
     dns_records: dict[str, list[str]] | None
     hosting: list[HostingEntry] | None
     websites: list[str] | None
+    # Herramienta «¿Sigue en línea?»: online | offline | unknown, motivo y hora de la comprobación.
+    liveness_state: str | None = None
+    liveness_reason: str | None = None
+    liveness_checked_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def status_suggestion(self) -> AssetStatus | None:
+        """Cambio de estado que sugiere la comprobación de vida (el analista lo confirma)."""
+        return liveness_suggestion(self.status, self.liveness_state)
 
 
 class AssetSubdomains(BaseModel):

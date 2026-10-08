@@ -107,6 +107,9 @@ export interface AssetRead {
   registrar_iana_id: string | null;
   registrar_abuse_email: string | null;
   registrar_abuse_phone: string | null;
+  /** Solo para dominios; operador del registro del TLD (WHOIS, vía IANA). Sin contacto de abuso. */
+  registry_name: string | null;
+  registry_url: string | null;
   /** Solo para dominios; lo rellena la herramienta «subdomains». */
   subdomain_count: number | null;
   /** Solo para dominios; herramienta «dns». Tipo → valores. `{}` = no resuelve. */
@@ -115,9 +118,18 @@ export interface AssetRead {
   hosting: HostingEntry[] | null;
   /** Solo para dominios; herramienta «web»: hosts con web en la última ejecución. */
   websites: string[] | null;
+  /** Herramienta «¿Sigue en línea?» (liveness): estado, motivo y hora de la comprobación. */
+  liveness_state: LivenessState | null;
+  liveness_reason: string | null;
+  liveness_checked_at: string | null;
+  /** Cambio de estado que sugiere la comprobación de vida (el analista lo confirma). */
+  status_suggestion: AssetStatus | null;
   created_at: string;
   updated_at: string;
 }
+
+/** models/asset.py → Liveness */
+export type LivenessState = "online" | "offline" | "unknown";
 
 /** schemas/asset.py → HostingEntry: una IP del dominio. */
 export interface HostingEntry {

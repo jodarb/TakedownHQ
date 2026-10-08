@@ -99,9 +99,12 @@ def _same_name(a: str, b: str) -> bool:
 
 def _has_report_channel(route: TakedownRoute) -> bool:
     """Si la vía tiene un canal de reporte del propio proveedor. No cuentan la queja ante ICANN
-    (escalado, no es el canal del registrador) ni la ficha del TLD en IANA (informativa)."""
+    (escalado, no es el canal del registrador) ni los enlaces informativos (ficha del TLD en IANA,
+    web del operador del registro)."""
     return any(
-        c.value != ICANN_COMPLAINT.value and not c.value.startswith(IANA_TLD_PREFIX)
+        not c.informational
+        and c.value != ICANN_COMPLAINT.value
+        and not c.value.startswith(IANA_TLD_PREFIX)
         for c in route.channels
     )
 
@@ -289,6 +292,15 @@ _FOUND_BY = {
     "registry": "catalog",
     "blocklist": "catalog",
 }
+
+
+def _registry_suggestion(name: str, tld: str, url: str | None) -> ProviderCreate | None:
+    """Alta propuesta del registro del TLD: nombre del operador y regla del TLD, sin canales (IANA
+    no publica el de abuso); su web va en las notas para buscarlo."""
+    suggestion = _suggest(name, ProviderKind.REGISTRY, {"tlds": [tld]})
+    if suggestion and url:
+        suggestion.notes = f"Web del operador: {url}. Añade su canal de denuncia de abuso."
+    return suggestion
 
 
 def _route(kind: str, priority: int, provider: Provider | None, **kwargs: Any) -> TakedownRoute:
@@ -555,22 +567,41 @@ def _domain_routes(
                 )
             )
 
-    # Registro del TLD (escalado)
+    # Registro del TLD (escalado). El operador lo identifica WHOIS (IANA), pero su canal de abuso
+    # solo puede venir del catálogo: IANA no lo publica.
     registry = catalog.by_tld(tld)
+    registry_name = asset.registry_name or f"Registro de .{tld}"
+    info = [
+        TakedownChannel(
+            kind="web",
+            value=iana_tld_page(tld).value,
+            label=iana_tld_page(tld).label,
+            informational=True,
+        )
+    ]
+    if asset.registry_url:
+        info.append(
+            TakedownChannel(
+                kind="web",
+                value=asset.registry_url,
+                label="Web del operador del registro (busca su canal de abuso)",
+                informational=True,
+            )
+        )
     routes.append(
         _route(
             "registry",
             6,
             registry,
-            name=f"Registro de .{tld}",
+            name=registry_name,
             reason=(
                 "Escalado si el registrador no responde. En muchos ccTLD el propio registro "
                 "atiende el abuso directamente."
             ),
-            channels=_channels(registry, _fixed(iana_tld_page(tld))),
+            channels=_channels(registry, *info),
             suggest_provider=None
             if registry
-            else _suggest(f"Registro de .{tld}", ProviderKind.REGISTRY, {"tlds": [tld]}),
+            else _registry_suggestion(registry_name, tld, asset.registry_url),
         )
     )
 

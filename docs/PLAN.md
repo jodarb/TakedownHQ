@@ -22,7 +22,9 @@ Tamaños orientativos: **S** (≤1 día), **M** (2–4 días), **L** (≥1 seman
 
 ## Fase 1 · Cerrar el ciclo de vida
 
-### 1.1 Comprobación de vida periódica · M
+### 1.1 Comprobación de vida periódica · M · ✅ Hecho (2026-10-08)
+Implementado como la herramienta `liveness` («¿Sigue en línea?»): ver CLAUDE.md. Pendiente de este bloque: reutilizar la detección de cambios de `web` y el filtro por estado de vida en la lista.
+
 **Problema:** la programación periódica existe (`tool_configs.schedule_interval_hours` + Celery Beat), pero ninguna herramienta la tiene configurada, y ningún resultado se traduce en un cambio de estado.
 
 - **Herramienta nueva `liveness` («¿Sigue en línea?»):** comprobación ligera, sin captura.
@@ -39,7 +41,15 @@ Tamaños orientativos: **S** (≤1 día), **M** (2–4 días), **L** (≥1 seman
 - **Lista de activos:** indicador «en línea / caído / desconocido» con la fecha de la última comprobación.
 - **Reutiliza** la detección de cambios de `web` cuando hay capturas.
 
-### 1.2 Contacto de abuso del registro del TLD · S
+### 1.2 Contacto de abuso del registro del TLD · S · ✅ Hecho, con otro alcance (2026-10-09)
+**Hallazgo:** no hay ninguna fuente pública automatizable del contacto de abuso de los registros. El RDAP de IANA solo da el operador, su web y los contactos administrativo y técnico (a menudo personas). El RDAP del dominio no incluye al registro. `.es` y `.pt` no tienen RDAP de dominios.
+
+**Implementado:**
+- WHOIS identifica el operador del registro (nombre y web) vía IANA, también en TLD sin RDAP.
+- La vía se nombra por el operador; la web y la ficha de IANA salen como enlaces informativos.
+- «Añadir al catálogo» propone el alta del registro con la regla del TLD: el canal de abuso se añade **una vez por TLD**.
+
+**Plan original (descartado en parte):**
 - **Ampliar WHOIS (RDAP)** para obtener el operador del registro y su contacto de abuso:
   - de la entidad `registry` del RDAP del dominio, si la hay;
   - y, si no, del RDAP de IANA para el TLD (`https://rdap.iana.org/domain/<tld>`).

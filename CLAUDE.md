@@ -59,14 +59,28 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - `default_config`: su configuración inicial.
   - `run(AssetSnapshot) -> ToolResult`: síncrono, se ejecuta en el worker y no toca la BD. Devuelve `changes` (propiedades a modificar) y `output` (resumen para la UI).
 - **Configuración** (`tool_configs`, editable en `/tools`): activa o no, disparo al registrar, al cambiar a ciertos estados y ejecución periódica cada N horas. La ejecución manual está siempre disponible en el detalle del activo.
-- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente. Ninguna herramienta trae intervalo por defecto (`schedule_interval_hours` nulo), y ningún resultado cambia ni sugiere el estado del activo: es el bloque 1.1 de [docs/PLAN.md](docs/PLAN.md).
+- **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente. Solo «¿Sigue en línea?» trae intervalo por defecto (6 h); el resto se programan desde `/tools`.
+- **Cambios de estado desde una herramienta:** una herramienta puede devolver `ToolResult.status_change` (estado y nota). El runner lo aplica, lo anota en el historial y lanza los disparadores de cambio de estado, igual que un cambio manual. Las propiedades de `Tool.unlogged` se actualizan sin anotarse en el registro de cambios (p. ej. la hora de la última comprobación).
 - **Log de cambios** (`asset_property_changes`): cada propiedad que modifica una herramienta guarda el valor anterior, el nuevo, la herramienta y la ejecución. En la UI, la propiedad muestra el icono de la herramienta mientras conserve ese valor.
 - **Herramientas disponibles:**
   - `whois`, WHOIS (RDAP), para dominios: rellena `whois_created_at` y `registrar` y guarda además expiración, estado y nameservers en la ejecución. Usa el bootstrap RDAP de IANA y, para subdominios, sube al dominio registrado.
+    - También rellena el **operador del registro del TLD** (`registry_name`, `registry_url`) a partir del RDAP de IANA (`rdap.tld_registry`, con caché por TLD).
+    - IANA **no publica contactos de abuso de los registros**: solo el administrativo y el técnico, a menudo personas. El RDAP del dominio tampoco los da, así que no se usan.
+    - En TLD sin RDAP de dominios (`.es`, `.pt`…) la ejecución no falla: guarda al menos el registro y anota el motivo.
   - `subdomains`, Subdominios (CT), para dominios: descubrimiento pasivo con Certificate Transparency. Usa crt.sh (con reintentos) y, si falla, la API pública de Cert Spotter, que sin clave admite unas 10 peticiones por hora y de la que solo se leen 5 páginas. Rellena `subdomain_count` y `subdomains`.
   - `hosting`, Hosting (IP/ASN), para dominios: resuelve A/AAAA, obtiene el ASN con el DNS de Team Cymru y la red y el contacto de abuso con RDAP del RIR (bootstrap de IANA). La organización es el `registrant` de tipo organización, nunca un *maintainer* de RIPE (`…-MNT`, que RDAP da en bloques sin objeto de organización, típico en IPv6); si no hay, se toma del nombre del AS (`as_org`: «RaiolaNetworks - Raiola Networks S.L., ES» → «Raiola Networks S.L.»). Marca como CDN los ASN de `tools/providers.py`. Analiza como máximo 8 IPs.
   - `dns`, Registros DNS, para dominios: usa dnspython contra los resolvers de `DNS_RESOLVERS` (por defecto 1.1.1.1 y 8.8.8.8, nunca el de la red local). NXDOMAIN no es un error: deja `dns_records = {}`. Si un tipo falla (timeout, SERVFAIL), conserva su valor anterior.
   - `web`, Webs y capturas, para dominios: ver «Capturas web» más abajo. Se lanza a mano y tiene el parámetro `max_hosts` (50 por defecto).
+  - `liveness`, «¿Sigue en línea?», para dominios y URLs: al registrar, al pasar a «Solicitado» y cada 6 h. Comprueba:
+    - **DNS:** NXDOMAIN o sin IPs.
+    - **Estado RDAP del dominio registrado:** `client hold`, `server hold`, `redemption period`, `pending delete` o `inactive`; reutiliza `whois.fetch_domain`.
+    - **HTTP:** en el contenedor aislado (`POST /check` del lanzador, sin captura). Cuenta como fuera de línea si no responde, si responde con 4xx/5xx o si muestra una página de cuenta suspendida.
+  - Escribe `liveness_state` (`online` | `offline` | `unknown`), `liveness_reason` y `liveness_checked_at`.
+  - **Sugerencia** (`AssetRead.status_suggestion`, regla `liveness_suggestion` en `models/asset.py`):
+    - «Retirado» si un activo confirmado, solicitado o reactivado deja de estar en línea;
+    - «Reactivado» si uno retirado vuelve.
+  - **En la UI:** el detalle la muestra en «Cambiar estado», con un botón; la lista muestra un punto de color (rojo = en línea, verde = fuera de línea); y en «Detalles» está el campo «En línea».
+  - **Cambio automático:** con el parámetro `auto_status` = 1, la herramienta aplica la sugerencia ella misma.
 - **Parámetros por herramienta:** `Tool.settings_schema` (`ToolSetting`: clave, etiqueta, valor por defecto, mínimo y máximo) y `ToolConfig.settings`. Se editan en la página de Herramientas y llegan a `Tool.run(asset, settings)` ya validados.
 - **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`.
 - **Propiedades de tipo lista:** el log no guarda la lista entera, sino un resumen del diff (`142 elementos · +3: a, b, c`). Si el contenido no cambia, no se registra nada. Los elementos que son diccionarios (`hosting`) se comparan por contenido y en el log se muestran por su `label`. Las de tipo diccionario de listas (`dns_records`) se registran por clave, como `dns_records.MX`.
@@ -76,7 +90,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 
 - **Hosts y visitas:** la herramienta `web` revisa el dominio más los subdominios que ya tenga el activo; no lanza la de subdominios y, si no hay lista, revisa solo el dominio. Para cada host prueba `https://host/` y, si falla, `http://host/`, siguiendo redirecciones. No recorre directorios.
 - **Aislamiento:** cada visita se hace en un **contenedor efímero** que se crea y se destruye por host.
-  - **Lanzador** (`capture/launcher`, servicio `capture-launcher`): es el único con el socket de Docker. Expone solo `POST /capture {host}` y crea siempre el mismo contenedor con una configuración endurecida y fija: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges` y límites de memoria, CPU y procesos.
+  - **Lanzador** (`capture/launcher`, servicio `capture-launcher`): es el único con el socket de Docker. Expone solo `POST /capture {host}` y `POST /check {target}` (host o URL http(s) sin credenciales; comprobación ligera con `--light`, sin captura de pantalla, para «¿Sigue en línea?»), y crea siempre el mismo contenedor con una configuración endurecida y fija: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges` y límites de memoria, CPU y procesos.
   - **Imagen de captura** (`capture/runner`, Chromium y Playwright): bloquea las peticiones a IPs privadas, de loopback o de enlace local (anti-SSRF). Devuelve la cadena de redirecciones (saltos HTTP 3xx y navegaciones por JavaScript o meta), el código HTTP, el título, la huella del texto visible normalizado, el hash perceptual (dHash de 64 bits) y la captura PNG.
 - **Redes:**
   - `capture-control` (interna): solo el worker y el lanzador.
@@ -110,6 +124,10 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - **En dominios se proponen siempre** el registrador, el hosting (o CDN / plataforma por ASN) y el proveedor DNS en cuanto la herramienta identifica quién es, tengan canal o no (`_DOMAIN_CORE_KINDS`); si no tienen canal, la UI lo avisa. Si coinciden en proveedor, se fusionan.
   - **El resto de vías solo se proponen si tienen canal de reporte** del propio proveedor, del catálogo o de las herramientas (`_has_report_channel`). No cuentan la queja ante ICANN (escalado) ni la ficha del TLD en IANA (informativa). Los proveedores identificados sin canal van aparte en `without_channel`: la UI los lista plegados («Identificados sin canal de reporte») con los botones para darlos de alta en el catálogo. La sugerencia de registrar el dominio de una URL (`suggest_domain`) se mantiene.
   - **Dominio:** CDN, registrador, hosting o plataforma (por ASN), DNS y correo de terceros (por NS/MX), registro del TLD (por catálogo e IANA) y escalado a ICANN.
+  - **Registro del TLD:**
+    - Se nombra por su operador (`registry_name`, p. ej. «Red.es»).
+    - La ficha de IANA y la web del operador van como canales **informativos** (`TakedownChannel.informational`, discretos en la UI), que no cuentan para proponer la vía.
+    - Su canal de abuso solo puede venir del catálogo. La propuesta de alta lleva el nombre del operador, la regla del TLD y su web en las notas; con un alta por TLD queda resuelto para todos sus dominios.
   - **IP:** CDN y hosting, a partir de la herramienta Hosting, que también aplica a IPs.
   - **URL:** la plataforma, si el host está en el catálogo. Si no, las vías del dominio cuando está registrado como activo (`via_asset_*`) o la sugerencia de registrarlo (`suggest_domain`, con botón en la UI).
   - **RRSS, apps, teléfonos, anuncios, correos y otros:** la plataforma por nombre o por dominio. Si no está en el catálogo, la vía pide añadirla. En correos se usa el dominio de la dirección como en las URLs.

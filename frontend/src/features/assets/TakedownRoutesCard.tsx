@@ -520,9 +520,13 @@ function ChannelChip({ channel }: { channel: TakedownChannel }) {
         target="_blank"
         rel="noopener noreferrer"
         title={channel.value}
-        className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs hover:bg-accent"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs hover:bg-accent",
+          // Enlace de referencia (no de denuncia): más discreto.
+          channel.informational && "border-dashed text-muted-foreground",
+        )}
       >
-        <Icon className="size-3.5 text-primary" />
+        <Icon className={cn("size-3.5", channel.informational ? "" : "text-primary")} />
         {channel.label}
         {channel.preferred && <PreferredStar />}
       </a>

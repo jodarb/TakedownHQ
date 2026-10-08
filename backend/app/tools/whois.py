@@ -42,13 +42,34 @@ def _iana_id(entity: dict[str, Any]) -> str | None:
     return None
 
 
+def fetch_domain(client: httpx.Client, domain: str) -> tuple[str, str, dict[str, Any]]:
+    """(servidor RDAP, dominio encontrado, respuesta RDAP) del dominio o, para subdominios, del
+    primer padre registrado. Lanza ToolError si el TLD no tiene RDAP o el dominio no existe."""
+    tld = domain.rsplit(".", 1)[-1]
+    base = rdap.domain_base(client, tld)
+    if not base:
+        raise ToolError(f"El TLD .{tld} no publica servicio RDAP en IANA")
+    for candidate in _candidates(domain):
+        try:
+            res = client.get(f"{base}/domain/{candidate}")
+        except httpx.HTTPError as e:
+            raise ToolError(f"Error consultando {base}: {e}") from e
+        # 404: no registrado. Algunos registros responden 400/422 a subdominios.
+        if res.status_code in (400, 404, 422):
+            continue
+        if res.status_code != 200:
+            raise ToolError(f"{base} respondió HTTP {res.status_code}")
+        return base, candidate, res.json()
+    raise ToolError(f"{domain} no aparece registrado en {base}")
+
+
 class WhoisTool(Tool):
     key = "whois"
     name = "WHOIS (RDAP)"
     description = (
         "Consulta el registro del dominio vía RDAP y rellena la fecha de creación WHOIS, el "
-        "registrador, su IANA ID y su contacto de abuso. Guarda además expiración, estado y "
-        "nameservers."
+        "registrador, su IANA ID y su contacto de abuso, y el operador del registro del TLD "
+        "(IANA). Guarda además expiración, estado y nameservers."
     )
     asset_types = frozenset({AssetType.DOMAIN})
     writes = (
@@ -57,6 +78,8 @@ class WhoisTool(Tool):
         "registrar_iana_id",
         "registrar_abuse_email",
         "registrar_abuse_phone",
+        "registry_name",
+        "registry_url",
     )
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
@@ -64,24 +87,24 @@ class WhoisTool(Tool):
         domain = asset.value
         tld = domain.rsplit(".", 1)[-1]
         with rdap.client() as client:
-            base = rdap.domain_base(client, tld)
-            if not base:
-                raise ToolError(f"El TLD .{tld} no publica servicio RDAP en IANA")
-
-            for candidate in _candidates(domain):
-                try:
-                    res = client.get(f"{base}/domain/{candidate}")
-                except httpx.HTTPError as e:
-                    raise ToolError(f"Error consultando {base}: {e}") from e
-                # 404: no registrado. Algunos registros responden 400/422 a subdominios.
-                if res.status_code in (400, 404, 422):
-                    continue
-                if res.status_code != 200:
-                    raise ToolError(f"{base} respondió HTTP {res.status_code}")
-                data = res.json()
-                break
-            else:
-                raise ToolError(f"{domain} no aparece registrado en {base}")
+            # Operador del registro del TLD (IANA): también para TLD sin RDAP de dominios (.es…).
+            try:
+                registry = rdap.tld_registry(client, tld)
+            except ToolError:
+                registry = {"name": None, "url": None}
+            registry_changes = {
+                f"registry_{k}": v.strip()[:255] for k, v in registry.items() if v
+            }
+            try:
+                base, candidate, data = fetch_domain(client, domain)
+            except ToolError as e:
+                if not registry_changes:
+                    raise
+                # Sin RDAP del dominio (TLD sin servicio, no registrado…): al menos el registro.
+                return ToolResult(
+                    changes=registry_changes,
+                    output={"domain": domain, "registry": registry["name"], "error": str(e)},
+                )
 
         entity = rdap.find_entity(data.get("entities", []), "registrar")
         registrar = (rdap.vcard(entity, "fn") or entity.get("handle")) if entity else None
@@ -101,6 +124,7 @@ class WhoisTool(Tool):
             "expires": _event(data, "expiration"),
             "updated": _event(data, "last changed"),
             "status": data.get("status", []),
+            "registry": registry["name"],
             "nameservers": sorted(
                 ns["ldhName"].lower() for ns in data.get("nameservers", []) if ns.get("ldhName")
             ),
@@ -116,4 +140,5 @@ class WhoisTool(Tool):
         ):
             if value:
                 changes[field] = value.strip()[:255]
+        changes.update(registry_changes)
         return ToolResult(changes=changes, output=output)

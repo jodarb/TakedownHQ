@@ -24,6 +24,8 @@ export interface TakedownChannel {
   label: string;
   /** Canal preferido según el catálogo de proveedores. */
   preferred: boolean;
+  /** Enlace de referencia, no de denuncia (ficha del TLD en IANA, web del operador del registro). */
+  informational: boolean;
 }
 
 /** schemas/takedown.py → TakedownRoute */

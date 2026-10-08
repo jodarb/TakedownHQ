@@ -17,6 +17,9 @@ class TakedownChannel(BaseModel):
     label: str
     # Canal preferido según el catálogo de proveedores.
     preferred: bool = False
+    # Enlace de referencia, no de denuncia (ficha del TLD en IANA, web del operador del registro):
+    # no cuenta como canal de reporte para proponer la vía.
+    informational: bool = False
 
 
 class TakedownRoute(BaseModel):

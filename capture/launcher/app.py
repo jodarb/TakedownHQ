@@ -2,10 +2,12 @@
 
 API mínima (solo accesible desde la red interna `capture-control`, compartida con el worker):
     POST /capture {"host": "ejemplo.com"}  →  resultado JSON del contenedor de captura
+    POST /check {"target": "ejemplo.com" | "https://ejemplo.com/ruta"}  →  comprobación ligera
+        (sin captura de pantalla), para la herramienta «¿Sigue en línea?»
 
 Por cada petición crea un contenedor efímero de la imagen de captura, con una configuración fija
 y endurecida, espera su resultado y lo destruye. El cliente no puede elegir imagen, comandos,
-volúmenes ni red: solo el host, validado como nombre DNS.
+volúmenes ni red: solo el host (validado como nombre DNS) o una URL http(s) con un host válido.
 """
 
 import json
@@ -13,6 +15,7 @@ import logging
 import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 import docker
 from docker.errors import DockerException
@@ -44,8 +47,27 @@ HARDENING = {
 }
 
 
-def capture(host: str) -> dict:
-    container = client.containers.run(IMAGE, [host], detach=True, **HARDENING)
+def valid_target(target: str) -> bool:
+    """Host DNS o URL http(s) sin credenciales, con host DNS y sin espacios ni controles."""
+    if HOST_RE.match(target):
+        return True
+    if len(target) > 2048 or any(c.isspace() or ord(c) < 32 for c in target):
+        return False
+    try:
+        parts = urlsplit(target)
+    except ValueError:
+        return False
+    return (
+        parts.scheme in ("http", "https")
+        and not parts.username
+        and not parts.password
+        and bool(HOST_RE.match((parts.hostname or "").lower()))
+    )
+
+
+def capture(host: str, light: bool = False) -> dict:
+    args = [host, "--light"] if light else [host]
+    container = client.containers.run(IMAGE, args, detach=True, **HARDENING)
     try:
         try:
             status = container.wait(timeout=TIMEOUT)
@@ -83,6 +105,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not found"})
 
     def do_POST(self) -> None:
+        if self.path == "/check":
+            return self._check()
         if self.path != "/capture":
             return self._send(404, {"error": "not found"})
         try:
@@ -98,6 +122,24 @@ class Handler(BaseHTTPRequestHandler):
         except DockerException as e:
             log.exception("Error de Docker capturando %s", host)
             self._send(502, {"host": host, "reachable": False, "error": f"Error de Docker: {e}"})
+
+    def _check(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            target = str(json.loads(self.rfile.read(min(length, 4096)))["target"]).strip()
+        except (ValueError, KeyError, TypeError):
+            return self._send(400, {"error": "Se espera {\"target\": \"...\"}"})
+        if not HOST_RE.match(target.lower().strip(".")):
+            if not valid_target(target):
+                return self._send(400, {"error": "Host o URL no válidos"})
+        else:
+            target = target.lower().strip(".")
+        log.info("Comprobación de %s", target)
+        try:
+            self._send(200, capture(target, light=True))
+        except DockerException as e:
+            log.exception("Error de Docker comprobando %s", target)
+            self._send(502, {"host": target, "reachable": False, "error": f"Error de Docker: {e}"})
 
     def log_message(self, fmt: str, *args) -> None:  # Silenciar el log por petición por defecto.
         return

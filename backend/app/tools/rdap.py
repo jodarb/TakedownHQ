@@ -46,6 +46,39 @@ def domain_base(http: httpx.Client, tld: str) -> str | None:
     return None
 
 
+# Caché en memoria del worker: TLD → (instante, operador del registro).
+_registries: dict[str, tuple[float, dict[str, str | None]]] = {}
+
+
+def tld_registry(http: httpx.Client, tld: str) -> dict[str, str | None]:
+    """Operador del registro del TLD según el RDAP de IANA: {name, url}. IANA no publica contactos
+    de abuso de los registros (solo administrativo y técnico, a menudo personas), así que no se
+    devuelven: el canal de abuso del registro se añade a mano en el catálogo."""
+    tld = tld.lower()
+    cached = _registries.get(tld)
+    if cached and time.monotonic() - cached[0] < BOOTSTRAP_TTL:
+        return cached[1]
+    try:
+        res = http.get(f"https://rdap.iana.org/domain/{tld}")
+    except httpx.HTTPError as e:
+        raise ToolError(f"No se pudo consultar el RDAP de IANA para .{tld}: {e}") from e
+    if res.status_code != 200:
+        raise ToolError(f"El RDAP de IANA respondió HTTP {res.status_code} para .{tld}")
+    data = res.json()
+    registrant = find_entity(data.get("entities", []), "registrant")
+    url = next(
+        (
+            link.get("href")
+            for link in data.get("links", [])
+            if link.get("href") and "iana.org" not in link["href"]
+        ),
+        None,
+    )
+    info = {"name": vcard(registrant, "fn") if registrant else None, "url": url}
+    _registries[tld] = (time.monotonic(), info)
+    return info
+
+
 def ip_base(http: httpx.Client, ip: str) -> str | None:
     """URL base del RIR (RIPE, ARIN…) responsable de la IP, por el prefijo más específico."""
     addr = ipaddress.ip_address(ip)

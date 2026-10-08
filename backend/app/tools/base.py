@@ -31,6 +31,9 @@ class ToolResult:
     # Visitas web (herramienta «web»): el runner las compara con la anterior del mismo host, guarda
     # la captura en disco y las registra en web_captures. Ver tools/web.py para el formato.
     captures: list[dict[str, Any]] = field(default_factory=list)
+    # Cambio de estado que el runner aplica al activo (con su nota en el historial), solo si la
+    # herramienta lo decide (p. ej. «¿Sigue en línea?» con el cambio automático activado).
+    status_change: tuple[AssetStatus, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,9 @@ class Tool(ABC):
     asset_types: ClassVar[frozenset[AssetType]]
     # Propiedades del activo que la herramienta puede modificar.
     writes: ClassVar[tuple[str, ...]] = ()
+    # De esas, las que se actualizan sin anotarlas en el registro de cambios (p. ej. la hora de la
+    # última comprobación, que cambia en cada ejecución).
+    unlogged: ClassVar[tuple[str, ...]] = ()
     default_config: ClassVar[DefaultConfig] = DefaultConfig()
     settings_schema: ClassVar[tuple[ToolSetting, ...]] = ()
 

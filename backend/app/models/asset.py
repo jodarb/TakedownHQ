@@ -32,6 +32,14 @@ class AssetType(str, enum.Enum):
 ENABLED_ASSET_TYPES = frozenset({AssetType.DOMAIN, AssetType.URL})
 
 
+class Liveness(str, enum.Enum):
+    """Resultado de la herramienta «¿Sigue en línea?» (`liveness`)."""
+
+    ONLINE = "online"  # La web responde con contenido (2xx/3xx)
+    OFFLINE = "offline"  # No existe, está suspendido en el registro o la web no sirve contenido
+    UNKNOWN = "unknown"  # No se pudo comprobar (fallos de red, lanzador caído…)
+
+
 class AssetStatus(str, enum.Enum):
     """Ciclo de vida del activo. Los cambios son libres y quedan en AssetStatusChange."""
 
@@ -108,6 +116,10 @@ class Asset(TimestampMixin, Base):
     registrar_iana_id: Mapped[str | None] = mapped_column(String(32), default=None)
     registrar_abuse_email: Mapped[str | None] = mapped_column(String(255), default=None)
     registrar_abuse_phone: Mapped[str | None] = mapped_column(String(64), default=None)
+    # Operador del registro del TLD (RDAP de IANA, herramienta WHOIS). IANA no publica su contacto
+    # de abuso: se añade a mano en el catálogo (proveedor de tipo registro con la regla del TLD).
+    registry_name: Mapped[str | None] = mapped_column(String(255), default=None)
+    registry_url: Mapped[str | None] = mapped_column(String(255), default=None)
     # Subdominios descubiertos (herramienta «subdomains»). Solo para dominios. El listado no se
     # devuelve en AssetRead (puede ser largo): GET /assets/{id}/subdomains.
     subdomain_count: Mapped[int | None] = mapped_column(Integer, default=None)
@@ -121,6 +133,12 @@ class Asset(TimestampMixin, Base):
     # Hosts (dominio y subdominios) con web en la última ejecución de «web». El detalle de cada
     # visita (redirecciones, captura, cambios) está en web_captures.
     websites: Mapped[list[str] | None] = mapped_column(JSONB, default=None)
+    # Herramienta «¿Sigue en línea?»: estado (Liveness), motivo legible y hora de la comprobación.
+    liveness_state: Mapped[str | None] = mapped_column(String(10), default=None)
+    liveness_reason: Mapped[str | None] = mapped_column(Text, default=None)
+    liveness_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
 
     client: Mapped[Client | None] = relationship(back_populates="assets")
     status_changes: Mapped[list["AssetStatusChange"]] = relationship(
@@ -129,3 +147,17 @@ class Asset(TimestampMixin, Base):
         passive_deletes=True,
         order_by="AssetStatusChange.changed_at.desc()",
     )
+
+
+def liveness_suggestion(status: AssetStatus, liveness: str | None) -> AssetStatus | None:
+    """Cambio de estado que sugiere la comprobación de vida: «Retirado» si un activo confirmado,
+    solicitado o reactivado deja de estar en línea, y «Reactivado» si uno retirado vuelve."""
+    if liveness == Liveness.OFFLINE and status in (
+        AssetStatus.CONFIRMED,
+        AssetStatus.REQUESTED,
+        AssetStatus.REACTIVATED,
+    ):
+        return AssetStatus.TAKEN_DOWN
+    if liveness == Liveness.ONLINE and status == AssetStatus.TAKEN_DOWN:
+        return AssetStatus.REACTIVATED
+    return None

@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { defang, formatUtc } from "@/lib/utils";
+import { cn, defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
 import { providersApi } from "@/services/providers";
@@ -40,6 +40,7 @@ import { AssetStatusDiagram } from "./AssetStatusDiagram";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { InlineDateTime } from "./InlineDateTime";
+import { LivenessField } from "./liveness";
 import { InlineNotes } from "./InlineNotes";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
@@ -287,7 +288,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             <CardHeader>
               <CardTitle className="text-sm">Cambiar estado</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="grid gap-3">
+              {asset.status_suggestion && <StatusSuggestion asset={asset} onChanged={onUpdated} />}
               <StatusChangeForm key={asset.status} asset={asset} onChanged={onUpdated} />
             </CardContent>
           </Card>
@@ -307,6 +309,17 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     <Field label="Tipo">{meta.label}</Field>
                     <Field label="Valor">
                       <span className="font-mono text-sm break-all">{shown}</span>
+                    </Field>
+                    <Field label="En línea">
+                      <span className="flex flex-wrap items-start gap-2">
+                        <LivenessField asset={asset} />
+                        <ToolMarker
+                          field="liveness_state"
+                          current={asset.liveness_state}
+                          changes={propertyChanges}
+                          toolNames={toolNames}
+                        />
+                      </span>
                     </Field>
                     {asset.type === "domain" ? (
                       <Field label="Registrador">
@@ -337,6 +350,19 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       </Field>
                     ) : (
                       <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
+                    )}
+                    {asset.type === "domain" && (
+                      <Field label="Registro del TLD">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {asset.registry_name ?? <Empty />}
+                          <ToolMarker
+                            field="registry_name"
+                            current={asset.registry_name}
+                            changes={propertyChanges}
+                            toolNames={toolNames}
+                          />
+                        </span>
+                      </Field>
                     )}
                     {(asset.type === "domain" || asset.type === "ip") && (
                       <Field label="Hosting">
@@ -511,6 +537,76 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
         </Card>
       </div>
     </section>
+  );
+}
+
+/**
+ * Cambio de estado que sugiere la comprobación de vida («¿Sigue en línea?»): «Retirado» si ha
+ * dejado de estar en línea o «Reactivado» si ha vuelto. Se aplica con un clic, con el motivo como
+ * nota del historial.
+ */
+function StatusSuggestion({
+  asset,
+  onChanged,
+}: {
+  asset: AssetRead;
+  onChanged: (updated: AssetRead) => void;
+}) {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const to = asset.status_suggestion;
+  if (!to) return null;
+  const reactivated = to === "reactivated";
+
+  async function apply() {
+    if (!to) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const note = `Sugerido por «¿Sigue en línea?»: ${asset.liveness_reason ?? ""}`;
+      onChanged(
+        await assetsApi.changeStatus(asset.id, {
+          status: to,
+          note: note.slice(0, STATUS_NOTE_MAX),
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        "grid gap-2 rounded-md border px-3 py-2 text-sm",
+        reactivated ? "border-destructive/40 bg-destructive/10" : "border-success/40 bg-success/10",
+      )}
+    >
+      <p>
+        {reactivated ? "Ha vuelto a estar en línea" : "Ya no está en línea"}
+        {asset.liveness_reason && (
+          <span className="text-muted-foreground"> · {asset.liveness_reason}</span>
+        )}
+        {asset.liveness_checked_at && (
+          <span className="font-mono text-xs text-muted-foreground">
+            {" "}
+            ({formatUtc(asset.liveness_checked_at)})
+          </span>
+        )}
+      </p>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <Button
+        size="sm"
+        variant="outline"
+        className="w-fit"
+        onClick={() => void apply()}
+        disabled={submitting}
+      >
+        {submitting && <Loader2 className="animate-spin" />}
+        Marcar como {ASSET_STATUS_META[to].label}
+      </Button>
+    </div>
   );
 }
 

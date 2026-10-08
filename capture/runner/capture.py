@@ -1,5 +1,8 @@
-"""Visita un host (https y, si falla, http), sigue redirecciones, calcula huellas para detectar
-cambios y hace una captura. Escribe UNA línea JSON en stdout con el resultado.
+"""Visita un host (https y, si falla, http) o una URL concreta, sigue redirecciones, calcula
+huellas para detectar cambios y hace una captura. Escribe UNA línea JSON en stdout con el resultado.
+
+Uso: capture.py <host|url> [--light]. Con --light (comprobación de vida) no hace captura de
+pantalla ni calcula el hash visual: solo responde si hay web, con su código, título y URL final.
 
 Se ejecuta dentro de un contenedor efímero, sin privilegios y en una red aislada. Además bloquea
 cualquier petición a IPs privadas, de loopback o de enlace local (anti-SSRF): un dominio malicioso
@@ -63,7 +66,7 @@ def _text_hash(text: str) -> str:
     return hashlib.sha256(normalized.encode()).hexdigest()
 
 
-def _visit(browser, url: str) -> dict:
+def _visit(browser, url: str, light: bool = False) -> dict:
     context = browser.new_context(
         viewport=VIEWPORT, user_agent=USER_AGENT, ignore_https_errors=True, java_script_enabled=True
     )
@@ -101,8 +104,8 @@ def _visit(browser, url: str) -> dict:
         for nav in navigations:
             if nav != (chain[-1]["url"] if chain else None) and nav != "about:blank":
                 chain.append({"url": nav, "status": None, "via": "browser"})
-        png = page.screenshot(full_page=False, type="png")
         text = page.inner_text("body") if page.query_selector("body") else ""
+        png = None if light else page.screenshot(full_page=False, type="png")
         return {
             "reachable": response is not None,
             "requested_url": url,
@@ -111,8 +114,8 @@ def _visit(browser, url: str) -> dict:
             "title": page.title()[:500],
             "redirect_chain": chain,
             "text_hash": _text_hash(text),
-            "visual_hash": _dhash(png),
-            "screenshot_b64": base64.b64encode(png).decode(),
+            "visual_hash": _dhash(png) if png else None,
+            "screenshot_b64": base64.b64encode(png).decode() if png else None,
             "blocked_requests": blocked[:20],
             "error": None,
         }
@@ -120,11 +123,29 @@ def _visit(browser, url: str) -> dict:
         context.close()
 
 
-def main() -> None:
-    host = sys.argv[1].lower().strip(".") if len(sys.argv) > 1 else ""
+def _targets(target: str) -> tuple[str, list[str]] | None:
+    """(host, URLs a probar en orden): un host prueba https y http; una URL, solo ella."""
+    if target.startswith(("http://", "https://")):
+        parts = urlsplit(target)
+        host = (parts.hostname or "").lower().strip(".")
+        if parts.username or parts.password or not HOST_RE.match(host) or len(target) > 2048:
+            return None
+        return host, [target]
+    host = target.lower().strip(".")
     if not HOST_RE.match(host):
-        print(json.dumps({"host": host, "reachable": False, "error": "Host no válido"}))
+        return None
+    return host, [f"https://{host}/", f"http://{host}/"]
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    light = "--light" in args
+    target = next((a for a in args if not a.startswith("--")), "")
+    parsed = _targets(target)
+    if parsed is None:
+        print(json.dumps({"host": target, "reachable": False, "error": "Host o URL no válidos"}))
         return
+    host, urls = parsed
     if not _public(host):
         print(json.dumps({"host": host, "reachable": False, "error": "Resuelve a una IP privada: bloqueado"}))
         return
@@ -137,10 +158,9 @@ def main() -> None:
             args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
         )
         try:
-            for scheme in ("https", "http"):
-                url = f"{scheme}://{host}/"
+            for url in urls:
                 try:
-                    visit = _visit(browser, url)
+                    visit = _visit(browser, url, light)
                 except PlaywrightError as e:
                     result["attempts"].append({"url": url, "error": str(e).splitlines()[0][:300]})
                     continue
@@ -148,7 +168,9 @@ def main() -> None:
                 result["attempts"].append({"url": url, "error": None})
                 break
             else:
-                result["error"] = "Sin respuesta HTTP en https ni http"
+                result["error"] = (
+                    "Sin respuesta HTTP" if len(urls) == 1 else "Sin respuesta HTTP en https ni http"
+                )
         finally:
             browser.close()
     print(json.dumps(result))

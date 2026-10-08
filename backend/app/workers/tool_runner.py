@@ -19,7 +19,8 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.models.asset import Asset
 from app.models.asset_property_change import AssetPropertyChange
-from app.models.tool import ToolConfig, ToolRun, ToolRunStatus
+from app.models.asset_status_change import AssetStatusChange
+from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger
 from app.models.web_capture import WebCapture
 from app.services import tool_service, web_capture_service
 from app.tools import TOOLS, AssetSnapshot, ToolError, ToolResult
@@ -138,6 +139,7 @@ async def execute(run_id: uuid.UUID) -> None:
                 asset = await db.get(Asset, snapshot.id)
                 if run is None:
                     return
+                new_status = None
                 if result is not None and tool is not None and asset is not None:
                     for field, new in result.changes.items():
                         if field not in tool.writes:
@@ -149,6 +151,8 @@ async def execute(run_id: uuid.UUID) -> None:
                         if old == new:
                             continue
                         setattr(asset, field, new)
+                        if field in tool.unlogged:
+                            continue
                         if isinstance(new, dict):
                             # Diccionario de listas (p. ej. registros DNS): un diff por clave,
                             # registrado como «campo.clave».
@@ -188,6 +192,7 @@ async def execute(run_id: uuid.UUID) -> None:
                         )
                     if result.captures:
                         await _store_captures(db, asset, run, result.captures)
+                    new_status = await _apply_status_change(db, asset, result)
                     run.output = result.output
                     run.status = ToolRunStatus.SUCCESS
                 else:
@@ -195,6 +200,9 @@ async def execute(run_id: uuid.UUID) -> None:
                     run.error = error or "El activo ya no existe"
                 run.finished_at = datetime.now(UTC)
                 await db.commit()
+                if new_status is not None and asset is not None:
+                    # Mismos disparadores que un cambio de estado manual.
+                    await tool_service.dispatch(db, asset, ToolTrigger.ON_STATUS_CHANGE, new_status)
         except Exception as e:
             logger.exception("Error guardando el resultado de %s (run %s)", run.tool_key, run_id)
             async with Session() as db:
@@ -204,6 +212,24 @@ async def execute(run_id: uuid.UUID) -> None:
                     failed.error = f"Error al guardar el resultado: {e}"
                     failed.finished_at = datetime.now(UTC)
                     await db.commit()
+
+
+async def _apply_status_change(db: AsyncSession, asset: Asset, result: ToolResult):
+    """Aplica el cambio de estado que pide la herramienta y lo anota en el historial."""
+    if result.status_change is None:
+        return None
+    to_status, note = result.status_change
+    if asset.status == to_status:
+        return None
+    change = AssetStatusChange(
+        asset_id=asset.id, from_status=asset.status, to_status=to_status, note=note[:500]
+    )
+    db.add(change)
+    await db.flush()
+    await db.refresh(change, ["changed_at"])
+    asset.status = to_status
+    asset.status_changed_at = change.changed_at
+    return to_status
 
 
 _SAFE_HOST = re.compile(r"^[a-z0-9][a-z0-9.-]{0,252}$")

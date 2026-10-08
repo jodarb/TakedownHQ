@@ -8,6 +8,7 @@ import type { AssetRead } from "@/types/assets";
 
 import { AssetStatusMenu } from "./AssetStatusMenu";
 import { CopyButton } from "./CopyButton";
+import { LivenessDot } from "./liveness";
 import { ASSET_TYPE_META } from "./assetTypes";
 
 const ROW_HEIGHT = 40;
@@ -124,7 +125,9 @@ function AssetRow({ asset, backSearch, onStatusChanged }: AssetRowProps) {
         <Icon className="size-4 shrink-0 text-primary" />
         <span className="truncate">{meta.label}</span>
       </span>
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {/* ¿Sigue en línea? (herramienta liveness): estado y motivo en el tooltip. */}
+        <LivenessDot asset={asset} />
         <span className="truncate font-mono text-xs" title={shown}>
           {shown}
         </span>

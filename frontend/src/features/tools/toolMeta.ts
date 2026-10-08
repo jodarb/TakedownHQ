@@ -1,6 +1,7 @@
 // Metadatos de UI para herramientas: iconos, etiquetas de disparadores, estados de ejecución
 // y formato de las propiedades que modifican.
 import {
+  Activity,
   Camera,
   Network,
   ScanSearch,
@@ -20,6 +21,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   dns: Signpost,
   hosting: ServerCog,
   web: Camera,
+  liveness: Activity,
 };
 
 export function toolIcon(key: string): LucideIcon {
@@ -60,6 +62,10 @@ const FIELD_META: Record<string, { label: string; datetime?: boolean }> = {
   subdomains: { label: "Listado de subdominios" },
   // Diccionario de listas: el log registra cada clave por separado («dns_records.MX»).
   dns_records: { label: "DNS" },
+  registry_name: { label: "Registro del TLD" },
+  registry_url: { label: "Web del registro del TLD" },
+  liveness_state: { label: "En línea" },
+  liveness_reason: { label: "Motivo de la comprobación de vida" },
 };
 
 export function fieldLabel(field: string): string {
@@ -109,6 +115,19 @@ const OUTPUT_LABELS: Record<string, string> = {
   txt: "TXT",
   soa: "SOA",
   caa: "CAA",
+  registry: "Registro del TLD",
+  error: "Error",
+  // «¿Sigue en línea?»
+  target: "Objetivo comprobado",
+  dns: "DNS",
+  dns_error: "Error de DNS",
+  rdap_status: "Estado RDAP",
+  rdap_error: "Error de RDAP",
+  http: "HTTP",
+  http_error: "Error de HTTP",
+  state: "Resultado",
+  reason: "Motivo",
+  suggestion: "Cambio de estado sugerido",
 };
 
 export function outputLabel(key: string): string {
