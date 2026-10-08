@@ -57,18 +57,25 @@ export default function App() {
             </p>
           </div>
         </Link>
-        <nav className="ml-4 flex items-center gap-1 sm:ml-8" aria-label="Secciones">
-          <NavItem to="/" icon={<Layers />} active={showClients}>
-            Activos
-          </NavItem>
-          <NavItem to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
-            Proveedores
-          </NavItem>
-          <NavItem to="/tools" icon={<Wrench />} active={pathname === "/tools"}>
-            Herramientas
-          </NavItem>
-        </nav>
-        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        {/* Menú de secciones centrado en el espacio libre entre el título y los controles de la
+            derecha; enmarcado como control segmentado para que se lea como navegación. */}
+        <div className="flex min-w-0 flex-1 justify-center px-4">
+          <nav
+            className="flex items-center gap-1 rounded-xl border bg-muted/40 p-1 shadow-sm"
+            aria-label="Secciones"
+          >
+            <NavItem to="/" icon={<Layers />} active={showClients}>
+              Activos
+            </NavItem>
+            <NavItem to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
+              Proveedores
+            </NavItem>
+            <NavItem to="/tools" icon={<Wrench />} active={pathname === "/tools"}>
+              Herramientas
+            </NavItem>
+          </nav>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <HealthIndicator />
           <ThemeToggle />
         </div>
@@ -137,8 +144,8 @@ function NavItem({ to, icon, active, children }: NavItemProps) {
       to={to}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground [&>svg]:size-4",
-        active && "bg-accent font-medium text-foreground",
+        "flex items-center gap-2 rounded-lg border border-transparent px-3 py-2 text-base text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground sm:px-4 [&>svg]:size-5",
+        active && "border-border bg-background font-medium text-foreground shadow-sm",
       )}
     >
       {icon}

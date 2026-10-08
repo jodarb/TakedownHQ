@@ -79,6 +79,14 @@ def find_entity(entities: list[dict[str, Any]], role: str) -> dict[str, Any] | N
     return None
 
 
+def find_entities(entities: list[dict[str, Any]], role: str) -> list[dict[str, Any]]:
+    """Todas las entidades con `role`, primero las de primer nivel y luego las anidadas."""
+    found = [e for e in entities if role in e.get("roles", [])]
+    for entity in entities:
+        found += [e for e in find_entities(entity.get("entities", []), role) if e not in found]
+    return found
+
+
 def abuse_contact(entities: list[dict[str, Any]]) -> tuple[str | None, str | None]:
     """(email, teléfono) del contacto de abuso, si lo hay."""
     entity = find_entity(entities, "abuse")

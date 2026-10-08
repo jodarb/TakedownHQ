@@ -16,6 +16,7 @@ import {
 import { defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
+import { providersApi } from "@/services/providers";
 import { toolsApi } from "@/services/tools";
 import type {
   AssetNature,
@@ -131,6 +132,23 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
       .then(setTools)
       .catch(() => setTools([]));
   }, []);
+
+  // Nombre del proveedor del catálogo por ASN, para titular los bloques de Hosting (se recarga con
+  // el activo: p. ej. tras dar de alta un proveedor desde las vías de takedown).
+  const [providerByAsn, setProviderByAsn] = useState<Map<number, string>>(new Map());
+  useEffect(() => {
+    providersApi
+      .list()
+      .then((providers) => {
+        const map = new Map<number, string>();
+        for (const p of providers) {
+          if (!p.active) continue;
+          for (const asn of p.match_rules.asns) if (!map.has(asn)) map.set(asn, p.name);
+        }
+        setProviderByAsn(map);
+      })
+      .catch(() => setProviderByAsn(new Map()));
+  }, [assetId, version]);
 
   // Mientras haya ejecuciones en cola o en curso, recargar para ver su resultado.
   const hasActiveRuns = runs.some((r) => isActiveRun(r.status));
@@ -324,6 +342,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       <Field label="Hosting">
                         <HostingField
                           hosting={asset.hosting}
+                          providerByAsn={providerByAsn}
                           marker={
                             <ToolMarker
                               field="hosting"

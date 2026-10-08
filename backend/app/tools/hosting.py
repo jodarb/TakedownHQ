@@ -60,6 +60,39 @@ def _asn(resolver: dns.resolver.Resolver, ip: str) -> tuple[int | None, str | No
     return asn, name
 
 
+def _is_maintainer(entity: dict[str, Any]) -> bool:
+    """Objeto *maintainer* de RIPE (p. ej. «RAIOLANETWORKS-MNT»): la cuenta técnica con la que la
+    empresa gestiona sus objetos, no la organización. RDAP lo da como `registrant` cuando el bloque
+    no tiene objeto de organización (habitual en IPv6)."""
+    handle = str(entity.get("handle") or "")
+    name = rdap.vcard(entity, "fn") or ""
+    return handle.upper().endswith("-MNT") or name.upper().endswith("-MNT")
+
+
+def _org(entities: list[dict[str, Any]]) -> str | None:
+    """Nombre de la organización titular de la red: el `registrant` de tipo organización (vCard
+    `kind: org`) o, si no lo hay, el primero que no sea un *maintainer*."""
+    registrants = [e for e in rdap.find_entities(entities, "registrant") if not _is_maintainer(e)]
+    orgs = [e for e in registrants if rdap.vcard(e, "kind") == "org"]
+    for entity in orgs + registrants:
+        name = rdap.vcard(entity, "fn")
+        if name:
+            return name.strip()
+    return None
+
+
+def as_org(as_name: str | None) -> str | None:
+    """Organización a partir del nombre del AS de Team Cymru:
+    «RaiolaNetworks - Raiola Networks S.L., ES» → «Raiola Networks S.L.»."""
+    if not as_name:
+        return None
+    name = as_name.split(" - ", 1)[-1].strip()
+    head, _, country = name.rpartition(",")
+    if head and len(country.strip()) == 2 and country.strip().isupper():
+        name = head.strip()
+    return name or None
+
+
 def _network(http: httpx.Client, ip: str) -> dict[str, Any]:
     base = rdap.ip_base(http, ip)
     if not base:
@@ -72,7 +105,6 @@ def _network(http: httpx.Client, ip: str) -> dict[str, Any]:
         return {}
     data = res.json()
     entities = data.get("entities", [])
-    registrant = rdap.find_entity(entities, "registrant")
     abuse_email, _ = rdap.abuse_contact(entities)
     cidrs = data.get("cidr0_cidrs") or []
     cidr = (
@@ -82,7 +114,7 @@ def _network(http: httpx.Client, ip: str) -> dict[str, Any]:
     )
     return {
         "network": data.get("name"),
-        "org": rdap.vcard(registrant, "fn") if registrant else None,
+        "org": _org(entities),
         "country": data.get("country"),
         "cidr": cidr,
         "abuse_email": abuse_email.lower() if abuse_email else None,
@@ -134,6 +166,8 @@ class HostingTool(Tool):
                     **_network(http, ip),
                     "cdn": cdn,
                 }
+                # Sin organización en RDAP (o solo un *maintainer*): la del nombre del AS.
+                entry["org"] = entry.get("org") or as_org(as_name)
                 # Texto corto para el registro de cambios y la UI.
                 entry["label"] = " · ".join(
                     filter(None, [ip, f"AS{asn}" if asn else None, entry.get("org") or as_name])
