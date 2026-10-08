@@ -1,0 +1,11 @@
+# Dependencias directas. Editar aquí y regenerar requirements.txt:
+#   uv pip compile requirements.in --python-version 3.12 -o requirements.txt
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.9
+pydantic-settings>=2.6
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30
+alembic>=1.14
+celery[redis]>=5.4
+redis>=5.2
