@@ -36,6 +36,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
   - Las transiciones son libres.
   - El estado se cambia con `POST /assets/{id}/status`, que anota cada cambio en `asset_status_changes` con una nota opcional de hasta 500 caracteres (`STATUS_NOTE_MAX`). En la UI las notas se ajustan al ancho de la caja y crecen solo en vertical.
   - El alta crea la primera entrada del historial.
+  - El historial también recoge los cambios de **cliente** y **naturaleza** (`field` = `client` / `nature`, con `from_value` y `to_value`; el cliente se guarda con su nombre de ese momento y la naturaleza con su valor de `AssetNature`). Los anota `PATCH /assets/{id}` solo si el valor cambia. El diagrama del ciclo de vida usa solo las entradas de estado.
 - **Vistas (react-router):**
   - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.
   - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial.
@@ -131,6 +132,8 @@ TakedownHQ/
 ├── docker-compose.yml
 ├── .env.example
 ├── README.md
+├── docs/
+│   └── LogoTakedownHQ.png     # Logo original (PNG transparente, 2400×1792)
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -181,6 +184,8 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
    - Tailwind v4: no existe `tailwind.config.ts`. Los tokens se exponen a Tailwind con `@theme inline` dentro de `globals.css`.
    - Colores semánticos para estados/severidad: `success`, `warning`, `info`, `destructive`.
    - Tipografía principal: sans-serif para UI (`Inter` o sistema) y monospace dedicada para hashes, logs, timestamps y rutas (`JetBrains Mono`).
+
+   - **Logo:** el original está en `docs/LogoTakedownHQ.png` (fondo transparente, sirve en claro y oscuro). De él salen, recortados al contenido y centrados en un cuadrado, `frontend/public/logo.png` (256 px; en la cabecera, de 128 px de alto, se muestra a 112 px), `favicon.png` (64 px) y `apple-touch-icon.png` (180 px). Si cambia el original, hay que regenerarlos.
 
 2. **Componentes UI (shadcn/ui):**
    - Utilizar únicamente componentes atómicos en `src/components/ui`.

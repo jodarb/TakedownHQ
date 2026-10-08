@@ -3,7 +3,7 @@ import type {
   AssetPage,
   AssetQuery,
   AssetRead,
-  AssetStatusChange,
+  AssetHistoryEntry,
   AssetStatusUpdate,
   AssetPatch,
   AssetSubdomains,
@@ -33,7 +33,7 @@ export const assetsApi = {
     request<WebCapturePage>(`/assets/${id}/web-captures${toSearchParams({ ...query })}`),
   takedownRoutes: (id: string) => request<TakedownRoutes>(`/assets/${id}/takedown-routes`),
   subdomains: (id: string) => request<AssetSubdomains>(`/assets/${id}/subdomains`),
-  history: (id: string) => request<AssetStatusChange[]>(`/assets/${id}/history`),
+  history: (id: string) => request<AssetHistoryEntry[]>(`/assets/${id}/history`),
   runTool: (id: string, toolKey: string) =>
     request<ToolRun>(`/assets/${id}/tools/${toolKey}/runs`, { method: "POST" }),
   toolRuns: (id: string, query: ToolRunQuery = {}) =>

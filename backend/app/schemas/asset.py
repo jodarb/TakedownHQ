@@ -7,6 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.asset import AssetNature, AssetStatus, AssetType
+from app.models.asset_status_change import AssetHistoryField
 from app.schemas.client import ClientRef
 
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
@@ -155,11 +156,17 @@ class AssetStatusUpdate(BaseModel):
 
 
 class AssetStatusChangeRead(BaseModel):
+    """Entrada del historial: cambio de estado (`from_status`/`to_status`) o de cliente o naturaleza
+    (`from_value`/`to_value`), según `field`."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    field: AssetHistoryField
     from_status: AssetStatus | None
-    to_status: AssetStatus
+    to_status: AssetStatus | None
+    from_value: str | None
+    to_value: str | None
     note: str | None
     changed_at: datetime
 

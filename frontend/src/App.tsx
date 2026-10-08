@@ -44,13 +44,14 @@ export default function App() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex h-16 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
-        <Link to="/" className="flex min-w-0 items-center gap-3">
-          {/* Logo: frontend/public/logo.png (se sirve en /logo.png). */}
-          <img src="/logo.png" alt="" className="size-9 shrink-0 rounded-lg object-cover" />
+      <header className="flex h-32 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
+        <Link to="/" className="flex min-w-0 items-center gap-4">
+          {/* Logo: frontend/public/logo.png, generado desde docs/LogoTakedownHQ.png (fondo
+              transparente, válido en claro y oscuro). */}
+          <img src="/logo.png" alt="" className="size-28 shrink-0 object-contain" />
           <div className="min-w-0">
-            <h1 className="text-lg font-semibold tracking-tight">TakedownHQ</h1>
-            <p className="hidden truncate text-xs text-muted-foreground sm:block">
+            <h1 className="text-4xl font-bold tracking-tight">TakedownHQ</h1>
+            <p className="mt-1 hidden truncate text-lg text-muted-foreground sm:block">
               Plataforma centralizada de gestión de takedowns
             </p>
           </div>

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.models.asset import Asset, AssetStatus, AssetType
-from app.models.asset_status_change import AssetStatusChange
+from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
 from app.models.client import Client
 from app.models.tool import ToolTrigger
 from app.schemas.asset import AssetCreate, AssetPatch, AssetStatusUpdate, AssetUpdate
@@ -91,10 +91,28 @@ async def create_asset(db: AsyncSession, data: AssetCreate) -> Asset:
 
 
 async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset:
-    """Cliente, naturaleza, notas y fecha de detección: los únicos campos editables tras el alta."""
+    """Cliente, naturaleza, notas y fecha de detección: los únicos campos editables tras el alta.
+    Los cambios de cliente y naturaleza quedan en el historial del activo."""
     fields = data.model_fields_set & {"client_id", "nature", "notes", "detected_at"}
-    if "client_id" in fields:
-        await _check_client(db, data.client_id)
+    if "client_id" in fields and data.client_id != asset.client_id:
+        client = await _check_client(db, data.client_id)
+        db.add(
+            AssetStatusChange(
+                asset_id=asset.id,
+                field=AssetHistoryField.CLIENT,
+                from_value=asset.client.name if asset.client else None,
+                to_value=client.name if client else None,
+            )
+        )
+    if "nature" in fields and data.nature != asset.nature:
+        db.add(
+            AssetStatusChange(
+                asset_id=asset.id,
+                field=AssetHistoryField.NATURE,
+                from_value=asset.nature.value if asset.nature else None,
+                to_value=data.nature.value if data.nature else None,
+            )
+        )
     for field in fields:
         setattr(asset, field, getattr(data, field))
     try:
@@ -134,9 +152,13 @@ async def list_status_changes(db: AsyncSession, asset_id: uuid.UUID) -> list[Ass
     return list(result.scalars().all())
 
 
-async def _check_client(db: AsyncSession, client_id: uuid.UUID | None) -> None:
-    if client_id is not None and await db.get(Client, client_id) is None:
+async def _check_client(db: AsyncSession, client_id: uuid.UUID | None) -> Client | None:
+    if client_id is None:
+        return None
+    client = await db.get(Client, client_id)
+    if client is None:
         raise ConflictError("El cliente indicado no existe")
+    return client
 
 
 async def _commit(db: AsyncSession, data: AssetUpdate) -> None:

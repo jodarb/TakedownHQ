@@ -22,7 +22,7 @@ import type {
   AssetPatch,
   AssetRead,
   AssetStatus,
-  AssetStatusChange,
+  AssetHistoryEntry,
 } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
@@ -66,7 +66,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const backTo = `/${backSearch(location.state)}`;
 
   const [asset, setAsset] = useState<AssetRead | null>(null);
-  const [changes, setChanges] = useState<AssetStatusChange[]>([]);
+  const [changes, setChanges] = useState<AssetHistoryEntry[]>([]);
   const [tools, setTools] = useState<ToolRead[]>([]);
   const [runs, setRuns] = useState<ToolRun[]>([]);
   const [propertyChanges, setPropertyChanges] = useState<AssetPropertyChange[]>([]);
@@ -413,7 +413,10 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 <CardTitle className="text-sm">Ciclo de vida</CardTitle>
               </CardHeader>
               <CardContent>
-                <AssetStatusDiagram status={asset.status} changes={changes} />
+                <AssetStatusDiagram
+                  status={asset.status}
+                  changes={changes.filter((c) => c.field === "status")}
+                />
               </CardContent>
             </Card>
           </div>

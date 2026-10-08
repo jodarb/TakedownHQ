@@ -64,14 +64,31 @@ export interface AssetStatusUpdate {
   note: string | null;
 }
 
-/** schemas/asset.py → AssetStatusChangeRead. `from_status` nulo en el alta. */
-export interface AssetStatusChange {
+/** schemas/asset.py → AssetStatusChangeRead: entrada del historial del activo, según `field`. */
+interface AssetHistoryBase {
   id: string;
-  from_status: AssetStatus | null;
-  to_status: AssetStatus;
   note: string | null;
   changed_at: string;
 }
+
+/** Cambio de estado. `from_status` nulo en el alta. */
+export interface AssetStatusChange extends AssetHistoryBase {
+  field: "status";
+  from_status: AssetStatus | null;
+  to_status: AssetStatus;
+}
+
+/**
+ * Cambio de cliente (nombre que tenía en ese momento) o de naturaleza (valor de AssetNature).
+ * Nulo = sin cliente / sin determinar.
+ */
+export interface AssetValueChange extends AssetHistoryBase {
+  field: "client" | "nature";
+  from_value: string | null;
+  to_value: string | null;
+}
+
+export type AssetHistoryEntry = AssetStatusChange | AssetValueChange;
 
 /** schemas/asset.py → AssetRead. Timestamps en ISO 8601 (UTC). */
 export interface AssetRead {
