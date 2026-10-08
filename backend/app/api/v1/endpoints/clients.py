@@ -1,0 +1,67 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.models.client import Client
+from app.schemas.client import ClientCreate, ClientRead
+from app.services import client_service
+from app.services.exceptions import ConflictError
+
+router = APIRouter()
+
+
+async def _get_client_or_404(client_id: uuid.UUID, db: AsyncSession) -> Client:
+    client = await client_service.get_client(db, client_id)
+    if client is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found")
+    return client
+
+
+async def _read(db: AsyncSession, client: Client) -> ClientRead:
+    count = await client_service.count_assets(db, client.id)
+    return ClientRead.model_validate(client).model_copy(update={"asset_count": count})
+
+
+@router.get("", response_model=list[ClientRead])
+async def list_clients(db: AsyncSession = Depends(get_db)) -> list[ClientRead]:
+    rows = await client_service.list_clients(db)
+    return [
+        ClientRead.model_validate(c).model_copy(update={"asset_count": n}) for c, n in rows
+    ]
+
+
+@router.post("", response_model=ClientRead, status_code=status.HTTP_201_CREATED)
+async def create_client(data: ClientCreate, db: AsyncSession = Depends(get_db)) -> ClientRead:
+    try:
+        client = await client_service.create_client(db, data)
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return await _read(db, client)
+
+
+@router.get("/{client_id}", response_model=ClientRead)
+async def get_client(client_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> ClientRead:
+    return await _read(db, await _get_client_or_404(client_id, db))
+
+
+@router.put("/{client_id}", response_model=ClientRead)
+async def update_client(
+    client_id: uuid.UUID, data: ClientCreate, db: AsyncSession = Depends(get_db)
+) -> ClientRead:
+    client = await _get_client_or_404(client_id, db)
+    try:
+        client = await client_service.update_client(db, client, data)
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return await _read(db, client)
+
+
+@router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_client(client_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Response:
+    try:
+        await client_service.delete_client(db, await _get_client_or_404(client_id, db))
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

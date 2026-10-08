@@ -1,6 +1,6 @@
 # TakedownHQ
 
-Aplicación web para gestionar takedowns de dominios, URLs, perfiles de redes sociales y otros activos online: registro de objetivos, evidencias, solicitudes a proveedores y seguimiento de su estado.
+Aplicación web para gestionar takedowns de dominios, URLs, perfiles de redes sociales y otros activos online: registro de activos, evidencias, solicitudes a proveedores y seguimiento de su estado.
 
 Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBWebAppTemplate).
 

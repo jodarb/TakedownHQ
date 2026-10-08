@@ -12,13 +12,35 @@ export class ApiError extends Error {
   }
 }
 
+/** Extrae el `detail` de FastAPI (texto o lista de errores de validación de Pydantic). */
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const body: unknown = await res.json();
+    if (typeof body === "object" && body !== null && "detail" in body) {
+      const { detail } = body;
+      if (typeof detail === "string") return detail;
+      if (Array.isArray(detail)) {
+        return detail
+          .map((d: unknown) =>
+            typeof d === "object" && d !== null && "msg" in d ? String(d.msg) : String(d),
+          )
+          .map((msg) => msg.replace(/^Value error, /, ""))
+          .join("; ");
+      }
+    }
+  } catch {
+    // Respuesta sin JSON: usar el estado HTTP.
+  }
+  return `${res.status} ${res.statusText}`;
+}
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
   if (!res.ok) {
-    throw new ApiError(res.status, `${res.status} ${res.statusText}`);
+    throw new ApiError(res.status, await errorMessage(res));
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

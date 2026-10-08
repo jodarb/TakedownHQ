@@ -1,0 +1,153 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Building2, Inbox, Layers, Loader2, Plus, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { clientsApi } from "@/services/clients";
+import type { ClientRead } from "@/types/clients";
+
+/** Filtro de cliente: todos, sin cliente o el id de un cliente concreto. */
+export type ClientFilter = "all" | "unassigned" | (string & {});
+
+interface ClientsSidebarProps {
+  clients: ClientRead[] | null;
+  selected: ClientFilter;
+  onSelect: (filter: ClientFilter) => void;
+  onChange: () => Promise<void>;
+}
+
+export function ClientsSidebar({ clients, selected, onSelect, onChange }: ClientsSidebarProps) {
+  const [name, setName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const client = await clientsApi.create({ name: trimmed, notes: null });
+      setName("");
+      await onChange();
+      onSelect(client.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function onDelete(client: ClientRead) {
+    if (!window.confirm(`¿Eliminar el cliente «${client.name}»?`)) return;
+    setError(null);
+    try {
+      await clientsApi.delete(client.id);
+      if (selected === client.id) onSelect("all");
+      await onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <section className="flex min-h-0 flex-col">
+      <div className="border-b p-3">
+        <h2 className="mb-2 text-sm font-medium">Clientes</h2>
+        <form onSubmit={onSubmit} className="flex gap-2">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nuevo cliente"
+            aria-label="Nombre del nuevo cliente"
+          />
+          <Button
+            type="submit"
+            size="icon"
+            disabled={submitting || !name.trim()}
+            aria-label="Añadir cliente"
+          >
+            {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
+          </Button>
+        </form>
+        {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+      </div>
+
+      <ul className="min-h-0 flex-1 overflow-y-auto py-1">
+        <FilterItem active={selected === "all"} onClick={() => onSelect("all")} icon={<Layers />}>
+          Todos los activos
+        </FilterItem>
+        <FilterItem
+          active={selected === "unassigned"}
+          onClick={() => onSelect("unassigned")}
+          icon={<Inbox />}
+        >
+          Sin cliente
+        </FilterItem>
+        <li aria-hidden className="mx-3 my-1 border-t" />
+        {clients?.length === 0 && (
+          <li className="px-3 py-2 text-xs text-muted-foreground">Aún no hay clientes.</li>
+        )}
+        {clients?.map((client) => (
+          <FilterItem
+            key={client.id}
+            active={selected === client.id}
+            onClick={() => onSelect(client.id)}
+            icon={<Building2 />}
+            count={client.asset_count}
+            action={
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                onClick={() => void onDelete(client)}
+                aria-label={`Eliminar ${client.name}`}
+              >
+                <Trash2 />
+              </Button>
+            }
+          >
+            {client.name}
+          </FilterItem>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface FilterItemProps {
+  active: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  count?: number;
+  action?: ReactNode;
+  children: ReactNode;
+}
+
+function FilterItem({ active, onClick, icon, count, action, children }: FilterItemProps) {
+  return (
+    <li className="group relative px-1.5">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={active || undefined}
+        className={cn(
+          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/60 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+          active && "bg-accent font-medium",
+          action && "pr-9",
+        )}
+      >
+        {icon}
+        <span className="truncate">{children}</span>
+        {count !== undefined && (
+          <span className="ml-auto font-mono text-xs text-muted-foreground group-hover:invisible">
+            {count.toLocaleString("es-ES")}
+          </span>
+        )}
+      </button>
+      {action && <span className="absolute top-1/2 right-2.5 -translate-y-1/2">{action}</span>}
+    </li>
+  );
+}

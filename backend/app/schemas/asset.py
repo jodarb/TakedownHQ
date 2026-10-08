@@ -1,0 +1,159 @@
+import ipaddress
+import re
+import uuid
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit, urlunsplit
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.models.asset import AssetStatus, AssetType
+from app.schemas.client import ClientRef
+
+_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
+_PHONE_RE = re.compile(r"^\+?[0-9]{6,15}$")
+
+
+def refang(value: str) -> str:
+    """Revierte el defang habitual: hxxps://ejemplo[.]com → https://ejemplo.com"""
+    value = re.sub(r"^hxxp", "http", value, flags=re.IGNORECASE)
+    value = re.sub(r"\[(\.|dot)\]|\((\.|dot)\)", ".", value, flags=re.IGNORECASE)
+    value = re.sub(r"\[(@|at)\]", "@", value, flags=re.IGNORECASE)
+    return value.replace("[:]", ":").replace("[://]", "://")
+
+
+def _normalize_domain(value: str) -> str:
+    value = value.lower().rstrip(".")
+    try:
+        # Dominios internacionalizados (IDN) se guardan en punycode: xn--…
+        value = value.encode("idna").decode("ascii")
+    except UnicodeError as e:
+        raise ValueError("Dominio no válido") from e
+    if not _DOMAIN_RE.match(value):
+        raise ValueError("Dominio no válido (sin esquema ni ruta, p. ej. ejemplo.com)")
+    return value
+
+
+def _normalize_url(value: str) -> str:
+    parts = urlsplit(value)
+    if parts.scheme.lower() not in {"http", "https", "ftp"} or not parts.hostname:
+        raise ValueError("URL no válida (debe incluir esquema, p. ej. https://ejemplo.com/ruta)")
+    return urlunsplit(parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower()))
+
+
+def _normalize_ip(value: str) -> str:
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError as e:
+        raise ValueError("Dirección IP no válida") from e
+
+
+def _normalize_email(value: str) -> str:
+    if not _EMAIL_RE.match(value):
+        raise ValueError("Correo electrónico no válido")
+    local, domain = value.rsplit("@", 1)
+    return f"{local}@{_normalize_domain(domain)}"
+
+
+def _normalize_phone(value: str) -> str:
+    compact = re.sub(r"[\s().-]", "", value)
+    if not _PHONE_RE.match(compact):
+        raise ValueError("Teléfono no válido (formato internacional, p. ej. +34600123456)")
+    return compact
+
+
+_NORMALIZERS = {
+    AssetType.DOMAIN: _normalize_domain,
+    AssetType.URL: _normalize_url,
+    AssetType.IP: _normalize_ip,
+    AssetType.EMAIL: _normalize_email,
+    AssetType.PHONE: _normalize_phone,
+}
+_REFANG_TYPES = {AssetType.DOMAIN, AssetType.URL, AssetType.IP, AssetType.EMAIL}
+
+
+# Margen para relojes desajustados al validar que una fecha no está en el futuro.
+_CLOCK_SKEW = timedelta(minutes=5)
+
+
+def _check_past(value: datetime | None, label: str) -> None:
+    if value is None:
+        return
+    if value.tzinfo is None:
+        raise ValueError(f"{label}: la fecha debe incluir zona horaria (ISO 8601, p. ej. …Z)")
+    if value > datetime.now(UTC) + _CLOCK_SKEW:
+        raise ValueError(f"{label}: la fecha no puede estar en el futuro")
+
+
+class AssetUpdate(BaseModel):
+    """Edición completa de un activo (PUT). El estado se cambia aparte, con historial."""
+
+    type: AssetType
+    value: str = Field(min_length=1, max_length=4096)
+    platform: str | None = Field(default=None, max_length=100)
+    client_id: uuid.UUID | None = None
+    notes: str | None = Field(default=None, max_length=10_000)
+    detected_at: datetime | None = None
+    whois_created_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def normalize(self) -> "AssetUpdate":
+        _check_past(self.detected_at, "Detección")
+        _check_past(self.whois_created_at, "Creación WHOIS")
+        if self.whois_created_at is not None and self.type != AssetType.DOMAIN:
+            raise ValueError("La fecha de creación WHOIS solo aplica a activos de tipo dominio")
+        value = self.value.strip()
+        if self.type in _REFANG_TYPES:
+            value = refang(value)
+        normalizer = _NORMALIZERS.get(self.type)
+        if normalizer is not None:
+            value = normalizer(value)
+        if not value:
+            raise ValueError("El valor no puede estar vacío")
+        self.value = value
+        self.platform = (self.platform or "").strip() or None
+        self.notes = (self.notes or "").strip() or None
+        return self
+
+
+class AssetCreate(AssetUpdate):
+    """Alta de un activo. `value` se valida y normaliza según `type`."""
+
+    status: AssetStatus = AssetStatus.DETECTED
+
+
+class AssetStatusUpdate(BaseModel):
+    status: AssetStatus
+    note: str | None = Field(default=None, max_length=10_000)
+
+
+class AssetStatusChangeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    from_status: AssetStatus | None
+    to_status: AssetStatus
+    note: str | None
+    changed_at: datetime
+
+
+class AssetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    type: AssetType
+    value: str
+    platform: str | None
+    notes: str | None
+    client: ClientRef | None
+    status: AssetStatus
+    status_changed_at: datetime
+    detected_at: datetime | None
+    whois_created_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AssetPage(BaseModel):
+    total: int
+    items: list[AssetRead]
