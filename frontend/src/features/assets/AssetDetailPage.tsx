@@ -19,6 +19,7 @@ import { assetsApi } from "@/services/assets";
 import { iocsApi } from "@/services/iocs";
 import { providersApi } from "@/services/providers";
 import { toolsApi } from "@/services/tools";
+import { vpsApi } from "@/services/vps";
 import type {
   AssetNature,
   AssetPatch,
@@ -29,7 +30,7 @@ import type {
 import type { ClientRead } from "@/types/clients";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
 import type { Ioc } from "@/types/iocs";
-import type { WebHostSummary } from "@/types/webCaptures";
+import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
 import { AssetIocsCard } from "../iocs/AssetIocsCard";
 import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
@@ -37,6 +38,7 @@ import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
 import { isActiveRun } from "../tools/toolMeta";
 import { ToolMarker } from "../tools/ToolMarker";
+import type { VpsStatus } from "../tools/VpsMark";
 
 import { AssetHistory } from "./AssetHistory";
 import { AssetStatusBadge } from "./AssetStatusBadge";
@@ -81,6 +83,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const [version, setVersion] = useState(0);
   const [patchError, setPatchError] = useState<string | null>(null);
   const [webHosts, setWebHosts] = useState<WebHostSummary[] | null>(null);
+  const [discoveredRoutes, setDiscoveredRoutes] = useState<WebCapture[] | null>(null);
   const [webHostsError, setWebHostsError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -111,17 +114,19 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     };
   }, [assetId, version]);
 
-  // Última captura por host (herramienta «web»): la usan los recuentos de «Detalles» y la caja
-  // de Webs. Se recarga cuando cambia el activo, como el resto de cajas.
-  const isDomain = asset?.type === "domain";
+  // Última captura por host (herramienta «web») y rutas descubiertas («dirbuster»): las usan los
+  // recuentos de «Detalles» y la caja de Webs. Se recargan cuando cambia el activo o tras una
+  // ejecución de herramienta. Los dominios tienen webs por host; las URLs, solo rutas descubiertas.
+  const isWebAsset = asset?.type === "domain" || asset?.type === "url";
   const assetUpdatedAt = asset?.updated_at;
   useEffect(() => {
-    if (!isDomain) return;
+    if (!isWebAsset) return;
     let cancelled = false;
-    assetsApi
-      .webHosts(assetId)
-      .then((res) => {
-        if (!cancelled) setWebHosts(res);
+    Promise.all([assetsApi.webHosts(assetId), assetsApi.discoveredRoutes(assetId)])
+      .then(([hosts, routes]) => {
+        if (cancelled) return;
+        setWebHosts(hosts);
+        setDiscoveredRoutes(routes);
       })
       .catch((err: unknown) => {
         if (!cancelled) setWebHostsError(err instanceof Error ? err.message : String(err));
@@ -129,7 +134,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [assetId, isDomain, assetUpdatedAt]);
+  }, [assetId, isWebAsset, assetUpdatedAt, version]);
 
   useEffect(() => {
     toolsApi
@@ -181,6 +186,40 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     return () => clearTimeout(id);
   }, [hasActiveRuns, version]);
 
+  // Disponibilidad del VPS, solo si alguna herramienta de este activo sale por él: la misma
+  // comprobación que hace el worker antes de ejecutar (levanta el túnel si hace falta). Se repite
+  // cada minuto para que la marca refleje si el túnel cae.
+  const usesVps =
+    asset !== null &&
+    tools.some((t) => t.supports_vps && t.config.use_vps && t.asset_types.includes(asset.type));
+  const [vpsStatus, setVpsStatus] = useState<VpsStatus>("checking");
+  useEffect(() => {
+    if (!usesVps) return;
+    let cancelled = false;
+    const check = () =>
+      vpsApi
+        .check()
+        .then((res) => !cancelled && setVpsStatus(res))
+        .catch(
+          (err: unknown) =>
+            !cancelled &&
+            setVpsStatus({
+              configured: false,
+              available: false,
+              detail: err instanceof Error ? err.message : String(err),
+            }),
+        );
+    void check();
+    const id = setInterval(() => void check(), 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [usesVps]);
+  // Salida de cada herramienta que toca al objetivo: el estado del VPS si sale por él, o «directa».
+  const vpsFor = (tool: ToolRead | undefined): VpsStatus | undefined =>
+    !tool?.supports_vps ? undefined : tool.config.use_vps ? vpsStatus : "direct";
+
   function onUpdated(updated?: AssetRead) {
     if (updated) setAsset(updated);
     setVersion((v) => v + 1);
@@ -230,7 +269,12 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
 
   const meta = ASSET_TYPE_META[asset.type];
   const Icon = meta.icon;
-  const assetTools = tools.filter((t) => t.asset_types.includes(asset.type));
+  // «dirbuster» no es una herramienta general del activo: se lanza por web desde la caja «Webs»
+  // (si fuera general, en un dominio con muchas webs las recorrería todas a la vez).
+  const assetTools = tools.filter(
+    (t) => t.asset_types.includes(asset.type) && t.key !== "dirbuster",
+  );
+  const dirbusterEnabled = tools.some((t) => t.key === "dirbuster" && t.config.enabled);
   const toolNames = Object.fromEntries(tools.map((t) => [t.key, t.name]));
   const shown = meta.defang ? defang(asset.value) : asset.value;
 
@@ -568,13 +612,24 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             toolNames={toolNames}
           />
 
-          {/* Webs del dominio y sus subdominios (herramienta «web») */}
-          {asset.type === "domain" && (
+          {/* Webs: hosts del dominio (herramienta «web») y rutas descubiertas («dirbuster»).
+              En URLs solo hay rutas descubiertas, agrupadas por el host de la URL. */}
+          {isWebAsset && (
             <WebsCard
               assetId={asset.id}
+              assetType={asset.type}
+              assetValue={asset.value}
               hosts={webHosts}
+              routes={discoveredRoutes}
               error={webHostsError}
-              refreshKey={asset.updated_at}
+              refreshKey={version}
+              clientId={asset.client?.id ?? null}
+              dirbusterEnabled={dirbusterEnabled}
+              dirbusterRunning={runs.some(
+                (r) => r.tool_key === "dirbuster" && isActiveRun(r.status),
+              )}
+              onRunStarted={() => setVersion((v) => v + 1)}
+              dirbusterVps={vpsFor(tools.find((t) => t.key === "dirbuster"))}
             />
           )}
 
@@ -588,7 +643,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 No hay herramientas para este tipo de activo.
               </p>
             ) : (
-              <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {assetTools.map((tool) => (
                   <AssetToolTile
                     key={tool.key}
@@ -597,6 +652,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     activeRun={runs.some((r) => r.tool_key === tool.key && isActiveRun(r.status))}
                     refreshKey={version}
                     onRunStarted={() => setVersion((v) => v + 1)}
+                    vps={vpsFor(tool)}
+                    reserveVpsLine={assetTools.some((t) => t.supports_vps)}
                   />
                 ))}
               </div>

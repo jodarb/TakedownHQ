@@ -134,7 +134,9 @@ class HostingTool(Tool):
     writes = ("hosting",)
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
-    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+    def run(
+        self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
+    ) -> ToolResult:
         resolver = _resolver()
         ips: list[str] = [asset.value] if asset.type == AssetType.IP else []
         for rtype in ("A", "AAAA") if asset.type == AssetType.DOMAIN else ():

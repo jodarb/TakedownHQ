@@ -15,7 +15,7 @@ from app.schemas.asset import (
     AssetSubdomains,
 )
 from app.schemas.evidence import EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, EvidenceRead
-from app.schemas.tool import AssetPropertyChangeRead, ToolRunPage, ToolRunRead
+from app.schemas.tool import AssetPropertyChangeRead, ToolRunCreate, ToolRunPage, ToolRunRead
 from app.schemas.takedown import TakedownRoutes
 from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
 from app.services import (
@@ -130,6 +130,21 @@ async def list_asset_web_hosts(
     return [WebHostSummary.from_row(r) for r in rows]
 
 
+@router.get("/{asset_id}/discovered-routes", response_model=list[WebCaptureRead])
+async def list_asset_discovered_routes(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[WebCaptureRead]:
+    """Rutas descubiertas por «dirbuster» (última por `(host, ruta)`), ordenadas por host y ruta.
+    La UI las agrupa por host y las muestra anidadas bajo cada web del listado de Webs."""
+    await _get_asset_or_404(asset_id, db)
+    by_host = await web_capture_service.discovered_routes_by_host(db, asset_id)
+    return [
+        WebCaptureRead.model_validate(cap)
+        for host in sorted(by_host)
+        for cap in by_host[host]
+    ]
+
+
 @router.get("/{asset_id}/web-captures", response_model=WebCapturePage)
 async def list_asset_web_captures(
     asset_id: uuid.UUID,
@@ -161,16 +176,24 @@ async def list_asset_subdomains(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def run_asset_tool(
-    asset_id: uuid.UUID, tool_key: str, db: AsyncSession = Depends(get_db)
+    asset_id: uuid.UUID,
+    tool_key: str,
+    data: ToolRunCreate | None = None,
+    db: AsyncSession = Depends(get_db),
 ) -> ToolRunRead:
-    """Lanza manualmente una herramienta sobre el activo (se ejecuta en el worker)."""
+    """Lanza manualmente una herramienta sobre el activo (se ejecuta en el worker). Algunas
+    herramientas aceptan parámetros (p. ej. «dirbuster» en dominios: los host a recorrer)."""
     asset = await _get_asset_or_404(asset_id, db)
     try:
-        run = await tool_service.run_manually(db, asset, tool_key)
+        run = await tool_service.run_manually(
+            db, asset, tool_key, data.params if data else None
+        )
     except tool_service.ToolNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
     except tool_service.ToolNotApplicableError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except tool_service.ToolParamsError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     return ToolRunRead.model_validate(run)
 
 

@@ -10,7 +10,7 @@ import type {
 } from "@/types/assets";
 import type { Evidence } from "@/types/evidence";
 import type { TakedownRoutes } from "@/types/takedown";
-import type { WebCapturePage, WebHostSummary } from "@/types/webCaptures";
+import type { WebCapture, WebCapturePage, WebHostSummary } from "@/types/webCaptures";
 import type { AssetPropertyChange, ToolRun, ToolRunPage, ToolRunQuery } from "@/types/tools";
 
 import { request, toSearchParams } from "./api";
@@ -30,6 +30,8 @@ export const assetsApi = {
   changeStatus: (id: string, data: AssetStatusUpdate) =>
     request<AssetRead>(`/assets/${id}/status`, { method: "POST", body: JSON.stringify(data) }),
   webHosts: (id: string) => request<WebHostSummary[]>(`/assets/${id}/web-hosts`),
+  /** Rutas descubiertas por «dirbuster» (última por host+ruta), ordenadas por host y ruta. */
+  discoveredRoutes: (id: string) => request<WebCapture[]>(`/assets/${id}/discovered-routes`),
   webCaptures: (id: string, query: { host?: string; limit?: number; offset?: number } = {}) =>
     request<WebCapturePage>(`/assets/${id}/web-captures${toSearchParams({ ...query })}`),
   takedownRoutes: (id: string) => request<TakedownRoutes>(`/assets/${id}/takedown-routes`),
@@ -43,8 +45,11 @@ export const assetsApi = {
     return request<Evidence>(`/assets/${id}/evidence`, { method: "POST", body });
   },
   history: (id: string) => request<AssetHistoryEntry[]>(`/assets/${id}/history`),
-  runTool: (id: string, toolKey: string) =>
-    request<ToolRun>(`/assets/${id}/tools/${toolKey}/runs`, { method: "POST" }),
+  runTool: (id: string, toolKey: string, params?: Record<string, unknown>) =>
+    request<ToolRun>(`/assets/${id}/tools/${toolKey}/runs`, {
+      method: "POST",
+      body: JSON.stringify({ params: params ?? null }),
+    }),
   toolRuns: (id: string, query: ToolRunQuery = {}) =>
     request<ToolRunPage>(`/assets/${id}/tool-runs${toSearchParams({ ...query })}`),
   propertyChanges: (id: string) => request<AssetPropertyChange[]>(`/assets/${id}/property-changes`),

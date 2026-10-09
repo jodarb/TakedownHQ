@@ -74,11 +74,24 @@ class Tool(ABC):
     unlogged: ClassVar[tuple[str, ...]] = ()
     default_config: ClassVar[DefaultConfig] = DefaultConfig()
     settings_schema: ClassVar[tuple[ToolSetting, ...]] = ()
+    # Solo se ejecuta a mano (nunca por disparadores ni de forma periódica): la UI oculta su
+    # configuración de disparadores y el planificador la ignora.
+    manual_only: ClassVar[bool] = False
+    # Necesita el diccionario editable (tool_wordlists): el worker se lo pasa en `params["paths"]`.
+    needs_wordlist: ClassVar[bool] = False
+    # Toca al objetivo (lo visita o lo sondea): admite «Salir por el VPS» (ToolConfig.use_vps). Si
+    # está activado, el worker levanta el túnel y le pasa la salida en `params["egress"]` =
+    # {mode: "vps", name, proxy, net}; si no, `params["egress"]` = {} (salida directa).
+    supports_vps: ClassVar[bool] = False
 
     @abstractmethod
-    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+    def run(
+        self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
+    ) -> ToolResult:
         """Se ejecuta en el worker de Celery (síncrono, puede salir a la red). `settings` trae los
-        parámetros de `settings_schema` ya validados y con sus valores por defecto."""
+        parámetros de `settings_schema` ya validados y con sus valores por defecto. `params` trae
+        los parámetros propios de la ejecución manual (p. ej. los hosts elegidos) y, si la
+        herramienta lo pide, el diccionario en `params["paths"]`."""
 
     def resolve_settings(self, stored: dict[str, Any] | None) -> dict[str, Any]:
         """Valores guardados dentro de rango, o el valor por defecto."""

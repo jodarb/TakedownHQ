@@ -18,11 +18,15 @@ class WebCaptureRead(BaseModel):
 
     id: uuid.UUID
     host: str
+    # Ruta descubierta por «dirbuster» (p. ej. "/admin/"); nulo = captura de la raíz del host.
+    path: str | None = None
     captured_at: datetime
     reachable: bool
     requested_url: str | None
     final_url: str | None
     status_code: int | None
+    content_length: int | None = None
+    content_type: str | None = None
     title: str | None
     redirect_chain: list[RedirectHop]
     visual_hash: str | None
@@ -31,6 +35,8 @@ class WebCaptureRead(BaseModel):
     change_summary: str | None
     # Formularios y campos sensibles, destinos de los datos e indicadores de kit.
     analysis: dict[str, Any] | None = None
+    # Certificado TLS: emisor, fechas, SAN y `foreign_sans` (dominios hermanos).
+    tls: dict[str, Any] | None = None
     screenshot_path: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]

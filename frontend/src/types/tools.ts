@@ -17,6 +17,8 @@ export interface ToolConfigUpdate {
   schedule_interval_hours: number | null;
   /** Parámetros propios de la herramienta (ver ToolRead.settings_schema). */
   settings: Record<string, number>;
+  /** Salir por el VPS (solo si ToolRead.supports_vps). Si el túnel cae, la ejecución falla. */
+  use_vps: boolean;
 }
 
 /** schemas/tool.py → ToolSettingRead */
@@ -44,6 +46,22 @@ export interface ToolRead {
   writes: string[];
   settings_schema: ToolSetting[];
   config: ToolConfig;
+  /** Solo se ejecuta a mano (la UI oculta disparadores y periodicidad). */
+  manual_only: boolean;
+  /** Usa un diccionario editable (la UI muestra su subida); ver ToolWordlist. */
+  needs_wordlist: boolean;
+  /** Toca al objetivo: admite «Salir por el VPS» (config.use_vps). */
+  supports_vps: boolean;
+}
+
+/** schemas/tool.py → ToolWordlistRead */
+export interface ToolWordlist {
+  tool_key: string;
+  filename: string;
+  line_count: number;
+  updated_at: string;
+  /** Primeras líneas, para verificar el contenido. */
+  preview: string[];
 }
 
 /** schemas/tool.py → ToolRunRead. Timestamps en ISO 8601 (UTC). */
@@ -52,6 +70,8 @@ export interface ToolRun {
   tool_key: string;
   trigger: ToolTrigger;
   status: ToolRunStatus;
+  /** Parámetros de la ejecución manual (p. ej. los hosts de «dirbuster»). */
+  params: Record<string, unknown> | null;
   output: Record<string, unknown> | null;
   error: string | null;
   created_at: string;

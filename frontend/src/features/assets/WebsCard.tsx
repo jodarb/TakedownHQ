@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  Camera,
   ChevronLeft,
   ChevronRight,
   CornerDownRight,
+  FolderSearch,
   ImageOff,
   Loader2,
 } from "lucide-react";
@@ -20,98 +22,213 @@ import {
 } from "@/components/ui/dialog";
 import { cn, defang, defangText, formatUtc, summarizeNetError } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
+import type { AssetType } from "@/types/assets";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
+import {
+  DirbusterVpsContext,
+  VpsMark,
+  vpsBlocked,
+  vpsBlockedReason,
+  type VpsStatus,
+} from "../tools/VpsMark";
+
 import { PhishingAnalysis } from "./PhishingAnalysis";
+import { TlsCertificate } from "./TlsCertificate";
 
 const HISTORY_PAGE = 5;
 
 interface WebsCardProps {
   assetId: string;
+  assetType: AssetType;
+  /** Valor del activo (para URLs, la propia URL, que es su web identificada). */
+  assetValue: string;
   /** Última captura por host (`GET /assets/{id}/web-hosts`), cargada en el detalle del activo. */
   hosts: WebHostSummary[] | null;
+  /** Rutas descubiertas por «dirbuster» (`GET /assets/{id}/discovered-routes`). */
+  routes: WebCapture[] | null;
   error: string | null;
-  /** Cambia cuando el activo se actualiza (p. ej. al terminar la herramienta «web»). */
+  /** Cambia cuando el activo se actualiza o termina una ejecución de herramienta. */
   refreshKey: unknown;
+  /** Cliente del activo: se hereda al registrar un dominio hermano del certificado. */
+  clientId: string | null;
+  /** «dirbuster» activo en la configuración (si no, no se ofrece buscar rutas). */
+  dirbusterEnabled: boolean;
+  /** Hay una ejecución de «dirbuster» en cola o en curso (deshabilita los botones de búsqueda). */
+  dirbusterRunning: boolean;
+  /** Se llama al lanzar una búsqueda de rutas o la captura de una (para refrescar el detalle). */
+  onRunStarted: () => void;
+  /** Salida de «dirbuster» (VPS o directa): marca junto a «Buscar rutas» y bloqueo si el VPS no está disponible. */
+  dirbusterVps?: VpsStatus;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
 }
 
 /**
- * Webs del dominio y sus subdominios (herramienta «web»): última captura por host, cadena de
- * redirecciones, cambios detectados e historial de capturas.
+ * Webs del activo: los host del dominio y sus subdominios (herramienta «web») con su última
+ * captura, redirecciones, cambios e historial; y, anidadas bajo cada host, las rutas descubiertas
+ * por «dirbuster». En URLs no hay captura de raíz, así que el host sale solo con sus rutas.
  */
-export function WebsCard({ assetId, hosts, error, refreshKey }: WebsCardProps) {
+export function WebsCard({
+  assetId,
+  assetType,
+  assetValue,
+  hosts,
+  routes,
+  error,
+  refreshKey,
+  clientId,
+  dirbusterEnabled,
+  dirbusterRunning,
+  onRunStarted,
+  dirbusterVps,
+}: WebsCardProps) {
   const [preview, setPreview] = useState<WebCapture | null>(null);
+
+  const isUrl = assetType === "url";
+  const urlHost = isUrl ? hostOf(assetValue) : null;
 
   const withWeb = hosts?.filter((h) => h.latest.reachable) ?? [];
   const withoutWeb = hosts?.filter((h) => !h.latest.reachable) ?? [];
 
+  // Rutas descubiertas agrupadas por host.
+  const routesByHost = new Map<string, WebCapture[]>();
+  for (const r of routes ?? []) {
+    const list = routesByHost.get(r.host) ?? [];
+    list.push(r);
+    routesByHost.set(r.host, list);
+  }
+  const summaryHosts = new Set((hosts ?? []).map((h) => h.host));
+  // Hosts que solo tienen rutas descubiertas y no son la web de una URL: sin captura de raíz.
+  const routeOnlyHosts = [...routesByHost.keys()]
+    .filter((h) => !summaryHosts.has(h) && h !== urlHost)
+    .sort();
+
+  // Lanzador de «dirbuster» por web (desde cada web identificada; nunca sobre todas a la vez).
+  const launcher = (params?: Record<string, unknown>) =>
+    dirbusterEnabled ? (
+      <LaunchRoutes
+        assetId={assetId}
+        params={params}
+        running={dirbusterRunning}
+        onRunStarted={onRunStarted}
+      />
+    ) : null;
+
+  const loading = !hosts && !routes && !error;
+  const empty = !isUrl && hosts?.length === 0 && routeOnlyHosts.length === 0;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">Webs</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        {!hosts && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-        {hosts?.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Sin capturas todavía: ejecuta la herramienta «Webs y capturas».
-          </p>
-        )}
+    <DirbusterVpsContext value={dirbusterVps}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Webs</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+          {empty && (
+            <p className="text-sm text-muted-foreground">
+              Sin webs todavía: ejecuta «Webs y capturas». Después podrás buscar rutas en cada una.
+            </p>
+          )}
 
-        {withWeb.length > 0 && (
-          <ul className="grid gap-3">
-            {withWeb.map((h) => (
-              <HostItem
-                key={h.host}
-                assetId={assetId}
-                summary={h}
-                refreshKey={refreshKey}
-                onPreview={setPreview}
-              />
-            ))}
-          </ul>
-        )}
-
-        {withoutWeb.length > 0 && <WithoutWeb hosts={withoutWeb} />}
-      </CardContent>
-
-      <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
-        <DialogContent className="max-h-[95dvh] overflow-y-auto sm:max-w-5xl">
-          {preview && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="font-mono text-base">{defang(preview.host)}</DialogTitle>
-                <DialogDescription className="font-mono text-xs">
-                  {formatUtc(preview.captured_at)} · {preview.status_code} ·{" "}
-                  {preview.final_url ? defang(preview.final_url) : "—"}
-                </DialogDescription>
-              </DialogHeader>
-              {preview.screenshot_url && (
-                <img
-                  src={preview.screenshot_url}
-                  alt={`Captura de ${preview.host}`}
-                  className="w-full rounded-md border"
+          {(withWeb.length > 0 || routeOnlyHosts.length > 0 || isUrl) && (
+            <ul className="grid gap-3">
+              {isUrl && (
+                <RouteOnlyHost
+                  assetId={assetId}
+                  clientId={clientId}
+                  host={urlHost ?? assetValue}
+                  label={defang(assetValue)}
+                  routes={routesByHost.get(urlHost ?? "") ?? []}
+                  launcher={launcher()}
+                  onPreview={setPreview}
+                  onRunStarted={onRunStarted}
                 />
               )}
-            </>
+              {withWeb.map((h) => (
+                <HostItem
+                  key={h.host}
+                  assetId={assetId}
+                  clientId={clientId}
+                  summary={h}
+                  routes={routesByHost.get(h.host) ?? []}
+                  refreshKey={refreshKey}
+                  launcher={launcher({ targets: [h.host] })}
+                  onPreview={setPreview}
+                  onRunStarted={onRunStarted}
+                />
+              ))}
+              {routeOnlyHosts.map((host) => (
+                <RouteOnlyHost
+                  key={host}
+                  assetId={assetId}
+                  clientId={clientId}
+                  host={host}
+                  routes={routesByHost.get(host) ?? []}
+                  launcher={launcher({ targets: [host] })}
+                  onPreview={setPreview}
+                  onRunStarted={onRunStarted}
+                />
+              ))}
+            </ul>
           )}
-        </DialogContent>
-      </Dialog>
-    </Card>
+
+          {withoutWeb.length > 0 && <WithoutWeb hosts={withoutWeb} />}
+        </CardContent>
+
+        <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
+          <DialogContent className="max-h-[95dvh] overflow-y-auto sm:max-w-5xl">
+            {preview && (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="font-mono text-base">{defang(preview.host)}</DialogTitle>
+                  <DialogDescription className="font-mono text-xs">
+                    {formatUtc(preview.captured_at)} · {preview.status_code} ·{" "}
+                    {preview.final_url ? defang(preview.final_url) : "—"}
+                  </DialogDescription>
+                </DialogHeader>
+                {preview.screenshot_url && (
+                  <img
+                    src={preview.screenshot_url}
+                    alt={`Captura de ${preview.host}`}
+                    className="w-full rounded-md border"
+                  />
+                )}
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      </Card>
+    </DirbusterVpsContext>
   );
 }
 
 function HostItem({
   assetId,
+  clientId,
   summary,
+  routes,
   refreshKey,
+  launcher,
   onPreview,
+  onRunStarted,
 }: {
   assetId: string;
+  clientId: string | null;
   summary: WebHostSummary;
+  routes: WebCapture[];
   refreshKey: unknown;
+  launcher: ReactNode;
   onPreview: (capture: WebCapture) => void;
+  onRunStarted: () => void;
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const c = summary.latest;
@@ -129,6 +246,7 @@ function HostItem({
                 Cambió en la última captura
               </Badge>
             )}
+            <span className="ml-auto">{launcher}</span>
           </div>
           {c.title && <p className="truncate text-sm">{c.title}</p>}
           <p className="font-mono text-xs break-all text-muted-foreground">
@@ -136,6 +254,7 @@ function HostItem({
           </p>
           <RedirectChain capture={c} />
           {c.analysis && <PhishingAnalysis analysis={c.analysis} host={summary.host} />}
+          {c.tls && <TlsCertificate tls={c.tls} host={summary.host} clientId={clientId} />}
           {c.change_summary && (
             <p className="text-xs text-warning">{defangText(c.change_summary)}</p>
           )}
@@ -175,6 +294,233 @@ function HostItem({
           )}
         </div>
       )}
+      <DiscoveredRoutes
+        assetId={assetId}
+        clientId={clientId}
+        routes={routes}
+        onPreview={onPreview}
+        onRunStarted={onRunStarted}
+      />
+    </li>
+  );
+}
+
+/** Web sin captura de raíz (la URL de un activo tipo URL, o un host con solo rutas): su cabecera,
+ * el botón de buscar rutas y sus rutas descubiertas. */
+function RouteOnlyHost({
+  assetId,
+  clientId,
+  host,
+  label,
+  routes,
+  launcher,
+  onPreview,
+  onRunStarted,
+}: {
+  assetId: string;
+  clientId: string | null;
+  host: string;
+  label?: string;
+  routes: WebCapture[];
+  launcher?: ReactNode;
+  onPreview: (capture: WebCapture) => void;
+  onRunStarted: () => void;
+}) {
+  return (
+    <li className="grid gap-3 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-sm font-medium break-all">{label ?? defang(host)}</span>
+        {launcher && <span className="ml-auto">{launcher}</span>}
+      </div>
+      {routes.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Sin rutas descubiertas todavía. Pulsa «Buscar rutas» para recorrer el diccionario.
+        </p>
+      ) : (
+        <DiscoveredRoutes
+          assetId={assetId}
+          clientId={clientId}
+          routes={routes}
+          onPreview={onPreview}
+          onRunStarted={onRunStarted}
+          defaultOpen
+        />
+      )}
+    </li>
+  );
+}
+
+/** Botón «Buscar rutas»: lanza «dirbuster» sobre una web concreta (nunca sobre todas a la vez). */
+function LaunchRoutes({
+  assetId,
+  params,
+  running,
+  onRunStarted,
+}: {
+  assetId: string;
+  params?: Record<string, unknown>;
+  running: boolean;
+  onRunStarted: () => void;
+}) {
+  const vps = useContext(DirbusterVpsContext);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busy = starting || running;
+
+  async function launch() {
+    setStarting(true);
+    setError(null);
+    try {
+      await assetsApi.runTool(assetId, "dirbuster", params);
+      onRunStarted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      {error && <span className="text-xs text-destructive">{error}</span>}
+      {vps && <VpsMark status={vps} toolName="Descubrimiento de rutas" />}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-7 px-2 text-xs"
+        disabled={busy || vpsBlocked(vps)}
+        onClick={() => void launch()}
+        title={vpsBlockedReason(vps) ?? "Recorrer el diccionario sobre esta web (en un contenedor aislado)"}
+      >
+        {busy ? <Loader2 className="animate-spin" /> : <FolderSearch />}
+        Buscar rutas
+      </Button>
+    </span>
+  );
+}
+
+/** Sublista «Rutas descubiertas» (dirbuster) anidada bajo un host. */
+function DiscoveredRoutes({
+  assetId,
+  clientId,
+  routes,
+  onPreview,
+  onRunStarted,
+  defaultOpen = false,
+}: {
+  assetId: string;
+  clientId: string | null;
+  routes: WebCapture[];
+  onPreview: (capture: WebCapture) => void;
+  onRunStarted: () => void;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  if (routes.length === 0) return null;
+  return (
+    <div className="grid gap-2 border-t pt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-fit items-center gap-1 rounded-md px-1.5 py-1 -mx-1.5 text-xs font-medium text-primary hover:bg-primary/10"
+      >
+        <FolderSearch className="size-3.5" />
+        Rutas descubiertas ({routes.length})
+        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+      </button>
+      {open && (
+        <ul className="grid gap-2">
+          {routes.map((r) => (
+            <RouteItem
+              key={r.id}
+              assetId={assetId}
+              clientId={clientId}
+              route={r}
+              onPreview={onPreview}
+              onRunStarted={onRunStarted}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Una ruta descubierta: datos del sondeo y, si se ha capturado, pantallazo, phishing y TLS. */
+function RouteItem({
+  assetId,
+  clientId,
+  route,
+  onPreview,
+  onRunStarted,
+}: {
+  assetId: string;
+  clientId: string | null;
+  route: WebCapture;
+  onPreview: (capture: WebCapture) => void;
+  onRunStarted: () => void;
+}) {
+  const vps = useContext(DirbusterVpsContext);
+  const [capturing, setCapturing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const captured = Boolean(route.screenshot_url || route.analysis || route.tls);
+
+  async function capture() {
+    const url = route.final_url || route.requested_url;
+    if (!url) return;
+    setCapturing(true);
+    setError(null);
+    try {
+      await assetsApi.runTool(assetId, "dirbuster", { capture_url: url });
+      onRunStarted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCapturing(false);
+    }
+  }
+
+  return (
+    <li className="grid gap-2 rounded-md bg-muted/30 p-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {captured && <Thumbnail capture={route} small onClick={() => onPreview(route)} />}
+        <div className="grid min-w-0 flex-1 content-start gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs font-medium break-all">{defang(route.path ?? "/")}</span>
+            <StatusBadge code={route.status_code} />
+            {route.content_type && (
+              <span className="text-xs text-muted-foreground">{route.content_type}</span>
+            )}
+            {route.content_length != null && (
+              <span className="font-mono text-xs text-muted-foreground">
+                {route.content_length.toLocaleString("es-ES")} B
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-xs break-all text-muted-foreground">
+            {defang(route.final_url || route.requested_url || "")}
+          </span>
+          {route.analysis && <PhishingAnalysis analysis={route.analysis} host={route.host} />}
+          {route.tls && <TlsCertificate tls={route.tls} host={route.host} clientId={clientId} />}
+          {error && <span className="text-xs text-destructive">{error}</span>}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-7 shrink-0 self-start px-2 text-xs"
+          disabled={capturing || vpsBlocked(vps)}
+          onClick={() => void capture()}
+          title={
+            vpsBlockedReason(vps) ?? "Captura completa de esta ruta (pantallazo, phishing y TLS)"
+          }
+        >
+          {capturing ? <Loader2 className="animate-spin" /> : <Camera />}
+          {captured ? "Recapturar" : "Capturar"}
+        </Button>
+      </div>
     </li>
   );
 }

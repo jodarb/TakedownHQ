@@ -5,7 +5,8 @@ FROM mcr.microsoft.com/playwright/python:v1.63.0-noble
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN pip install --no-cache-dir --break-system-packages playwright==1.63.0 pillow==12.3.0
+RUN pip install --no-cache-dir --break-system-packages playwright==1.63.0 pillow==12.3.0 \
+    cryptography==44.0.0
 
 COPY capture.py /app/capture.py
 

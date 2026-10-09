@@ -1,13 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.tool import ToolConfig
-from app.schemas.tool import ToolConfigRead, ToolConfigUpdate, ToolRead, ToolSettingRead
+from app.models.tool import ToolConfig, ToolWordlist
+from app.schemas.tool import (
+    ToolConfigRead,
+    ToolConfigUpdate,
+    ToolRead,
+    ToolSettingRead,
+    ToolWordlistRead,
+)
 from app.services import tool_service
 from app.tools import TOOLS, Tool
 
 router = APIRouter()
+
+WORDLIST_PREVIEW = 40
 
 
 def _read(tool: Tool, config: ToolConfig) -> ToolRead:
@@ -17,6 +25,9 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         description=tool.description,
         asset_types=sorted(tool.asset_types, key=lambda t: t.value),
         writes=list(tool.writes),
+        manual_only=tool.manual_only,
+        needs_wordlist=tool.needs_wordlist,
+        supports_vps=tool.supports_vps,
         settings_schema=[
             ToolSettingRead(
                 key=s.key,
@@ -32,6 +43,16 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         config=ToolConfigRead.model_validate(config).model_copy(
             update={"settings": tool.resolve_settings(config.settings)}
         ),
+    )
+
+
+def _wordlist_read(wordlist: ToolWordlist) -> ToolWordlistRead:
+    return ToolWordlistRead(
+        tool_key=wordlist.tool_key,
+        filename=wordlist.filename,
+        line_count=wordlist.line_count,
+        updated_at=wordlist.updated_at,
+        preview=wordlist.content.splitlines()[:WORDLIST_PREVIEW],
     )
 
 
@@ -53,3 +74,32 @@ async def update_tool_config(
     except tool_service.ToolSettingsError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     return _read(TOOLS[tool_key], config)
+
+
+@router.get("/{tool_key}/wordlist", response_model=ToolWordlistRead | None)
+async def get_tool_wordlist(
+    tool_key: str, db: AsyncSession = Depends(get_db)
+) -> ToolWordlistRead | None:
+    """Diccionario actual de la herramienta (hoy solo «dirbuster»), o `null` si no hay ninguno."""
+    try:
+        wordlist = await tool_service.get_wordlist(db, tool_key)
+    except tool_service.ToolNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
+    return _wordlist_read(wordlist) if wordlist else None
+
+
+@router.put("/{tool_key}/wordlist", response_model=ToolWordlistRead)
+async def put_tool_wordlist(
+    tool_key: str, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
+) -> ToolWordlistRead:
+    """Sube un diccionario (.txt, una ruta por línea). Reemplaza por completo el anterior."""
+    raw = (await file.read()).decode("utf-8", "replace")
+    try:
+        wordlist = await tool_service.set_wordlist(
+            db, tool_key, file.filename or "diccionario.txt", raw
+        )
+    except tool_service.ToolNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
+    except tool_service.ToolParamsError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+    return _wordlist_read(wordlist)

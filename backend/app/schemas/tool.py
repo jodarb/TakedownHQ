@@ -16,6 +16,8 @@ class ToolConfigUpdate(BaseModel):
     schedule_interval_hours: int | None = Field(default=None, ge=1, le=24 * 90)
     # Parámetros propios de la herramienta (ToolRead.settings_schema).
     settings: dict[str, int] = Field(default_factory=dict)
+    # Salir por el VPS (solo si ToolRead.supports_vps).
+    use_vps: bool = False
 
 
 class ToolConfigRead(ToolConfigUpdate):
@@ -41,6 +43,27 @@ class ToolRead(BaseModel):
     writes: list[str]
     settings_schema: list[ToolSettingRead]
     config: ToolConfigRead
+    # Solo se ejecuta a mano (la UI oculta los disparadores y la periodicidad).
+    manual_only: bool = False
+    # Usa un diccionario editable (la UI muestra su subida); ver ToolWordlistRead.
+    needs_wordlist: bool = False
+    # Toca al objetivo: admite «Salir por el VPS» (config.use_vps).
+    supports_vps: bool = False
+
+
+class ToolWordlistRead(BaseModel):
+    tool_key: str
+    filename: str
+    line_count: int
+    updated_at: datetime
+    # Primeras líneas, para verificar el contenido en la UI.
+    preview: list[str] = []
+
+
+class ToolRunCreate(BaseModel):
+    """Parámetros de una ejecución manual. Para «dirbuster» en dominios: los host elegidos."""
+
+    params: dict[str, Any] | None = None
 
 
 class ToolRunRead(BaseModel):
@@ -50,6 +73,7 @@ class ToolRunRead(BaseModel):
     tool_key: str
     trigger: ToolTrigger
     status: ToolRunStatus
+    params: dict[str, Any] | None = None
     output: dict[str, Any] | None
     error: str | None
     created_at: datetime

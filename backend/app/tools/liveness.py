@@ -75,12 +75,11 @@ def _rdap_status(host: str) -> tuple[list[str] | None, str | None]:
     return [str(s).lower() for s in data.get("status", [])], None
 
 
-def _http(target: str) -> dict[str, Any]:
+def _http(target: str, egress: dict[str, Any]) -> dict[str, Any]:
+    body = {"target": target, "proxy": egress.get("proxy"), "net": egress.get("net")}
     try:
         with httpx.Client(timeout=LAUNCHER_TIMEOUT) as client:
-            res = client.post(
-                f"{app_settings.capture_launcher_url}/check", json={"target": target}
-            )
+            res = client.post(f"{app_settings.capture_launcher_url}/check", json=body)
             data = res.json()
     except (httpx.HTTPError, ValueError) as e:
         return {"launcher_error": f"Lanzador no disponible: {e}"}
@@ -99,6 +98,7 @@ class LivenessTool(Tool):
     )
     asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = ("liveness_state", "liveness_reason", "liveness_checked_at")
+    supports_vps = True
     unlogged = ("liveness_checked_at",)
     default_config = DefaultConfig(
         enabled=True,
@@ -120,7 +120,9 @@ class LivenessTool(Tool):
         ),
     )
 
-    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+    def run(
+        self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
+    ) -> ToolResult:
         if asset.type == AssetType.URL:
             host = (urlsplit(asset.value).hostname or "").lower()
             target = asset.value
@@ -154,7 +156,7 @@ class LivenessTool(Tool):
         # 3. HTTP, solo si resuelve (sin DNS no hay web que comprobar)
         online_reason: str | None = None
         if dns_state == "ok":
-            http = _http(target)
+            http = _http(target, params.get("egress") or {})
             if http.get("launcher_error"):
                 output["http_error"] = http["launcher_error"]
             else:

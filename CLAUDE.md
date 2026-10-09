@@ -61,7 +61,9 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - `writes`: las propiedades del activo que puede modificar.
   - `default_config`: su configuración inicial.
   - `run(AssetSnapshot) -> ToolResult`: síncrono, se ejecuta en el worker y no toca la BD. Devuelve `changes` (propiedades a modificar) y `output` (resumen para la UI).
-- **Configuración** (`tool_configs`, editable en `/tools`): activa o no, disparo al registrar, al cambiar a ciertos estados y ejecución periódica cada N horas. La ejecución manual está siempre disponible en el detalle del activo.
+- **Configuración** (`tool_configs`, editable en `/tools`): activa o no, disparo al registrar, al cambiar a ciertos estados, ejecución periódica cada N horas y, en las que tocan al objetivo, «Salir por el VPS» (ver «Salida por el VPS»). La ejecución manual está siempre disponible en el detalle del activo.
+- **Página `/tools`** (`features/tools/ToolsPage.tsx`): dos subsecciones en pestañas, en la URL (`?seccion=vps`): **Herramientas** (configuración de cada una, con un buscador por nombre, descripción, clave o tipo de activo, sin tildes; `?q=`) y **VPS de salida** (`VpsSection`). El enlace de periodicidad de cada herramienta en el detalle del activo abre `/tools?q=<nombre>`.
+- **Tarjetas del detalle del activo** (`AssetToolTile`): todas las de una fila tienen el mismo alto y la cabecera una estructura fija (nombre, ejecuciones, periodicidad y línea de salida, reservada aunque esté vacía), para que queden alineadas.
 - **Ejecución** (`tool_runs`): siempre en Celery (`tools.run`, `workers/tool_runner.py`). Los disparadores se lanzan desde `asset_service` (alta y cambio de estado) mediante `tool_service.dispatch`. Lo periódico lo encola Celery Beat (servicio `beat`, tarea `tools.schedule_due` cada 5 min) sobre los activos no descartados sin ejecución reciente. Solo «¿Sigue en línea?» trae intervalo por defecto (6 h); el resto se programan desde `/tools`. En el detalle del activo, cada herramienta indica si es periódica y cada cuánto («Periódica · Cada 6 horas»), con enlace a su configuración.
 - **Cambios de estado desde una herramienta:** una herramienta puede devolver `ToolResult.status_change` (estado y nota). El runner lo aplica, lo anota en el historial y lanza los disparadores de cambio de estado, igual que un cambio manual. Las propiedades de `Tool.unlogged` se actualizan sin anotarse en el registro de cambios (p. ej. la hora de la última comprobación).
 - **Log de cambios** (`asset_property_changes`): cada propiedad que modifica una herramienta guarda el valor anterior, el nuevo, la herramienta y la ejecución. En la UI, la propiedad muestra el icono de la herramienta mientras conserve ese valor.
@@ -84,6 +86,11 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
     - «Reactivado» si uno retirado vuelve.
   - **En la UI:** el detalle la muestra en «Cambiar estado», con un botón; la lista muestra un punto de color (rojo = en línea, verde = fuera de línea); y en «Detalles» está el campo «En línea».
   - **Cambio automático:** con el parámetro `auto_status` = 1, la herramienta aplica la sugerencia ella misma.
+  - `dirbuster`, Descubrimiento de rutas, para dominios y URLs: prueba rutas de un diccionario sobre una web ya identificada. **Solo manual** (`Tool.manual_only`: ni disparadores ni periódica; `tool_service.dispatch`/`schedule_due` la ignoran). **No es una herramienta general del activo** (no sale en el grid de «Herramientas»): se lanza **por web** con el botón «Buscar rutas» de cada web de la caja «Webs» (en un dominio con muchas webs no tendría sentido recorrerlas todas a la vez). En dominios, cada web identificada (host alcanzable de la herramienta «web») tiene su botón; en URLs, la web es la propia URL y se recorre su host y el directorio de la ruta. El sondeo lo hace el contenedor aislado (lanzador `POST /dirb`, runner en modo `--dirb`): peticiones HTTP sin navegador, sin seguir redirecciones, con concurrencia y ritmo limitados, detección de 404 blando comparando con una ruta aleatoria y anti-SSRF (solo IPs públicas). Parámetros (`settings_schema`): `max_requests` (500), `concurrency` (8), `timeout_ms` (8000).
+    - **Diccionario** (`tool_wordlists`, una fila por herramienta): una ruta por línea; se edita en `/tools` subiendo un `.txt` que **reemplaza** el anterior (`GET`/`PUT /tools/{key}/wordlist`, multipart; se ignoran líneas vacías y comentarios `#`; máx. 1 MB / 10.000 rutas). La migración `0017` siembra un diccionario básico. El worker lo pasa a la herramienta en `params["paths"]` (declarado con `Tool.needs_wordlist`).
+    - **Resultados:** cada ruta que responde se guarda como una fila de `web_captures` con `path` no nulo (y `content_length`, `content_type`): son **«webs nuevas»** que aparecen **anidadas bajo su host** en la caja «Webs» (sublista «Rutas descubiertas»). No crea IOCs ni activos. El resumen de la ejecución destaca posibles paneles y archivos (`.zip`, `.sql`…).
+    - **Captura bajo demanda:** cada ruta descubierta tiene un botón «Capturar» que relanza `dirbuster` con `params["capture_url"]`: una captura completa de esa URL (pantallazo, análisis de phishing y TLS, reutilizando el lanzador `POST /capture`, que ahora acepta también una URL), guardada como `web_capture` de esa `(host, path)`.
+- **Parámetros de ejecución** (`ToolRun.params`, JSONB): los pasa la ejecución manual (`POST /assets/{id}/tools/{key}/runs` con cuerpo `{params}`). `tool_service.run_manually` los valida por herramienta (`_resolve_run_params`): en `dirbuster`, los host elegidos deben ser webs identificadas; en URLs el objetivo es la propia URL. `Tool.run(asset, settings, params)` los recibe ya resueltos.
 - **Parámetros por herramienta:** `Tool.settings_schema` (`ToolSetting`: clave, etiqueta, valor por defecto, mínimo y máximo) y `ToolConfig.settings`. Se editan en la página de Herramientas y llegan a `Tool.run(asset, settings)` ya validados.
 - **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`.
 - **Propiedades de tipo lista:** el log no guarda la lista entera, sino un resumen del diff (`142 elementos · +3: a, b, c`). Si el contenido no cambia, no se registra nada. Los elementos que son diccionarios (`hosting`) se comparan por contenido y en el log se muestran por su `label`. Las de tipo diccionario de listas (`dns_records`) se registran por clave, como `dns_records.MX`.
@@ -104,7 +111,8 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 - **UI:**
   - En el detalle del dominio, botón «IOC» (`features/iocs/IocMarks.tsx`, con contexto de React) en:
     - los campos IPv4, IPv6 y URL raíz de «Detalles»;
-    - los hallazgos del análisis de phishing de la caja «Webs»: indicadores de kit, destinos de los datos y dominios de terceros.
+    - los hallazgos del análisis de phishing de la caja «Webs»: indicadores de kit, destinos de los datos y dominios de terceros;
+    - los dominios hermanos del certificado TLS.
     
     En ningún sitio más, por decisión deliberada: se irá ampliando poco a poco. Las herramientas no crean IOCs. Si ya está marcado, muestra su TLP.
   - Caja «IOCs» del activo (`AssetIocsCard`): lista de los marcados, en cuántos otros activos aparece cada uno y desmarcar. Sin alta manual.
@@ -115,11 +123,12 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 
 - **Hosts y visitas:** la herramienta `web` revisa el dominio más los subdominios que ya tenga el activo; no lanza la de subdominios y, si no hay lista, revisa solo el dominio. Para cada host prueba `https://host/` y, si falla, `http://host/`, siguiendo redirecciones. No recorre directorios.
 - **Aislamiento:** cada visita se hace en un **contenedor efímero** que se crea y se destruye por host.
-  - **Lanzador** (`capture/launcher`, servicio `capture-launcher`): es el único con el socket de Docker. Expone solo `POST /capture {host}` y `POST /check {target}` (host o URL http(s) sin credenciales; comprobación ligera con `--light`, sin captura de pantalla, para «¿Sigue en línea?»), y crea siempre el mismo contenedor con una configuración endurecida y fija: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges` y límites de memoria, CPU y procesos.
+  - **Lanzador** (`capture/launcher`, servicio `capture-launcher`): es el único con el socket de Docker. Expone `POST /capture {host|target}`, `POST /check {target}` (host o URL http(s) sin credenciales; comprobación ligera con `--light`, sin captura de pantalla, para «¿Sigue en línea?»), `POST /dirb` y la gestión del túnel al VPS (ver «Salida por el VPS»), y crea siempre el mismo contenedor con una configuración endurecida y fija: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges` y límites de memoria, CPU y procesos.
   - **Imagen de captura** (`capture/runner`, Chromium y Playwright): bloquea las peticiones a IPs privadas, de loopback o de enlace local (anti-SSRF). Devuelve la cadena de redirecciones (saltos HTTP 3xx y navegaciones por JavaScript o meta), el código HTTP, el título, la huella del texto visible normalizado, el hash perceptual (dHash de 64 bits) y la captura PNG.
 - **Redes:**
   - `capture-control` (interna): solo el worker y el lanzador.
   - `takedownhq-sandbox`: solo los contenedores de captura, con salida a Internet. No ven la BD, Redis, el backend ni el lanzador.
+  - `takedownhq-egress` (interna): los contenedores de captura que salen por el VPS y el proxy del túnel (ver «Salida por el VPS»).
   - El worker nunca se conecta a los sitios.
 - **Almacenamiento:** las capturas van al volumen `captures` (`settings.captures_dir`, en solo lectura en el backend, que las sirve en `GET /web-captures/{id}/screenshot`). Las filas van a `web_captures`; se guardan todas. Las lee `GET /assets/{id}/web-hosts` (última por host) y `GET /assets/{id}/web-captures` (historial paginado).
 - **Detección de cambios** (`services/web_capture_service.compare`, respecto a la captura anterior del mismo host). Hay cambio si:
@@ -140,7 +149,37 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - **Dónde se guarda:** en `web_captures.analysis`.
   - **En la UI** (`PhishingAnalysis`, dentro de cada host de la caja «Webs»): qué datos pide, indicadores de kit y destinos de los datos, cada uno con su botón IOC. Formularios y terceros van plegados.
   - **No crea IOCs ni activos automáticamente:** decide el analista.
-- **Mejoras pendientes:** runtime gVisor para los contenedores de captura en producción, y recorrido de directorios (dirbuster) como herramienta aparte.
+- **Certificado TLS** (en cada visita completa):
+  - **Obtención:** el contenedor (`_tls` en `capture/runner/capture.py`) abre su propia conexión TLS al puerto 443 del host, con SNI y sin validar. Solo a IPs públicas.
+  - **Por qué una conexión propia:** Playwright no expone los SAN. El certificado se decodifica con `cryptography`.
+  - **Datos:** emisor, sujeto, fechas, serie, huella SHA-256, si es autofirmado o está caducado, y los SAN (hasta 200).
+  - **Dominios hermanos:** el worker (`tools/web._tls_summary`) añade `foreign_sans`, los SAN de otros dominios registrados distintos del del activo, sin el `*.` de los comodines. Suelen ser del mismo kit.
+  - **Dónde se guarda:** en `web_captures.tls`.
+  - **En la UI** (`TlsCertificate`, en cada host de «Webs»): el emisor, «emitido hace N días» (ayuda a fechar la campaña), los dominios hermanos destacados (cada uno con botón IOC y «+ Activo», que lo da de alta con el mismo cliente) y los SAN y la huella, plegados. Nada se crea solo.
+- **Rutas descubiertas** (`web_captures.path` no nulo): las que encuentra la herramienta `dirbuster` (ver «Herramientas»). `GET /assets/{id}/discovered-routes` las da agrupables por host; la caja «Webs» las muestra anidadas bajo cada host (en URLs, el host sale solo con sus rutas). `hosts_summary` y `latest_for_host`→`latest_for(host, path)` tratan la raíz (`path` nulo) y las rutas por separado.
+- **Mejoras pendientes:** runtime gVisor para los contenedores de captura en producción.
+
+### Salida por el VPS
+
+Para no revelar la IP del servidor al operador, las herramientas que **tocan al objetivo** (`web`, `liveness`, `dirbuster`; `Tool.supports_vps`) pueden salir por un **VPS propio con WireGuard**. Se activa **por herramienta** con el interruptor «Salir por el VPS» de su configuración en `/tools` (`ToolConfig.use_vps`) y vale para todas sus ejecuciones (manuales, por disparador y periódicas). Las demás (WHOIS, DNS, Hosting, Subdominios) consultan servicios públicos, no al objetivo, y salen siempre directas.
+
+- **Un solo VPS** (`models/vps.VpsConnection`, tabla `vps_connection`, una fila). Protocolo genérico: se pega el **fichero de wg-quick** completo (`[Interface]` + un `[Peer]`); `vps_service.parse_wireguard` lo valida y lo traduce a las variables del proveedor `custom` de gluetun (si el endpoint es un nombre, se resuelve en el backend). La columna `protocol` (hoy solo `wireguard`) deja sitio a conectores de proveedores concretos más adelante.
+- **Secreto:** la config nunca sale por la API; `GET /vps` da un resumen (nombre, endpoint, direcciones, clave pública del servidor). Se guarda en claro en la BD.
+- **API** (`/vps`): `GET`, `PUT` (`{name, config}`, reemplaza), `DELETE` (borra y retira el túnel), `POST /vps/check` (¿disponible? la misma comprobación que hace el worker antes de ejecutar: levanta el túnel si hace falta y comprueba que está sano) y `POST /vps/test` (además, la IP de salida). **UI:** subsección «VPS de salida» de `/tools` (`features/tools/VpsSection.tsx`), con un punto verde en la pestaña si está configurado.
+- **Marca de salida en el detalle del activo** (`features/tools/VpsMark.tsx`): las herramientas que tocan al objetivo muestran siempre por dónde salen, en su tarjeta y junto a «Buscar rutas» de la caja Webs (`DirbusterVpsContext`):
+  - «Salida directa» (neutra): no usa el VPS; enlaza a su configuración.
+  - «VPS» verde: disponible. «VPS · no disponible» roja: la ejecución fallaría (motivo en el tooltip). Gris mientras se comprueba. Enlazan a la subsección del VPS.
+  - La disponibilidad se pide (`POST /vps/check`) al abrir el activo y cada minuto, solo si alguna de sus herramientas sale por el VPS.
+  - **Bloqueo:** si una herramienta sale por el VPS y no está disponible, se deshabilitan «Ejecutar», «Buscar rutas» y «Capturar». Las que salen directas nunca se bloquean por el estado del VPS (tampoco en el worker).
+- **Túnel:** lo gestiona el lanzador bajo demanda (`POST /vps/ensure {env}`): crea el contenedor `takedownhq-vps` (gluetun, imagen fija), primero en `takedownhq-sandbox` (salida a Internet) y luego en `takedownhq-egress`, y espera a que su healthcheck diga que está sano. Si ya está sano con la misma config (hash en una etiqueta), no hace nada; si cambió o está caído, lo rehace. `GET /vps/status` dice si está sano; `POST /vps/down` lo retira. Al parar el lanzador se retira (si no, `docker compose down` no podría borrar las redes).
+- **Fail-closed** (`workers/tool_runner.execute`):
+  - Antes de ejecutar, `vps_service.ensure_tunnel`; si no hay VPS o el túnel no está sano, la ejecución **falla** sin tocar el activo. Nunca sale por la IP del servidor.
+  - Los contenedores de captura van en `takedownhq-egress` (**interna**, sin Internet) con el proxy `http://takedownhq-vps:8888`. El lanzador solo admite ese proxy y la red la decide él según haya proxy o no.
+  - Al acabar se vuelve a comprobar el túnel: si cayó a mitad, los resultados se **descartan** y la ejecución falla (si no, «no responde» marcaría webs caídas o sugeriría «Retirado» por un fallo nuestro).
+  - La ejecución anota `output.vps` con el nombre del VPS.
+- **Runner con proxy:** no resuelve DNS en local (sería una fuga al resolver del servidor); el anti-SSRF se limita a bloquear IPs literales no públicas y nombres locales. WebRTC va forzado por el proxy.
+- **Recomendado en el VPS:** firewall que impida reenviar el tráfico del túnel a redes privadas y a `169.254.0.0/16` (metadatos del proveedor): un nombre que resuelva a una IP privada no se puede bloquear en el contenedor sin resolverlo.
+- **Pendiente:** registrar la IP de salida en cada ejecución o captura; conectores de proveedores concretos.
 
 ### Proveedores y vías de takedown
 

@@ -48,7 +48,9 @@ class DnsTool(Tool):
     writes = ("dns_records",)
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
-    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+    def run(
+        self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
+    ) -> ToolResult:
         resolver = dns.resolver.Resolver(configure=False)
         resolver.nameservers = app_settings.dns_resolvers
         resolver.lifetime = LIFETIME

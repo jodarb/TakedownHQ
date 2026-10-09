@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     capture_launcher_url: str = "http://capture-launcher:8080"
     captures_dir: str = "/data/captures"
 
+    # Salida por el VPS: red interna sin Internet (fail-closed) en la que van los contenedores de
+    # captura y proxy HTTP del cliente WireGuard (gluetun) que levanta el lanzador. Deben coincidir
+    # con docker-compose y con capture/launcher.
+    vps_network: str = "takedownhq-egress"
+    vps_proxy_url: str = "http://takedownhq-vps:8888"
+
     # Evidencias subidas por el analista (volumen propio) y tamaño máximo por fichero.
     evidence_dir: str = "/data/evidence"
     evidence_max_bytes: int = 50 * 1024 * 1024

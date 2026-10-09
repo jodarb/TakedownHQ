@@ -3,6 +3,7 @@
 import {
   Activity,
   Camera,
+  FolderSearch,
   Network,
   ScanSearch,
   ServerCog,
@@ -22,6 +23,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   hosting: ServerCog,
   web: Camera,
   liveness: Activity,
+  dirbuster: FolderSearch,
 };
 
 export function toolIcon(key: string): LucideIcon {
@@ -103,10 +105,12 @@ const OUTPUT_LABELS: Record<string, string> = {
   cdn: "CDN",
   abuse: "Contactos de abuso",
   hosts_checked: "Hosts revisados",
+  vps: "Salió por el VPS",
   with_web: "Con web",
   without_web: "Sin web",
   sensitive_forms: "Piden credenciales o datos de pago",
   kit_indicators: "Con indicadores de kit",
+  tls_sibling_domains: "Dominios hermanos en certificados TLS",
   note: "Nota",
   errors: "Errores",
   a: "A",
@@ -130,6 +134,14 @@ const OUTPUT_LABELS: Record<string, string> = {
   state: "Resultado",
   reason: "Motivo",
   suggestion: "Cambio de estado sugerido",
+  // dirbuster
+  webs_scanned: "Webs recorridas",
+  paths_checked: "Rutas probadas",
+  routes_found: "Rutas encontradas",
+  routes: "Rutas",
+  admin_panels: "Posibles paneles",
+  archives: "Archivos (.zip, .sql…)",
+  captured_route: "Ruta capturada",
 };
 
 export function outputLabel(key: string): string {

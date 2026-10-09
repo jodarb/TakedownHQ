@@ -1,0 +1,47 @@
+"""VPS de salida (WireGuard), configurable en la página de Herramientas."""
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.schemas.vps import VpsCheckRead, VpsRead, VpsTestRead, VpsUpdate
+from app.services import vps_service
+
+router = APIRouter()
+
+
+@router.get("", response_model=VpsRead)
+async def get_vps(db: AsyncSession = Depends(get_db)) -> VpsRead:
+    return VpsRead.model_validate(vps_service.summary(await vps_service.get(db)))
+
+
+@router.put("", response_model=VpsRead)
+async def put_vps(data: VpsUpdate, db: AsyncSession = Depends(get_db)) -> VpsRead:
+    """Guarda (o reemplaza) la config de WireGuard. El túnel se rehace en la siguiente ejecución
+    o al probar la conexión."""
+    try:
+        conn = await vps_service.save(db, data.name, data.config)
+    except vps_service.VpsConfigError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+    return VpsRead.model_validate(vps_service.summary(conn))
+
+
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_vps(db: AsyncSession = Depends(get_db)) -> Response:
+    """Borra la config y retira el túnel. Las herramientas con «Salir por el VPS» fallarán hasta
+    que se configure otro."""
+    await vps_service.delete(db)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/check", response_model=VpsCheckRead)
+async def check_vps(db: AsyncSession = Depends(get_db)) -> VpsCheckRead:
+    """¿Disponible? Levanta el túnel si hace falta y comprueba que está sano (lo mismo que hace el
+    worker antes de una ejecución por el VPS). Lo usa la marca «VPS» del detalle del activo."""
+    return VpsCheckRead.model_validate(await vps_service.check(db))
+
+
+@router.post("/test", response_model=VpsTestRead)
+async def test_vps(db: AsyncSession = Depends(get_db)) -> VpsTestRead:
+    """Levanta el túnel si hace falta y devuelve la IP pública de salida."""
+    return VpsTestRead.model_validate(await vps_service.test(db))

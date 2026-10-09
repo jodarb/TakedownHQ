@@ -63,10 +63,14 @@ def compare(prev: WebCapture | None, cur: dict[str, Any]) -> tuple[bool, str | N
     return True, "Cambió: " + "; ".join(reasons)
 
 
-async def latest_for_host(db: AsyncSession, asset_id: uuid.UUID, host: str) -> WebCapture | None:
+async def latest_for(
+    db: AsyncSession, asset_id: uuid.UUID, host: str, path: str | None
+) -> WebCapture | None:
+    """Última captura del host (y, si se indica, de esa ruta descubierta). `path` nulo = la raíz."""
+    path_filter = WebCapture.path.is_(None) if path is None else WebCapture.path == path
     result = await db.execute(
         select(WebCapture)
-        .where(WebCapture.asset_id == asset_id, WebCapture.host == host)
+        .where(WebCapture.asset_id == asset_id, WebCapture.host == host, path_filter)
         .order_by(WebCapture.captured_at.desc())
         .limit(1)
     )
@@ -91,10 +95,12 @@ async def list_captures(
 
 
 async def hosts_summary(db: AsyncSession, asset_id: uuid.UUID) -> list[dict[str, Any]]:
-    """Última captura de cada host del activo, con su número de capturas y su último cambio."""
+    """Última captura de la raíz de cada host del activo (herramienta «web»), con su número de
+    capturas y su último cambio. No incluye las rutas descubiertas por «dirbuster» (`path`)."""
+    root = WebCapture.path.is_(None)
     latest = (
         select(WebCapture)
-        .where(WebCapture.asset_id == asset_id)
+        .where(WebCapture.asset_id == asset_id, root)
         .distinct(WebCapture.host)
         .order_by(WebCapture.host, WebCapture.captured_at.desc())
     )
@@ -105,7 +111,7 @@ async def hosts_summary(db: AsyncSession, asset_id: uuid.UUID) -> list[dict[str,
             func.count(),
             func.max(WebCapture.captured_at).filter(WebCapture.changed.is_(True)),
         )
-        .where(WebCapture.asset_id == asset_id)
+        .where(WebCapture.asset_id == asset_id, root)
         .group_by(WebCapture.host)
     )
     by_host = {host: (count, last_change) for host, count, last_change in stats.all()}
@@ -113,6 +119,23 @@ async def hosts_summary(db: AsyncSession, asset_id: uuid.UUID) -> list[dict[str,
         {"latest": r, "captures": by_host[r.host][0], "last_change_at": by_host[r.host][1]}
         for r in rows
     ]
+
+
+async def discovered_routes_by_host(
+    db: AsyncSession, asset_id: uuid.UUID
+) -> dict[str, list[WebCapture]]:
+    """Rutas descubiertas por «dirbuster» (última captura por cada `(host, path)`), agrupadas por
+    host y ordenadas por ruta. Alimenta la sublista «Rutas descubiertas» del listado de Webs."""
+    latest = (
+        select(WebCapture)
+        .where(WebCapture.asset_id == asset_id, WebCapture.path.is_not(None))
+        .distinct(WebCapture.host, WebCapture.path)
+        .order_by(WebCapture.host, WebCapture.path, WebCapture.captured_at.desc())
+    )
+    by_host: dict[str, list[WebCapture]] = {}
+    for row in (await db.execute(latest)).scalars().all():
+        by_host.setdefault(row.host, []).append(row)
+    return by_host
 
 
 async def get_capture(db: AsyncSession, capture_id: uuid.UUID) -> WebCapture | None:

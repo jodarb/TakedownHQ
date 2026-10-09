@@ -15,6 +15,9 @@ from app.tools.subdomains import SubdomainsTool
 from app.tools.web import WebTool
 from app.tools.whois import WhoisTool
 
+# Importada después de «web» porque reutiliza su resumen de TLS (app.tools.web._tls_summary).
+from app.tools.dirbuster import DirbusterTool
+
 TOOLS: dict[str, Tool] = {
     tool.key: tool
     for tool in [
@@ -24,6 +27,7 @@ TOOLS: dict[str, Tool] = {
         SubdomainsTool(),
         WebTool(),
         LivenessTool(),
+        DirbusterTool(),
     ]
 }
 

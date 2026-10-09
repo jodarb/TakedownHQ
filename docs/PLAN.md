@@ -114,7 +114,9 @@ Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen
 - **Marca suplantada:** a partir del título, los textos, el favicon y los logotipos, se sugiere el cliente si coincide con uno existente.
 - **Evidencia:** el HTML y el registro de red de la visita se guardan como evidencia, con su hash.
 
-### 3.2 Certificado TLS · S
+### 3.2 Certificado TLS · S · ✅ Hecho (2026-10-09)
+Ver «Certificado TLS» en «Capturas web» de CLAUDE.md. Los dominios hermanos se marcan como IOC o se registran como activo a elección del analista.
+
 - **Dónde:** en el contenedor de captura, durante la visita a cada host con HTTPS.
 - **Qué obtiene:** emisor, número de serie, fechas y nombres alternativos (SAN).
 - **Usos:**
@@ -138,9 +140,17 @@ Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen
 
 ---
 
-## Fase 5 · Descubrimiento de rutas («dirbuster») · M
+## Fase 5 · Descubrimiento de rutas («dirbuster») · M ✅ Implementado
 
-Es la herramienta pedida en la nota de herramientas (tipos dominio y URL).
+Herramienta `dirbuster` (ver CLAUDE.md → «Herramientas»). Resumen de lo construido: herramienta
+**solo manual** para dominios y URLs; diccionario editable en `/tools` (tabla `tool_wordlists`,
+subida de `.txt` que reemplaza, con uno básico sembrado en la migración `0017`); sondeo en el
+contenedor aislado (lanzador `POST /dirb`, runner `--dirb`) con detección de 404 blando, límites de
+ritmo y anti-SSRF; las rutas que responden se guardan como «webs nuevas» (`web_captures.path`),
+anidadas bajo su host en la caja «Webs», con captura completa bajo demanda. Parámetros por
+ejecución en `ToolRun.params`.
+
+Diseño original (para referencia):
 
 - **Cuándo se puede lanzar:** solo sobre **webs identificadas con código HTTP válido**, que salen de la herramienta `web`. En dominios se elige el host o hosts a recorrer; en URLs se recorre su host y su ruta.
 - **Diccionario precargado** (rutas típicas de kits de phishing, paneles, `.zip`, `.env`, `log.txt`, `/admin`, `/panel`, `/telegram.php`…):
@@ -187,7 +197,7 @@ Es la herramienta pedida en la nota de herramientas (tipos dominio y URL).
 | 4 | 3.1 Formularios y destinos | L | 2.1 |
 | 5 | 3.2 Certificado TLS | S | 2.1 (opcional) |
 | 6 | 2.2 Exportar a MISP/OpenCTI | M | 2.1 |
-| 7 | 5 Dirbuster con diccionario | M | parámetro de texto en `ToolSetting` |
+| 7 | 5 Dirbuster con diccionario ✅ | M | diccionario en `tool_wordlists`; `ToolRun.params` |
 | 8 | 4.1 Reputación | M | claves de API |
 | 9 | 6 Dominios parecidos | M | dominios de marca en Clientes |
 | 10 | 7 Infraestructura relacionada | M–L | claves de API (de pago) |

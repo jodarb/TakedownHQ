@@ -23,10 +23,16 @@ class WebCapture(Base):
         ForeignKey("tool_runs.id", ondelete="SET NULL"), default=None
     )
     host: Mapped[str] = mapped_column(String(253), index=True)
+    # Ruta descubierta por «dirbuster» (p. ej. "/admin/"). Nulo = captura de la raíz del host
+    # (herramienta «web»). Las entradas por host del listado de Webs usan solo las de ruta nula.
+    path: Mapped[str | None] = mapped_column(Text, default=None)
     captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     reachable: Mapped[bool] = mapped_column(Boolean)
+    # Tamaño y tipo del contenido (sondeo de «dirbuster»; nulos en capturas de la herramienta «web»).
+    content_length: Mapped[int | None] = mapped_column(Integer, default=None)
+    content_type: Mapped[str | None] = mapped_column(String(255), default=None)
     requested_url: Mapped[str | None] = mapped_column(Text, default=None)
     final_url: Mapped[str | None] = mapped_column(Text, default=None)
     status_code: Mapped[int | None] = mapped_column(Integer, default=None)
@@ -45,3 +51,5 @@ class WebCapture(Base):
     # Análisis de phishing (tools/phishing.analyze): formularios y campos sensibles, destinos de
     # los datos e indicadores de kit. Nulo en capturas anteriores a este análisis.
     analysis: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    # Certificado TLS del host (puerto 443): emisor, fechas, SAN y dominios hermanos.
+    tls: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)

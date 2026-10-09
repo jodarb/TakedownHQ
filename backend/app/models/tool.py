@@ -42,6 +42,9 @@ class ToolConfig(TimestampMixin, Base):
     schedule_interval_hours: Mapped[int | None] = mapped_column(Integer, default=None)
     # Parámetros propios de la herramienta (Tool.settings_schema), p. ej. {"max_hosts": 50}.
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Salir por el VPS (solo herramientas con Tool.supports_vps). Si el túnel no está disponible,
+    # la ejecución falla: nunca sale por la IP del servidor.
+    use_vps: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class ToolRun(Base):
@@ -61,9 +64,23 @@ class ToolRun(Base):
         Enum(ToolRunStatus, name="tool_run_status", values_callable=_values),
         default=ToolRunStatus.PENDING,
     )
+    # Parámetros de la ejecución manual (p. ej. {"targets": ["ejemplo.com"]} de dirbuster).
+    params: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
     # Resumen de lo que devolvió la herramienta (p. ej. registrador, expiración…).
     output: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
     error: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class ToolWordlist(TimestampMixin, Base):
+    """Diccionario de una herramienta (hoy solo «dirbuster»): una ruta por línea. Al subir un
+    fichero nuevo se reemplaza por completo. Una fila por herramienta."""
+
+    __tablename__ = "tool_wordlists"
+
+    tool_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    content: Mapped[str] = mapped_column(Text)
+    line_count: Mapped[int] = mapped_column(Integer, default=0)

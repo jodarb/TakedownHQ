@@ -39,6 +39,11 @@ services:
       - ./backend:/app
       - captures:/data/captures:ro
       - evidence:/data/evidence
+    # También en capture-control para gestionar el túnel al VPS y consultar la IP de salida a
+    # través del lanzador.
+    networks:
+      - default
+      - capture-control
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +85,11 @@ services:
     environment:
       CAPTURE_IMAGE: takedownhq-capture-runner:latest
       SANDBOX_NETWORK: takedownhq-sandbox
+      # Salida por el VPS: red interna fail-closed de los contenedores de captura, red con salida
+      # del túnel e imagen del cliente WireGuard (gluetun) que el lanzador levanta bajo demanda.
+      EGRESS_NETWORK: takedownhq-egress
+      VPS_UPLINK_NETWORK: takedownhq-sandbox
+      GLUETUN_IMAGE: qmcgaw/gluetun:v3.39.1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
@@ -88,8 +98,8 @@ services:
       capture-runner:
         condition: service_completed_successfully
 
-  # Solo construye la imagen de captura y crea la red aislada; termina al momento. Los
-  # contenedores de captura reales los crea el lanzador.
+  # Solo construye la imagen de captura y crea las redes de captura (directa y del VPS); termina al
+  # momento. Los contenedores de captura reales y el túnel al VPS los crea el lanzador.
   capture-runner:
     build: ./capture/runner
     image: takedownhq-capture-runner:latest
@@ -97,6 +107,7 @@ services:
     restart: "no"
     networks:
       - sandbox
+      - egress
 
   frontend:
     build: ./frontend
@@ -122,6 +133,13 @@ networks:
   # Worker ↔ lanzador. Interna: sin salida a Internet ni acceso al resto de servicios.
   capture-control:
     internal: true
-  # Red de los contenedores de captura: solo salida a Internet, sin ningún otro servicio.
+  # Red de los contenedores de captura en salida directa (y del túnel al VPS hacia Internet): solo
+  # salida a Internet, sin otros servicios.
   sandbox:
     name: takedownhq-sandbox
+  # Red de los contenedores de captura que salen por el VPS: INTERNA (sin gateway a Internet). El
+  # único camino de salida es el proxy del túnel (gluetun, `takedownhq-vps`), que también está en
+  # esta red. Si el túnel cae, no hay fuga de IP: el escaneo falla (fail-closed).
+  egress:
+    name: takedownhq-egress
+    internal: true

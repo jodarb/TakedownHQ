@@ -40,15 +40,39 @@ export interface PhishingAnalysis {
   requests_seen: number;
 }
 
+/** Certificado TLS del host (capture/runner `_tls` + tools/web `_tls_summary`). */
+export interface TlsCertificate {
+  /** Motivo de no tener certificado (sin TLS en el 443, no resuelve…); el resto vale null. */
+  error: string | null;
+  tls_version: string;
+  subject_cn: string | null;
+  issuer_cn: string | null;
+  issuer_org: string | null;
+  self_signed: boolean;
+  serial: string;
+  sha256: string;
+  not_before: string;
+  not_after: string;
+  expired: boolean;
+  sans: string[];
+  san_count: number;
+  /** SAN de otros dominios registrados: posibles dominios hermanos del mismo kit. */
+  foreign_sans: string[];
+}
+
 /** schemas/web_capture.py → WebCaptureRead. Timestamps en ISO 8601 (UTC). */
 export interface WebCapture {
   id: string;
   host: string;
+  /** Ruta descubierta por «dirbuster» (p. ej. "/admin/"); nulo = captura de la raíz del host. */
+  path: string | null;
   captured_at: string;
   reachable: boolean;
   requested_url: string | null;
   final_url: string | null;
   status_code: number | null;
+  content_length: number | null;
+  content_type: string | null;
   title: string | null;
   redirect_chain: RedirectHop[];
   visual_hash: string | null;
@@ -57,6 +81,8 @@ export interface WebCapture {
   change_summary: string | null;
   /** Análisis de phishing; nulo en capturas anteriores a él. */
   analysis: PhishingAnalysis | null;
+  /** Certificado TLS; nulo en capturas anteriores a esta comprobación. */
+  tls: TlsCertificate | null;
   /** Ruta de la API que sirve la imagen PNG, o null si no hay captura. */
   screenshot_url: string | null;
 }

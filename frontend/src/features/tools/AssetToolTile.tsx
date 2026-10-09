@@ -9,6 +9,7 @@ import { assetsApi } from "@/services/assets";
 import type { ToolRead, ToolRun } from "@/types/tools";
 
 import { ToolRunBadge } from "./ToolRunBadge";
+import { VpsMark, vpsBlocked, vpsBlockedReason, type VpsStatus } from "./VpsMark";
 import { outputLabel, scheduleLabel, toolIcon, TRIGGER_LABELS } from "./toolMeta";
 
 interface AssetToolTileProps {
@@ -19,6 +20,11 @@ interface AssetToolTileProps {
   /** Cambia cuando hay que recargar (nueva ejecución, polling…). */
   refreshKey: unknown;
   onRunStarted: () => void;
+  /** Salida de la herramienta si toca al objetivo (VPS o directa); si no, no se indica. */
+  vps?: VpsStatus;
+  /** Reservar la línea de la salida aunque esta herramienta no la tenga, para que las cabeceras
+   * de todas las tarjetas tengan el mismo alto y queden alineadas. */
+  reserveVpsLine?: boolean;
 }
 
 /**
@@ -31,6 +37,8 @@ export function AssetToolTile({
   activeRun,
   refreshKey,
   onRunStarted,
+  vps,
+  reserveVpsLine = false,
 }: AssetToolTileProps) {
   const Icon = toolIcon(tool.key);
   const [page, setPage] = useState(0);
@@ -79,8 +87,8 @@ export function AssetToolTile({
   const runNumber = total !== null ? total - page : 0;
 
   return (
-    <Card className="gap-0 py-0">
-      <CardContent className="grid gap-4 p-4">
+    <Card className="h-full gap-0 py-0">
+      <CardContent className="grid grid-cols-1 content-start gap-4 p-4">
         <div className="flex items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
             <Icon className="size-4" />
@@ -93,12 +101,21 @@ export function AssetToolTile({
                 : `${total.toLocaleString("es-ES")} ${total === 1 ? "ejecución" : "ejecuciones"}`}
               {!tool.config.enabled && " · Desactivada"}
             </p>
-            <ScheduleBadge tool={tool} />
+            {/* Líneas de alto fijo: las cabeceras de todas las tarjetas miden lo mismo. */}
+            <div className="mt-1 flex h-5 min-w-0 items-center">
+              <ScheduleBadge tool={tool} />
+            </div>
+            {(vps || reserveVpsLine) && (
+              <div className="mt-1 flex h-5 min-w-0 items-center">
+                {vps && <VpsMark status={vps} toolName={tool.name} className="whitespace-nowrap" />}
+              </div>
+            )}
           </div>
           <Button
             size="sm"
             variant="outline"
-            disabled={!tool.config.enabled || busy}
+            disabled={!tool.config.enabled || busy || vpsBlocked(vps)}
+            title={vpsBlockedReason(vps)}
             onClick={() => void execute()}
           >
             {busy ? <Loader2 className="animate-spin" /> : <Play />}
@@ -209,11 +226,11 @@ function ScheduleBadge({ tool }: { tool: ToolRead }) {
   const hours = tool.config.enabled ? tool.config.schedule_interval_hours : null;
   return (
     <Link
-      to="/tools"
+      to={`/tools?${new URLSearchParams({ q: tool.name }).toString()}`}
       className={
         hours
-          ? "mt-1 inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/25"
-          : "mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+          ? "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/25"
+          : "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground hover:text-foreground"
       }
       title={
         hours
@@ -221,8 +238,10 @@ function ScheduleBadge({ tool }: { tool: ToolRead }) {
           : "No se ejecuta periódicamente. Configurar en Herramientas."
       }
     >
-      <Repeat className="size-3" />
-      {hours ? `Periódica · ${scheduleLabel(hours)}` : "Sin ejecución periódica"}
+      <Repeat className="size-3 shrink-0" />
+      <span className="truncate">
+        {hours ? `Periódica · ${scheduleLabel(hours)}` : "Sin ejecución periódica"}
+      </span>
     </Link>
   );
 }

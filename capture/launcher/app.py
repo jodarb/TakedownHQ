@@ -1,37 +1,75 @@
 """Lanzador de capturas.
 
 API mínima (solo accesible desde la red interna `capture-control`, compartida con el worker):
-    POST /capture {"host": "ejemplo.com"}  →  resultado JSON del contenedor de captura
-    POST /check {"target": "ejemplo.com" | "https://ejemplo.com/ruta"}  →  comprobación ligera
-        (sin captura de pantalla), para la herramienta «¿Sigue en línea?»
+    POST /capture {"host"|"target", "proxy"?, "net"?}   →  captura completa
+    POST /check   {"target", "proxy"?, "net"?}           →  comprobación ligera («¿Sigue en línea?»)
+    POST /dirb    {"target","paths",...,"proxy"?,"net"?}  →  descubrimiento de rutas
+    POST /vps/ensure   {"env": {...}}                     →  levanta (o rehace) el túnel al VPS y
+                                                             espera a que esté sano
+    GET  /vps/status                                      →  ¿túnel levantado y sano?
+    POST /vps/down                                        →  retira el túnel
+    POST /whoami       {"proxy"?, "net"?}                 →  IP pública de salida
 
-Por cada petición crea un contenedor efímero de la imagen de captura, con una configuración fija
-y endurecida, espera su resultado y lo destruye. El cliente no puede elegir imagen, comandos,
-volúmenes ni red: solo el host (validado como nombre DNS) o una URL http(s) con un host válido.
+Por cada captura/sondeo crea un contenedor efímero de la imagen de captura, con configuración
+endurecida, espera su resultado y lo destruye. El cliente no elige imagen ni comandos: solo el
+objetivo, y (para la salida anónima) el proxy y la red, que decide el backend.
+
+Salida por el VPS: el lanzador levanta un cliente WireGuard (gluetun) con la config que manda el
+backend y lo conecta a la red interna `takedownhq-egress` (sin Internet) y a la de salida. Los
+contenedores de captura de las herramientas con «Salir por el VPS» van en la red interna y solo
+pueden salir por el proxy HTTP de gluetun: si el túnel cae, el sondeo falla y no hay fuga de IP
+(fail-closed).
 """
 
+import base64
+import hashlib
 import json
 import logging
 import os
 import re
+import signal
+import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import docker
-from docker.errors import DockerException
+from docker.errors import DockerException, NotFound
 
 IMAGE = os.environ.get("CAPTURE_IMAGE", "takedownhq-capture-runner:latest")
 NETWORK = os.environ.get("SANDBOX_NETWORK", "takedownhq-sandbox")
+EGRESS_NETWORK = os.environ.get("EGRESS_NETWORK", "takedownhq-egress")
+VPS_UPLINK_NETWORK = os.environ.get("VPS_UPLINK_NETWORK", "takedownhq-sandbox")
+GLUETUN_IMAGE = os.environ.get("GLUETUN_IMAGE", "qmcgaw/gluetun:v3.39.1")
+# Nombre (y nombre DNS en la red egress) del cliente WireGuard: el proxy es http://<nombre>:8888.
+VPS_CONTAINER = "takedownhq-vps"
+VPS_PROXY = f"http://{VPS_CONTAINER}:8888"
+VPS_READY_TIMEOUT = int(os.environ.get("VPS_READY_TIMEOUT", "90"))
+# Solo variables de gluetun que tienen sentido para el proveedor «custom» de WireGuard.
+VPS_ENV_KEYS = {
+    "VPN_SERVICE_PROVIDER",
+    "VPN_TYPE",
+    "VPN_ENDPOINT_IP",
+    "VPN_ENDPOINT_PORT",
+    "WIREGUARD_PRIVATE_KEY",
+    "WIREGUARD_PUBLIC_KEY",
+    "WIREGUARD_PRESHARED_KEY",
+    "WIREGUARD_ADDRESSES",
+    "WIREGUARD_MTU",
+}
 TIMEOUT = int(os.environ.get("CAPTURE_TIMEOUT", "90"))
+# Descubrimiento de rutas: puede probar muchas rutas, así que su contenedor vive más tiempo.
+DIRB_TIMEOUT = int(os.environ.get("DIRB_TIMEOUT", "600"))
+DIRB_MAX_PATHS = 10000
 HOST_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("launcher")
 client = docker.from_env()
 
-# Configuración del contenedor de captura. Fija: no depende de la petición.
+# Configuración del contenedor de captura. Fija: no depende de la petición (salvo red y proxy).
 HARDENING = {
-    "network": NETWORK,
     "user": "pwuser",
     "read_only": True,
     "tmpfs": {"/tmp": "size=256m"},
@@ -65,28 +103,170 @@ def valid_target(target: str) -> bool:
     )
 
 
-def capture(host: str, light: bool = False) -> dict:
-    args = [host, "--light"] if light else [host]
-    container = client.containers.run(IMAGE, args, detach=True, **HARDENING)
+def _valid_proxy(proxy: str | None) -> bool:
+    """Sin proxy (salida directa) o el proxy del túnel al VPS; ningún otro."""
+    return not proxy or proxy == VPS_PROXY
+
+
+def _net_of(proxy: str | None) -> str:
+    """La red la decide el proxy, no el cliente: con el del VPS, siempre la interna (fail-closed);
+    sin proxy, la de salida directa."""
+    return EGRESS_NETWORK if proxy else NETWORK
+
+
+def _run(args: list[str], timeout: int, on_fail: dict, net: str, proxy: str | None) -> dict:
+    """Crea un contenedor de captura endurecido en la red `net`, con `proxy` si se indica, espera su
+    resultado (una línea JSON) y lo destruye."""
+    full_args = [*args, "--proxy", proxy] if proxy else list(args)
+    container = client.containers.run(IMAGE, full_args, detach=True, network=net, **HARDENING)
     try:
         try:
-            status = container.wait(timeout=TIMEOUT)
+            status = container.wait(timeout=timeout)
         except Exception:  # Tiempo agotado (requests lanza ReadTimeout/ConnectionError).
             container.kill()
-            return {"host": host, "reachable": False, "error": f"Tiempo agotado ({TIMEOUT} s)"}
+            return {**on_fail, "error": f"Tiempo agotado ({timeout} s)"}
         stdout = container.logs(stdout=True, stderr=False).decode("utf-8", "replace").strip()
         if not stdout:
             stderr = container.logs(stdout=False, stderr=True).decode("utf-8", "replace").strip()
             detail = stderr.splitlines()[-1][:300] if stderr else "sin salida"
             code = status.get("StatusCode")
-            return {
-                "host": host,
-                "reachable": False,
-                "error": f"El contenedor terminó sin resultado (código {code}): {detail}",
-            }
-        return json.loads(stdout.splitlines()[-1])
+            return {**on_fail, "error": f"El contenedor terminó sin resultado (código {code}): {detail}"}
+        try:
+            return json.loads(stdout.splitlines()[-1])
+        except ValueError:
+            return {**on_fail, "error": "El contenedor devolvió un resultado no válido"}
     finally:
         container.remove(force=True)
+
+
+def capture(target: str, net: str, proxy: str | None, light: bool = False) -> dict:
+    args = [target, "--light"] if light else [target]
+    return _run(args, TIMEOUT, {"host": target, "reachable": False}, net, proxy)
+
+
+def dirb(
+    target: str, paths: list[str], max_requests: int, concurrency: int, timeout_ms: int,
+    net: str, proxy: str | None,
+) -> dict:
+    joined = "\n".join(str(p) for p in paths[:DIRB_MAX_PATHS])
+    args = [
+        "--dirb", target,
+        "--paths-b64", base64.b64encode(joined.encode()).decode(),
+        "--max", str(max_requests),
+        "--concurrency", str(concurrency),
+        "--timeout-ms", str(timeout_ms),
+    ]
+    return _run(args, DIRB_TIMEOUT, {"target": target, "found": []}, net, proxy)
+
+
+def whoami(net: str, proxy: str | None) -> dict:
+    return _run(["--whoami"], 40, {"ok": False}, net, proxy)
+
+
+# --- Túnel al VPS (gluetun) ----------------------------------------------------------------------
+_vps_lock = threading.Lock()
+
+
+def _remove_quietly(name: str) -> None:
+    try:
+        client.containers.get(name).remove(force=True)
+    except NotFound:
+        pass
+
+
+def _egress_subnet() -> str | None:
+    """Subred de la red egress, para permitirla en el firewall de gluetun (tráfico del proxy)."""
+    try:
+        cfg = client.networks.get(EGRESS_NETWORK).attrs.get("IPAM", {}).get("Config") or []
+        return cfg[0].get("Subnet") if cfg else None
+    except (DockerException, IndexError, KeyError):
+        return None
+
+
+def _vps_state() -> tuple[str, str | None]:
+    """(«missing» | «starting» | «healthy» | «unhealthy» | «stopped», hash de la config)."""
+    try:
+        container = client.containers.get(VPS_CONTAINER)
+    except NotFound:
+        return "missing", None
+    container.reload()
+    state = container.attrs.get("State", {})
+    config_hash = container.labels.get("takedownhq.vps-config")
+    if not state.get("Running"):
+        return "stopped", config_hash
+    health = (state.get("Health") or {}).get("Status")
+    return {"healthy": "healthy", "unhealthy": "unhealthy"}.get(health, "starting"), config_hash
+
+
+def _vps_logs(lines: int = 5) -> str:
+    try:
+        raw = client.containers.get(VPS_CONTAINER).logs(tail=lines).decode("utf-8", "replace")
+    except DockerException:
+        return ""
+    return " | ".join(line.strip() for line in raw.splitlines() if line.strip())[-500:]
+
+
+def vps_ensure(env_in: dict) -> dict:
+    """Deja el túnel levantado con esta config y sano. Si ya lo está con la misma config no hace
+    nada; si la config cambió o el contenedor está caído, lo rehace. Espera a que gluetun informe
+    de un túnel sano (healthcheck de la imagen)."""
+    env = {k: str(v) for k, v in env_in.items() if k in VPS_ENV_KEYS and v not in (None, "")}
+    if env.get("VPN_SERVICE_PROVIDER") != "custom" or env.get("VPN_TYPE") != "wireguard":
+        return {"ok": False, "error": "Solo se admite WireGuard genérico"}
+    config_hash = hashlib.sha256(json.dumps(env, sort_keys=True).encode()).hexdigest()
+    with _vps_lock:
+        state, current_hash = _vps_state()
+        if state == "healthy" and current_hash == config_hash:
+            return {"ok": True}
+        if state in ("missing", "stopped", "unhealthy") or current_hash != config_hash:
+            _remove_quietly(VPS_CONTAINER)
+            env.update({"HTTPPROXY": "on", "HTTPPROXY_LISTENING_ADDRESS": ":8888"})
+            subnet = _egress_subnet()
+            if subnet:
+                env["FIREWALL_OUTBOUND_SUBNETS"] = subnet
+            try:
+                # Primero en la red con salida (ruta por defecto para el túnel) y luego en la
+                # interna, donde los contenedores de captura alcanzan su proxy.
+                container = client.containers.run(
+                    GLUETUN_IMAGE,
+                    detach=True,
+                    name=VPS_CONTAINER,
+                    cap_add=["NET_ADMIN"],
+                    devices=["/dev/net/tun:/dev/net/tun"],
+                    environment=env,
+                    network=VPS_UPLINK_NETWORK,
+                    labels={"takedownhq.role": "vps", "takedownhq.vps-config": config_hash},
+                )
+                client.networks.get(EGRESS_NETWORK).connect(container)
+            except DockerException as e:
+                log.exception("No se pudo levantar el túnel al VPS")
+                _remove_quietly(VPS_CONTAINER)
+                return {"ok": False, "error": f"No se pudo levantar el túnel: {e}"}
+            log.info("Túnel al VPS creado; esperando a que esté sano")
+        deadline = time.monotonic() + VPS_READY_TIMEOUT
+        while time.monotonic() < deadline:
+            state, _ = _vps_state()
+            if state == "healthy":
+                return {"ok": True}
+            if state in ("missing", "stopped"):
+                break
+            time.sleep(2)
+        detail = _vps_logs()
+        return {
+            "ok": False,
+            "error": f"El túnel no está sano ({state})" + (f": {detail}" if detail else ""),
+        }
+
+
+def vps_status() -> dict:
+    state, _ = _vps_state()
+    return {"state": state, "healthy": state == "healthy"}
+
+
+def vps_down() -> dict:
+    with _vps_lock:
+        _remove_quietly(VPS_CONTAINER)
+    return {"ok": True}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,53 +278,140 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _body(self, limit: int = 4096) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        return json.loads(self.rfile.read(min(length, limit)) or b"{}")
+
     def do_GET(self) -> None:
         if self.path == "/health":
             self._send(200, {"status": "ok"})
+        elif self.path == "/vps/status":
+            self._send(200, vps_status())
         else:
             self._send(404, {"error": "not found"})
 
     def do_POST(self) -> None:
-        if self.path == "/check":
-            return self._check()
-        if self.path != "/capture":
+        routes = {
+            "/capture": self._capture,
+            "/check": self._check,
+            "/dirb": self._dirb,
+            "/vps/ensure": self._vps_ensure,
+            "/vps/down": self._vps_down,
+            "/whoami": self._whoami,
+        }
+        handler = routes.get(self.path)
+        if handler is None:
             return self._send(404, {"error": "not found"})
+        handler()
+
+    def _capture(self) -> None:
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            host = str(json.loads(self.rfile.read(min(length, 4096)))["host"]).lower().strip(".")
+            body = self._body()
+            target = str(body.get("target") or body["host"]).strip()
+            proxy = body.get("proxy") or None
         except (ValueError, KeyError, TypeError):
-            return self._send(400, {"error": "Se espera {\"host\": \"...\"}"})
-        if not HOST_RE.match(host):
-            return self._send(400, {"error": "Host no válido"})
-        log.info("Captura de %s", host)
+            return self._send(400, {"error": "Se espera {\"host\"|\"target\": \"...\"}"})
+        if HOST_RE.match(target.lower().strip(".")):
+            target = target.lower().strip(".")
+        elif not valid_target(target):
+            return self._send(400, {"error": "Host o URL no válidos"})
+        if not _valid_proxy(proxy):
+            return self._send(400, {"error": "Proxy no válido"})
+        net = _net_of(proxy)
+        log.info("Captura de %s (red %s, proxy %s)", target, net, bool(proxy))
         try:
-            self._send(200, capture(host))
+            self._send(200, capture(target, net, proxy))
         except DockerException as e:
-            log.exception("Error de Docker capturando %s", host)
-            self._send(502, {"host": host, "reachable": False, "error": f"Error de Docker: {e}"})
+            log.exception("Error de Docker capturando %s", target)
+            self._send(502, {"host": target, "reachable": False, "error": f"Error de Docker: {e}"})
 
     def _check(self) -> None:
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            target = str(json.loads(self.rfile.read(min(length, 4096)))["target"]).strip()
+            body = self._body()
+            target = str(body["target"]).strip()
+            proxy = body.get("proxy") or None
         except (ValueError, KeyError, TypeError):
             return self._send(400, {"error": "Se espera {\"target\": \"...\"}"})
-        if not HOST_RE.match(target.lower().strip(".")):
-            if not valid_target(target):
-                return self._send(400, {"error": "Host o URL no válidos"})
-        else:
+        if HOST_RE.match(target.lower().strip(".")):
             target = target.lower().strip(".")
-        log.info("Comprobación de %s", target)
+        elif not valid_target(target):
+            return self._send(400, {"error": "Host o URL no válidos"})
+        if not _valid_proxy(proxy):
+            return self._send(400, {"error": "Proxy no válido"})
+        net = _net_of(proxy)
+        log.info("Comprobación de %s (red %s, proxy %s)", target, net, bool(proxy))
         try:
-            self._send(200, capture(target, light=True))
+            self._send(200, capture(target, net, proxy, light=True))
         except DockerException as e:
             log.exception("Error de Docker comprobando %s", target)
             self._send(502, {"host": target, "reachable": False, "error": f"Error de Docker: {e}"})
+
+    def _dirb(self) -> None:
+        try:
+            body = self._body(limit=2_000_000)
+            target = str(body["target"]).strip()
+            paths = body.get("paths") or []
+            max_requests = int(body.get("max_requests", 500))
+            concurrency = int(body.get("concurrency", 8))
+            timeout_ms = int(body.get("timeout_ms", 8000))
+            proxy = body.get("proxy") or None
+        except (ValueError, KeyError, TypeError):
+            return self._send(400, {"error": 'Se espera {"target": "...", "paths": [...]}'})
+        if not isinstance(paths, list):
+            return self._send(400, {"error": "«paths» debe ser una lista"})
+        if HOST_RE.match(target.lower().strip(".")):
+            target = target.lower().strip(".")
+        elif not valid_target(target):
+            return self._send(400, {"error": "Host o URL no válidos"})
+        if not _valid_proxy(proxy):
+            return self._send(400, {"error": "Proxy no válido"})
+        net = _net_of(proxy)
+        log.info("Dirbuster de %s (%d rutas, red %s, proxy %s)", target, len(paths), net, bool(proxy))
+        try:
+            self._send(200, dirb(target, paths, max_requests, concurrency, timeout_ms, net, proxy))
+        except DockerException as e:
+            log.exception("Error de Docker en dirbuster de %s", target)
+            self._send(502, {"target": target, "found": [], "error": f"Error de Docker: {e}"})
+
+    def _vps_ensure(self) -> None:
+        try:
+            env = self._body(limit=16384).get("env")
+        except ValueError:
+            return self._send(400, {"error": "cuerpo no válido"})
+        if not isinstance(env, dict):
+            return self._send(400, {"error": 'Se espera {"env": {...}}'})
+        self._send(200, vps_ensure(env))
+
+    def _vps_down(self) -> None:
+        self._send(200, vps_down())
+
+    def _whoami(self) -> None:
+        try:
+            body = self._body()
+            proxy = body.get("proxy") or None
+        except ValueError:
+            return self._send(400, {"error": "cuerpo no válido"})
+        if not _valid_proxy(proxy):
+            return self._send(400, {"error": "Proxy no válido"})
+        net = _net_of(proxy)
+        try:
+            self._send(200, whoami(net, proxy))
+        except DockerException as e:
+            self._send(502, {"ok": False, "error": f"Error de Docker: {e}"})
 
     def log_message(self, fmt: str, *args) -> None:  # Silenciar el log por petición por defecto.
         return
 
 
+def _shutdown(*_args) -> None:
+    """Al parar el lanzador se retira el túnel: si no, seguiría vivo fuera de Compose y
+    `docker compose down` no podría borrar las redes. Se vuelve a levantar bajo demanda."""
+    log.info("Parando: se retira el túnel al VPS")
+    vps_down()
+    sys.exit(0)
+
+
 if __name__ == "__main__":
-    log.info("Lanzador de capturas (imagen %s, red %s)", IMAGE, NETWORK)
+    signal.signal(signal.SIGTERM, _shutdown)
+    log.info("Lanzador de capturas (imagen %s, redes %s / %s)", IMAGE, NETWORK, EGRESS_NETWORK)
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

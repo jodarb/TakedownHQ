@@ -20,9 +20,9 @@ from app.core.config import settings
 from app.models.asset import Asset
 from app.models.asset_property_change import AssetPropertyChange
 from app.models.asset_status_change import AssetStatusChange
-from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger
+from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.web_capture import WebCapture
-from app.services import tool_service, web_capture_service
+from app.services import tool_service, vps_service, web_capture_service
 from app.tools import TOOLS, AssetSnapshot, ToolError, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -87,59 +87,109 @@ def _to_text(value: Any) -> str | None:
     return str(value)
 
 
+async def _fail(Session: async_sessionmaker[AsyncSession], run_id: uuid.UUID, error: str) -> None:
+    """Cierra la ejecución como fallida (nunca queda «en curso» indefinidamente)."""
+    async with Session() as db:
+        run = await db.get(ToolRun, run_id)
+        if run is not None and run.status in (ToolRunStatus.PENDING, ToolRunStatus.RUNNING):
+            run.status = ToolRunStatus.FAILED
+            run.error = error
+            run.finished_at = datetime.now(UTC)
+            await db.commit()
+
+
 async def execute(run_id: uuid.UUID) -> None:
     async with _sessions() as Session:
         # 1. Marcar en curso y tomar una instantánea del activo.
-        async with Session() as db:
-            run = await db.get(ToolRun, run_id)
-            if run is None or run.status != ToolRunStatus.PENDING:
-                return
-            asset = await db.get(Asset, run.asset_id)
-            tool = TOOLS.get(run.tool_key)
-            if asset is None:
-                return
-            run.status = ToolRunStatus.RUNNING
-            run.started_at = datetime.now(UTC)
-            await db.commit()
-            snapshot = AssetSnapshot(
-                id=asset.id,
-                type=asset.type,
-                value=asset.value,
-                status=asset.status,
-                whois_created_at=asset.whois_created_at,
-                registrar=asset.registrar,
-                subdomain_count=asset.subdomain_count,
-                subdomains=asset.subdomains,
-                dns_records=asset.dns_records,
-            )
-            config = await db.get(ToolConfig, run.tool_key)
-            tool_settings = (
-                tool.resolve_settings(config.settings if config else None) if tool else {}
-            )
+        try:
+            async with Session() as db:
+                run = await db.get(ToolRun, run_id)
+                if run is None or run.status != ToolRunStatus.PENDING:
+                    return
+                tool_key = run.tool_key
+                asset = await db.get(Asset, run.asset_id)
+                if asset is None:
+                    await _fail(Session, run_id, "El activo ya no existe")
+                    return
+                tool = TOOLS.get(tool_key)
+                run.status = ToolRunStatus.RUNNING
+                run.started_at = datetime.now(UTC)
+                await db.commit()
+                snapshot = AssetSnapshot(
+                    id=asset.id,
+                    type=asset.type,
+                    value=asset.value,
+                    status=asset.status,
+                    whois_created_at=asset.whois_created_at,
+                    registrar=asset.registrar,
+                    subdomain_count=asset.subdomain_count,
+                    subdomains=asset.subdomains,
+                    dns_records=asset.dns_records,
+                )
+                config = await db.get(ToolConfig, tool_key)
+                tool_settings = (
+                    tool.resolve_settings(config.settings if config else None) if tool else {}
+                )
+                # Parámetros de la ejecución (p. ej. los hosts elegidos) y, si la herramienta lo
+                # pide, el diccionario editable (tool_wordlists).
+                tool_params: dict[str, Any] = dict(run.params or {})
+                if tool is not None and tool.needs_wordlist:
+                    wordlist = await db.get(ToolWordlist, tool_key)
+                    tool_params["paths"] = wordlist.content.splitlines() if wordlist else []
+                use_vps = bool(tool and tool.supports_vps and config and config.use_vps)
+        except Exception as e:
+            logger.exception("Error preparando la ejecución %s", run_id)
+            await _fail(Session, run_id, f"Error preparando la ejecución: {e}")
+            return
 
-        # 2. Ejecutar la herramienta fuera de la sesión (puede tardar y sale a la red).
+        # 2. Salida por el VPS (fail-closed): si el túnel no está sano, no se ejecuta.
         result: ToolResult | None = None
         error: str | None = None
-        if tool is None:
-            error = f"La herramienta «{run.tool_key}» ya no existe en el catálogo"
-        else:
+        tool_params["egress"] = {}
+        if use_vps:
             try:
-                result = await asyncio.to_thread(tool.run, snapshot, tool_settings)
-            except ToolError as e:
+                async with Session() as db:
+                    tool_params["egress"] = await vps_service.ensure_tunnel(db)
+            except vps_service.VpsUnavailableError as e:
                 error = str(e)
             except Exception as e:
-                logger.exception("Fallo inesperado en %s (run %s)", run.tool_key, run_id)
-                error = f"Error inesperado: {e}"
+                logger.exception("Error levantando el túnel al VPS (run %s)", run_id)
+                error = f"Error levantando el túnel al VPS: {e}"
 
-        # 3. Aplicar cambios al activo, registrarlos en el log y cerrar la ejecución. Si algo falla
+        # 3. Ejecutar la herramienta fuera de la sesión (puede tardar y sale a la red).
+        if error is None:
+            if tool is None:
+                error = f"La herramienta «{tool_key}» ya no existe en el catálogo"
+            else:
+                try:
+                    result = await asyncio.to_thread(tool.run, snapshot, tool_settings, tool_params)
+                except ToolError as e:
+                    error = str(e)
+                except Exception as e:
+                    logger.exception("Fallo inesperado en %s (run %s)", tool_key, run_id)
+                    error = f"Error inesperado: {e}"
+
+        # Si el túnel cayó a mitad, lo que vio la herramienta («no responde») es fallo nuestro y
+        # no del objetivo: se descarta para no marcar webs caídas ni sugerir «Retirado».
+        if result is not None and use_vps:
+            if await vps_service.tunnel_healthy():
+                result.output["vps"] = tool_params["egress"].get("name")
+            else:
+                result = None
+                error = (
+                    "El túnel al VPS cayó durante la ejecución: los resultados no son fiables y se "
+                    "han descartado"
+                )
+
+        # 4. Aplicar cambios al activo, registrarlos en el log y cerrar la ejecución. Si algo falla
         # al guardar, la ejecución queda como fallida (nunca «en curso» indefinidamente).
+        new_status = None
         try:
             async with Session() as db:
                 run = await db.get(ToolRun, run_id)
                 asset = await db.get(Asset, snapshot.id)
                 if run is None:
                     return
-                new_status = None
                 if result is not None and tool is not None and asset is not None:
                     for field, new in result.changes.items():
                         if field not in tool.writes:
@@ -200,18 +250,23 @@ async def execute(run_id: uuid.UUID) -> None:
                     run.error = error or "El activo ya no existe"
                 run.finished_at = datetime.now(UTC)
                 await db.commit()
-                if new_status is not None and asset is not None:
-                    # Mismos disparadores que un cambio de estado manual.
-                    await tool_service.dispatch(db, asset, ToolTrigger.ON_STATUS_CHANGE, new_status)
         except Exception as e:
-            logger.exception("Error guardando el resultado de %s (run %s)", run.tool_key, run_id)
-            async with Session() as db:
-                failed = await db.get(ToolRun, run_id)
-                if failed is not None:
-                    failed.status = ToolRunStatus.FAILED
-                    failed.error = f"Error al guardar el resultado: {e}"
-                    failed.finished_at = datetime.now(UTC)
-                    await db.commit()
+            logger.exception("Error guardando el resultado de %s (run %s)", tool_key, run_id)
+            await _fail(Session, run_id, f"Error al guardar el resultado: {e}")
+            return
+
+        # 5. Mismos disparadores que un cambio de estado manual. Un fallo aquí no cambia el
+        # resultado de esta ejecución, que ya está guardada.
+        if new_status is not None:
+            try:
+                async with Session() as db:
+                    asset = await db.get(Asset, snapshot.id)
+                    if asset is not None:
+                        await tool_service.dispatch(
+                            db, asset, ToolTrigger.ON_STATUS_CHANGE, new_status
+                        )
+            except Exception:
+                logger.exception("Error lanzando los disparadores tras el run %s", run_id)
 
 
 async def _apply_status_change(db: AsyncSession, asset: Asset, result: ToolResult):
@@ -254,15 +309,18 @@ async def _store_captures(
         if not _SAFE_HOST.match(host):
             logger.warning("Captura descartada: host no válido %r", host)
             continue
-        previous = await web_capture_service.latest_for_host(db, asset.id, host)
+        # `path` no nulo = ruta descubierta por «dirbuster» (se anida bajo su host en el listado
+        # de Webs). Nulo = captura de la raíz del host (herramienta «web»).
+        route = cap.get("path")
+        previous = await web_capture_service.latest_for(db, asset.id, host, route)
         changed, summary = web_capture_service.compare(previous, cap)
         now = datetime.now(UTC)
-        path: str | None = None
+        screenshot: str | None = None
         if cap.get("screenshot_b64"):
             relative = Path(str(asset.id)) / host / f"{now:%Y%m%dT%H%M%S%fZ}.png"
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
             (root / relative).write_bytes(base64.b64decode(cap["screenshot_b64"]))
-            path = str(relative)
+            screenshot = str(relative)
         # Motivo de no tener web: el general y el de cada intento (https, http).
         attempts = [a["error"] for a in cap.get("attempts") or [] if a.get("error")]
         error = None
@@ -273,6 +331,7 @@ async def _store_captures(
                 asset_id=asset.id,
                 tool_run_id=run.id,
                 host=host,
+                path=route,
                 captured_at=now,
                 reachable=bool(cap.get("reachable")),
                 requested_url=cap.get("requested_url"),
@@ -282,14 +341,19 @@ async def _store_captures(
                 redirect_chain=cap.get("redirect_chain") or [],
                 text_hash=cap.get("text_hash"),
                 visual_hash=cap.get("visual_hash"),
-                screenshot_path=path,
+                content_length=cap.get("content_length"),
+                content_type=cap.get("content_type"),
+                screenshot_path=screenshot,
                 error=error,
                 changed=changed,
                 change_summary=summary,
                 analysis=cap.get("analysis"),
+                tls=cap.get("tls"),
             )
         )
-        if changed:
+        # El registro de cambios del activo solo recoge las webs raíz (no las rutas descubiertas,
+        # que llenarían el log). Las rutas se ven en el listado de Webs.
+        if changed and route is None:
             db.add(
                 AssetPropertyChange(
                     asset_id=asset.id,

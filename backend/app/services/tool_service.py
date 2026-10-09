@@ -1,14 +1,16 @@
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.asset import Asset, AssetStatus
+from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_property_change import AssetPropertyChange
-from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger
+from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.schemas.tool import ToolConfigUpdate
+from app.services import web_capture_service
 from app.tools import TOOLS, Tool
 from app.workers.celery_app import celery_app
 
@@ -27,6 +29,10 @@ class ToolNotApplicableError(Exception):
 
 
 class ToolSettingsError(ValueError):
+    pass
+
+
+class ToolParamsError(ValueError):
     pass
 
 
@@ -66,6 +72,9 @@ async def update_config(db: AsyncSession, key: str, data: ToolConfigUpdate) -> T
     config.trigger_statuses = [s.value for s in data.trigger_statuses]
     config.schedule_interval_hours = data.schedule_interval_hours
     config.settings = _validated_settings(get_tool(key), data.settings)
+    if data.use_vps and not get_tool(key).supports_vps:
+        raise ToolSettingsError("Esta herramienta no toca al objetivo: no puede salir por el VPS")
+    config.use_vps = data.use_vps
     await db.commit()
     await db.refresh(config)
     return config
@@ -83,6 +92,47 @@ def _validated_settings(tool: Tool, values: dict[str, int]) -> dict[str, int]:
     return tool.resolve_settings(values)
 
 
+# Diccionario editable de una herramienta (hoy solo «dirbuster»).
+WORDLIST_MAX_LINES = 10000
+WORDLIST_MAX_BYTES = 1_000_000
+
+
+async def get_wordlist(db: AsyncSession, key: str) -> ToolWordlist | None:
+    get_tool(key)
+    return await db.get(ToolWordlist, key)
+
+
+async def set_wordlist(
+    db: AsyncSession, key: str, filename: str, raw: str
+) -> ToolWordlist:
+    """Reemplaza por completo el diccionario de la herramienta con el fichero subido."""
+    tool = get_tool(key)
+    if not tool.needs_wordlist:
+        raise ToolParamsError(f"{tool.name} no usa diccionario")
+    if len(raw.encode("utf-8", "ignore")) > WORDLIST_MAX_BYTES:
+        raise ToolParamsError("El fichero es demasiado grande (máx. 1 MB)")
+    # Una ruta por línea; se ignoran líneas vacías y comentarios (#).
+    seen: dict[str, None] = {}
+    for line in raw.splitlines():
+        entry = line.strip()
+        if entry and not entry.startswith("#"):
+            seen.setdefault(entry, None)
+    cleaned = list(seen)[:WORDLIST_MAX_LINES]
+    if not cleaned:
+        raise ToolParamsError("El diccionario no tiene ninguna ruta válida")
+    content = "\n".join(cleaned)
+    wordlist = await db.get(ToolWordlist, key)
+    if wordlist is None:
+        wordlist = ToolWordlist(tool_key=key)
+        db.add(wordlist)
+    wordlist.filename = filename[:255] or "diccionario.txt"
+    wordlist.content = content
+    wordlist.line_count = len(cleaned)
+    await db.commit()
+    await db.refresh(wordlist)
+    return wordlist
+
+
 async def dispatch(
     db: AsyncSession, asset: Asset, trigger: ToolTrigger, status: AssetStatus | None = None
 ) -> list[ToolRun]:
@@ -91,7 +141,7 @@ async def dispatch(
     keys = []
     for key, tool in TOOLS.items():
         config = configs[key]
-        if not config.enabled or asset.type not in tool.asset_types:
+        if not config.enabled or tool.manual_only or asset.type not in tool.asset_types:
             continue
         if trigger == ToolTrigger.ON_CREATE and config.trigger_on_create:
             keys.append(key)
@@ -104,12 +154,52 @@ async def dispatch(
     return await _create_runs(db, [(key, asset.id) for key in keys], trigger)
 
 
-async def run_manually(db: AsyncSession, asset: Asset, key: str) -> ToolRun:
+async def run_manually(
+    db: AsyncSession, asset: Asset, key: str, params: dict | None = None
+) -> ToolRun:
     tool = get_tool(key)
     if asset.type not in tool.asset_types:
         raise ToolNotApplicableError(f"{tool.name} no aplica a activos de tipo {asset.type.value}")
-    (run,) = await _create_runs(db, [(key, asset.id)], ToolTrigger.MANUAL)
+    stored = await _resolve_run_params(db, asset, key, params or {})
+    (run,) = await _create_runs(db, [(key, asset.id)], ToolTrigger.MANUAL, params=stored)
     return run
+
+
+async def _resolve_run_params(
+    db: AsyncSession, asset: Asset, key: str, params: dict
+) -> dict | None:
+    """Valida y normaliza los parámetros de una ejecución manual. Hoy solo «dirbuster»:
+    - en URLs, el objetivo es la propia URL;
+    - en dominios, el analista elige entre las webs ya identificadas (host alcanzables)."""
+    if key != "dirbuster":
+        return None
+    # Captura bajo demanda de una ruta ya descubierta: su host debe ser una web del activo (una web
+    # identificada, un host con rutas ya descubiertas, o —en URLs— el host de la propia URL).
+    capture_url = params.get("capture_url")
+    if capture_url:
+        host = (urlsplit(str(capture_url)).hostname or "").lower().strip(".")
+        rows = await web_capture_service.hosts_summary(db, asset.id)
+        routes = await web_capture_service.discovered_routes_by_host(db, asset.id)
+        hosts = {r["latest"].host for r in rows} | set(routes)
+        if asset.type == AssetType.URL:
+            hosts.add((urlsplit(asset.value).hostname or "").lower().strip("."))
+        if host not in hosts:
+            raise ToolParamsError("La ruta no pertenece a ninguna web del activo")
+        return {"capture_url": str(capture_url)}
+    if asset.type == AssetType.URL:
+        return {"targets": [asset.value]}
+    requested = [str(t).lower().strip(".") for t in (params.get("targets") or []) if t]
+    if not requested:
+        raise ToolParamsError("Elige al menos una web identificada sobre la que buscar rutas")
+    rows = await web_capture_service.hosts_summary(db, asset.id)
+    identified = {r["latest"].host for r in rows if r["latest"].reachable}
+    invalid = [t for t in requested if t not in identified]
+    if invalid:
+        raise ToolParamsError(
+            "Solo se puede buscar rutas sobre webs identificadas. No válidas: "
+            + ", ".join(invalid)
+        )
+    return {"targets": sorted(set(requested))}
 
 
 async def schedule_due(db: AsyncSession) -> int:
@@ -118,7 +208,7 @@ async def schedule_due(db: AsyncSession) -> int:
     total = 0
     for key, tool in TOOLS.items():
         config = configs[key]
-        if not config.enabled or not config.schedule_interval_hours:
+        if tool.manual_only or not config.enabled or not config.schedule_interval_hours:
             continue
         since = datetime.now(UTC) - timedelta(hours=config.schedule_interval_hours)
         # Sin ejecución en curso ni reciente (de cualquier disparador) para esta herramienta.
@@ -180,11 +270,17 @@ async def list_property_changes(db: AsyncSession, asset_id: uuid.UUID) -> list[A
 
 
 async def _create_runs(
-    db: AsyncSession, targets: list[tuple[str, uuid.UUID]], trigger: ToolTrigger
+    db: AsyncSession,
+    targets: list[tuple[str, uuid.UUID]],
+    trigger: ToolTrigger,
+    params: dict | None = None,
 ) -> list[ToolRun]:
     if not targets:
         return []
-    runs = [ToolRun(tool_key=key, asset_id=asset_id, trigger=trigger) for key, asset_id in targets]
+    runs = [
+        ToolRun(tool_key=key, asset_id=asset_id, trigger=trigger, params=params)
+        for key, asset_id in targets
+    ]
     db.add_all(runs)
     await db.commit()
     for run in runs:

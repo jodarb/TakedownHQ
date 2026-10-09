@@ -7,7 +7,8 @@ from app.models.client import Client
 from app.models.evidence import Evidence
 from app.models.ioc import Ioc, IocSighting
 from app.models.provider import Provider, ProviderKind
-from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger
+from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
+from app.models.vps import VpsConnection
 from app.models.web_capture import WebCapture
 
 __all__ = [
@@ -28,5 +29,7 @@ __all__ = [
     "ToolRun",
     "ToolRunStatus",
     "ToolTrigger",
+    "ToolWordlist",
+    "VpsConnection",
     "WebCapture",
 ]

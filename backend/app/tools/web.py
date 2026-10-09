@@ -13,6 +13,7 @@ import httpx
 
 from app.core.config import settings as app_settings
 from app.models.asset import AssetType
+from app.services.takedown_service import registrable_domain
 from app.tools import phishing
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
 
@@ -22,9 +23,10 @@ CONCURRENCY = 2
 LAUNCHER_TIMEOUT = httpx.Timeout(150.0, connect=10.0)
 
 
-def _capture(client: httpx.Client, host: str) -> dict[str, Any]:
+def _capture(client: httpx.Client, host: str, egress: dict[str, Any]) -> dict[str, Any]:
+    body = {"host": host, "proxy": egress.get("proxy"), "net": egress.get("net")}
     try:
-        res = client.post(f"{app_settings.capture_launcher_url}/capture", json={"host": host})
+        res = client.post(f"{app_settings.capture_launcher_url}/capture", json=body)
     except httpx.HTTPError as e:
         return {
             "host": host,
@@ -47,6 +49,22 @@ def _capture(client: httpx.Client, host: str) -> dict[str, Any]:
     return data
 
 
+def _tls_summary(tls: dict[str, Any] | None, domain: str) -> dict[str, Any] | None:
+    """Certificado del host con sus «dominios hermanos»: los SAN de otros dominios registrados
+    distintos del del activo (un mismo certificado para varios dominios del mismo kit)."""
+    if not tls:
+        return None
+    own = registrable_domain(domain)
+    foreign = sorted(
+        {
+            s.removeprefix("*.")
+            for s in tls.get("sans") or []
+            if registrable_domain(s.removeprefix("*.")) != own
+        }
+    )
+    return {**tls, "foreign_sans": foreign}
+
+
 class WebTool(Tool):
     key = "web"
     name = "Webs y capturas"
@@ -57,6 +75,7 @@ class WebTool(Tool):
     )
     asset_types = frozenset({AssetType.DOMAIN})
     writes = ("websites",)
+    supports_vps = True
     default_config = DefaultConfig(enabled=True)
     settings_schema = (
         ToolSetting(
@@ -69,16 +88,19 @@ class WebTool(Tool):
         ),
     )
 
-    def run(self, asset: AssetSnapshot, settings: dict[str, Any]) -> ToolResult:
+    def run(
+        self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
+    ) -> ToolResult:
         subdomains = sorted(s for s in (asset.subdomains or []) if s != asset.value)
         hosts = [asset.value, *subdomains]
         selected = hosts[: settings["max_hosts"]]
+        egress = params.get("egress") or {}
 
         with (
             httpx.Client(timeout=LAUNCHER_TIMEOUT) as client,
             ThreadPoolExecutor(CONCURRENCY) as pool,
         ):
-            results = list(pool.map(lambda h: _capture(client, h), selected))
+            results = list(pool.map(lambda h: _capture(client, h, egress), selected))
 
         if all(r.get("launcher_error") for r in results):
             raise ToolError(results[0].get("error") or "El lanzador de capturas no responde")
@@ -87,6 +109,7 @@ class WebTool(Tool):
         # la captura. No crea IOCs; el analista los marca desde la UI.
         for r in results:
             r["analysis"] = phishing.analyze(r.get("analysis"), r.get("final_url"), r["host"])
+            r["tls"] = _tls_summary(r.get("tls"), asset.value)
 
         websites = sorted(r["host"] for r in results if r.get("reachable"))
         output: dict[str, Any] = {
@@ -99,6 +122,11 @@ class WebTool(Tool):
         )
         if flagged:
             output["sensitive_forms"] = flagged
+        siblings = sorted(
+            {s for r in results if r.get("tls") for s in r["tls"].get("foreign_sans", [])}
+        )
+        if siblings:
+            output["tls_sibling_domains"] = siblings[:50]
         kits = sorted(
             {r["host"] for r in results if r.get("analysis") and r["analysis"]["indicators"]}
         )

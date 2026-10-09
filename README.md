@@ -28,29 +28,32 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
 
 - **Activos:** de momento, **dominios y URLs**; el resto de tipos (IPs, perfiles de RRSS, apps, correos, teléfonos, anuncios…) se habilitarán poco a poco. Alta rápida desde la barra lateral, normalización (admite valores *defanged*), clientes, naturaleza y ciclo de vida (detectado → confirmado → solicitado → retirado, con rechazado, reactivado y descartado). Todo cambio de estado, cliente o naturaleza queda en el historial con su timestamp UTC.
 - **Herramientas automáticas** (Celery, al registrar, al cambiar de estado, periódicas o a mano):
-  - WHOIS (RDAP)
+  - WHOIS (RDAP), con el operador del registro del TLD
   - Subdominios (Certificate Transparency)
   - Registros DNS
   - Hosting (IP, ASN y abuso por RDAP)
-  - Webs y capturas: cada visita se hace en un contenedor efímero y aislado, y detecta cambios en la web.
+  - Webs y capturas: cada visita se hace en un contenedor efímero y aislado, y detecta cambios en la web. Analiza el phishing (qué datos pide, adónde los envía, indicadores de kit) y el certificado TLS (con los dominios hermanos del certificado).
+  - ¿Sigue en línea?: comprobación periódica (DNS, suspensión en el registro y HTTP) que sugiere «Retirado» o «Reactivado».
+  - Descubrimiento de rutas (estilo dirbuster): solo a mano, sobre una web ya identificada, con un diccionario editable. Las rutas que responden aparecen como webs nuevas, con captura bajo demanda.
+- **Salida por VPS:** las herramientas que tocan al objetivo (webs, comprobación de vida y descubrimiento de rutas) pueden salir por un VPS propio con WireGuard, para no revelar la IP del servidor. Se pega el `.conf` del cliente en **Herramientas → VPS de salida** y se activa «Salir por el VPS» en cada herramienta. Si el túnel no está disponible, la ejecución falla: nunca sale por la IP del servidor. En el detalle del activo cada herramienta indica por dónde sale y si el VPS está disponible.
 - **Vías de takedown:** a partir de lo que encuentran las herramientas y de la naturaleza del activo, propone a quién denunciar y en qué orden:
   - Registrador, hosting/CDN, DNS, registro del TLD y listas de bloqueo, con sus canales de abuso.
   - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.
 - **Catálogo de proveedores:** canales de denuncia y reglas para reconocerlos (IANA ID, ASN, sufijos de NS/MX/host, plataforma, TLD). Los proveedores descubiertos se añaden con un clic desde las vías.
-- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio. Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**. La exportación a MISP y OpenCTI está en la hoja de ruta.
+- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio, los hallazgos del análisis de phishing y los dominios hermanos del certificado. Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**. La exportación a MISP y OpenCTI está en la hoja de ruta.
 - **Evidencias:** ficheros con título y nota por activo (hasta 50 MB, con SHA-256). Se descargan siempre como adjunto, nunca se abren en el navegador.
 
 ## Hoja de ruta
 
 El plan de trabajo está en [docs/PLAN.md](docs/PLAN.md):
 
-1. Comprobación de vida periódica, con sugerencia de «Retirado» o «Reactivado».
-2. Contacto de abuso del registro del TLD.
-3. IOCs con exportación a MISP y OpenCTI.
-4. Análisis de formularios y destinos de los datos del phishing.
-5. Certificado TLS.
+1. ✅ Comprobación de vida periódica, con sugerencia de «Retirado» o «Reactivado».
+2. ✅ Operador del registro del TLD.
+3. IOCs: ✅ marcado y vista; pendiente la exportación a MISP y OpenCTI.
+4. ✅ Análisis de formularios y destinos de los datos del phishing (en parte).
+5. ✅ Certificado TLS.
 6. Reputación en listas de bloqueo.
-7. Descubrimiento de rutas con diccionario editable.
+7. ✅ Descubrimiento de rutas con diccionario editable.
 8. Dominios parecidos (typosquatting).
 9. Infraestructura relacionada.
 
@@ -87,6 +90,16 @@ Las evidencias se guardan en el volumen `evidence` y las capturas web en `captur
 
 La herramienta de capturas web crea un contenedor efímero por cada visita. Para ello el servicio `capture-launcher` monta el socket de Docker (`/var/run/docker.sock`), y es el único que lo hace. La primera vez se descarga la imagen de Chromium y Playwright, de alrededor de 2 GB. Más detalles en [CLAUDE.md](CLAUDE.md).
 
+### Salida por VPS
+
+Para que las herramientas salgan por tu VPS en vez de por la IP del servidor:
+
+1. En el VPS, un servidor WireGuard con reenvío y NAT hacia Internet. Recomendado: un firewall que impida reenviar el tráfico del túnel a redes privadas y a `169.254.0.0/16` (metadatos del proveedor).
+2. En **Herramientas → VPS de salida**, pega el fichero del cliente (formato wg-quick: `[Interface]` y un `[Peer]`) y pulsa «Probar conexión»: muestra la IP de salida.
+3. Activa «Salir por el VPS» en las herramientas que quieras.
+
+El túnel lo levanta el lanzador bajo demanda, con [gluetun](https://github.com/qdm12/gluetun) (contenedor `takedownhq-vps`). Los contenedores de captura que salen por él van en una red interna sin Internet: si el túnel cae, la ejecución falla y no hay fuga de IP.
+
 ## Modelos y migraciones
 
 Crea los modelos en `backend/app/models/`, impórtalos en `models/__init__.py` y genera la migración:
@@ -105,6 +118,7 @@ docker compose restart backend   # aplica la migración al arrancar
 docker compose logs -f backend worker     # logs
 docker compose restart frontend           # tras añadir dependencias npm
 docker compose restart worker beat        # tras cambiar tareas de Celery o herramientas
+docker compose up -d --build capture-runner capture-launcher  # tras cambiar el contenedor de captura o el lanzador
 docker compose up -d --build backend worker beat  # tras añadir dependencias Python
 docker compose down                       # parar
 docker compose down -v                    # parar y borrar la base de datos
