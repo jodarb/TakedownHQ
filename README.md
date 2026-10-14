@@ -88,7 +88,9 @@ El catálogo de proveedores se precarga con 30 proveedores conocidos en una base
 
 Las evidencias se guardan en el volumen `evidence` y las capturas web en `captures`; `docker compose down -v` los borra junto con la base de datos.
 
-La herramienta de capturas web crea un contenedor efímero por cada visita. Para ello el servicio `capture-launcher` monta el socket de Docker (`/var/run/docker.sock`), y es el único que lo hace. La primera vez se descarga la imagen de Chromium y Playwright, de alrededor de 2 GB. Más detalles en [CLAUDE.md](CLAUDE.md).
+La herramienta de capturas web crea un contenedor efímero por cada visita. Para ello el servicio `capture-launcher` monta el socket de Docker (`/var/run/docker.sock`), y es el único que lo hace. La primera vez se descarga la imagen de Chromium y Playwright, de alrededor de 2 GB. El servicio `sandbox-firewall` (red del host, `NET_ADMIN`) aplica reglas iptables para que esos contenedores solo lleguen a IPs públicas: ni a la red local ni a los servicios del host.
+
+> **Instalaciones anteriores:** la red `takedownhq-sandbox` tiene ahora un nombre de puente fijo. Si Compose avisa de que la red no coincide, recréala: `docker compose down && docker compose up -d --build` (sin `-v`, no se borran datos). Más detalles en [CLAUDE.md](CLAUDE.md).
 
 ### Salida por VPS
 
@@ -118,7 +120,7 @@ docker compose restart backend   # aplica la migración al arrancar
 docker compose logs -f backend worker     # logs
 docker compose restart frontend           # tras añadir dependencias npm
 docker compose restart worker beat        # tras cambiar tareas de Celery o herramientas
-docker compose up -d --build capture-runner capture-launcher  # tras cambiar el contenedor de captura o el lanzador
+docker compose up -d --build capture-runner capture-launcher sandbox-firewall  # tras cambiar el contenedor de captura, el lanzador o el cortafuegos
 docker compose up -d --build backend worker beat  # tras añadir dependencias Python
 docker compose down                       # parar
 docker compose down -v                    # parar y borrar la base de datos

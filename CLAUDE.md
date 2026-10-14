@@ -129,6 +129,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 - **Redes:**
   - `capture-control` (interna): solo el worker y el lanzador.
   - `takedownhq-sandbox`: solo los contenedores de captura, con salida a Internet. No ven la BD, Redis, el backend ni el lanzador.
+  - **Cortafuegos del sandbox** (`capture/firewall`, servicio `sandbox-firewall`, `network_mode: host` con `NET_ADMIN`): reglas iptables en el host sobre el puente de nombre fijo `tdhq-sandbox` (`driver_opts` de la red). Rechaza lo que sale del puente hacia destinos no públicos (RFC 1918, CGNAT, loopback, enlace local/metadatos, documentación, multicast; también IPv6 ULA y enlace local) en la cadena `TDHQ-SANDBOX`, enganchada en `DOCKER-USER`, y todo lo que va al propio host (`INPUT`). Sin él, una página hostil llegaría a Postgres, Redis y la API publicados en el host o a la red local (el guard del runner no cubre WebSockets ni DNS rebinding). Reaplica las reglas cada 30 s; el lanzador no arranca hasta que está sano (fail-closed). `SANDBOX_FIREWALL_ALLOW` (CIDR separados por espacios) permite excepciones, p. ej. un VPS de salida en una red privada. El runner bloquea además los service workers, cuyas peticiones no pasan por su guard.
   - `takedownhq-egress` (interna): los contenedores de captura que salen por el VPS y el proxy del túnel (ver «Salida por el VPS»).
   - El worker nunca se conecta a los sitios.
 - **Almacenamiento:** las capturas van al volumen `captures` (`settings.captures_dir`, en solo lectura en el backend, que las sirve en `GET /web-captures/{id}/screenshot`). Las filas van a `web_captures`; se guardan todas. Las lee `GET /assets/{id}/web-hosts` (última por host) y `GET /assets/{id}/web-captures` (historial paginado).
@@ -357,8 +358,8 @@ docker compose restart frontend
 # Tras crear migraciones nuevas (se aplican al arrancar el backend)
 docker compose restart backend
 
-# Tras cambiar el script o la imagen de captura (capture/runner) o el lanzador
-docker compose up -d --build capture-runner capture-launcher
+# Tras cambiar el script o la imagen de captura (capture/runner), el lanzador o el cortafuegos
+docker compose up -d --build capture-runner capture-launcher sandbox-firewall
 
 # Tras cambiar tareas de Celery o herramientas (el worker y beat no recargan en caliente)
 docker compose restart worker beat

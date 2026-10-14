@@ -171,6 +171,8 @@ def _visit(browser, url: str, light: bool = False, proxy: str | None = None) -> 
         ignore_https_errors=True,
         java_script_enabled=True,
         proxy=_playwright_proxy(proxy),
+        # Las peticiones de un service worker no pasan por `context.route` (el guard anti-SSRF).
+        service_workers="block",
     )
     blocked: list[str] = []
 

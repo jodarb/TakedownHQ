@@ -97,6 +97,27 @@ services:
     depends_on:
       capture-runner:
         condition: service_completed_successfully
+      # Sin cortafuegos del sandbox no se lanza ninguna captura (fail-closed).
+      sandbox-firewall:
+        condition: service_healthy
+
+  # Cortafuegos de la red de captura (capture/firewall/firewall.sh): reglas iptables en el host que
+  # impiden a los contenedores del sandbox llegar a redes privadas, al host y a los servicios
+  # publicados (Postgres, Redis, API). Necesita la red del host y NET_ADMIN; no monta nada.
+  sandbox-firewall:
+    build: ./capture/firewall
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    environment:
+      SANDBOX_IFACE: tdhq-sandbox
+      SANDBOX_FIREWALL_ALLOW: ${SANDBOX_FIREWALL_ALLOW:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/firewall.sh", "check"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   # Solo construye la imagen de captura y crea las redes de captura (directa y del VPS); termina al
   # momento. Los contenedores de captura reales y el túnel al VPS los crea el lanzador.
@@ -137,6 +158,9 @@ networks:
   # salida a Internet, sin otros servicios.
   sandbox:
     name: takedownhq-sandbox
+    # Nombre fijo del puente: el cortafuegos (sandbox-firewall) filtra por él.
+    driver_opts:
+      com.docker.network.bridge.name: tdhq-sandbox
   # Red de los contenedores de captura que salen por el VPS: INTERNA (sin gateway a Internet). El
   # único camino de salida es el proxy del túnel (gluetun, `takedownhq-vps`), que también está en
   # esta red. Si el túnel cae, no hay fuga de IP: el escaneo falla (fail-closed).
