@@ -269,6 +269,12 @@ def vps_down() -> dict:
     return {"ok": True}
 
 
+class BodyTooLargeError(Exception):
+    def __init__(self, limit: int) -> None:
+        super().__init__(limit)
+        self.limit = limit
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body: dict) -> None:
         data = json.dumps(body).encode()
@@ -279,8 +285,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _body(self, limit: int = 4096) -> dict:
+        """Cuerpo JSON de la petición. Si supera `limit`, BodyTooLargeError (413): truncarlo daría
+        un JSON roto y un 400 engañoso."""
         length = int(self.headers.get("Content-Length", "0"))
-        return json.loads(self.rfile.read(min(length, limit)) or b"{}")
+        if length > limit:
+            raise BodyTooLargeError(limit)
+        return json.loads(self.rfile.read(length) or b"{}")
 
     def do_GET(self) -> None:
         if self.path == "/health":
@@ -302,7 +312,11 @@ class Handler(BaseHTTPRequestHandler):
         handler = routes.get(self.path)
         if handler is None:
             return self._send(404, {"error": "not found"})
-        handler()
+        try:
+            handler()
+        except BodyTooLargeError as e:
+            limit = f"{e.limit:,}".replace(",", ".")
+            self._send(413, {"error": f"Petición demasiado grande (máximo {limit} bytes)"})
 
     def _capture(self) -> None:
         try:
