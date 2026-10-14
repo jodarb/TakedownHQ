@@ -97,8 +97,9 @@ La herramienta de capturas web crea un contenedor efímero por cada visita. Para
 Para que las herramientas salgan por tu VPS en vez de por la IP del servidor:
 
 1. En el VPS, un servidor WireGuard con reenvío y NAT hacia Internet. Recomendado: un firewall que impida reenviar el tráfico del túnel a redes privadas y a `169.254.0.0/16` (metadatos del proveedor).
-2. En **Herramientas → VPS de salida**, pega el fichero del cliente (formato wg-quick: `[Interface]` y un `[Peer]`) y pulsa «Probar conexión»: muestra la IP de salida.
-3. Activa «Salir por el VPS» en las herramientas que quieras.
+2. En `.env`, una clave para cifrar la config (lleva la clave privada de WireGuard) en `SECRETS_ENCRYPTION_KEY`; `.env.example` explica cómo generarla. Guárdala con los backups de la BD.
+3. En **Herramientas → VPS de salida**, pega el fichero del cliente (formato wg-quick: `[Interface]` y un `[Peer]`) y pulsa «Probar conexión»: muestra la IP de salida.
+4. Activa «Salir por el VPS» en las herramientas que quieras.
 
 El túnel lo levanta el lanzador bajo demanda, con [gluetun](https://github.com/qdm12/gluetun) (contenedor `takedownhq-vps`). Los contenedores de captura que salen por él van en una red interna sin Internet: si el túnel cae, la ejecución falla y no hay fuga de IP.
 

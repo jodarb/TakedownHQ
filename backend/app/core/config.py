@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     evidence_dir: str = "/data/evidence"
     evidence_max_bytes: int = 50 * 1024 * 1024
 
+    # Clave Fernet para cifrar los secretos guardados en la BD (config del VPS). Varias separadas
+    # por comas para rotarlas: cifra con la primera. Ver app/core/secrets.py.
+    secrets_encryption_key: str | None = None
+
     @property
     def database_url(self) -> str:
         return (

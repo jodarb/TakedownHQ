@@ -7,8 +7,8 @@ levanta el lanzador (capture/launcher, `POST /vps/ensure`). Los contenedores de 
 en una red interna sin Internet y solo salen por el proxy de gluetun: si el túnel cae, la ejecución
 falla y nunca sale por la IP del servidor (fail-closed).
 
-La config es secreta (lleva la clave privada): la API solo devuelve un resumen (endpoint,
-direcciones, clave pública del servidor).
+La config es secreta (lleva la clave privada): se guarda cifrada (app/core/secrets.py) y la API solo
+devuelve un resumen (endpoint, direcciones, clave pública del servidor).
 """
 
 import asyncio
@@ -23,6 +23,7 @@ from typing import Any
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import secrets
 from app.core.config import settings
 from app.models.vps import VPS_ID, VpsConnection
 
@@ -137,7 +138,7 @@ def summary(conn: VpsConnection | None) -> dict[str, Any]:
     """Lo que la API puede mostrar del VPS (nunca la clave privada ni la precompartida)."""
     if conn is None:
         return {"configured": False}
-    wg = parse_wireguard(conn.config)
+    wg = parse_wireguard(secrets.decrypt(conn.config))
     return {
         "configured": True,
         "name": conn.name,
@@ -152,12 +153,16 @@ def summary(conn: VpsConnection | None) -> dict[str, Any]:
 
 async def save(db: AsyncSession, name: str, config: str) -> VpsConnection:
     parse_wireguard(config)  # Valida antes de guardar.
+    try:
+        encrypted = secrets.encrypt(config.strip() + "\n")
+    except secrets.SecretsError as e:
+        raise VpsConfigError(f"No se puede guardar cifrada: {e}") from e
     conn = await get(db)
     if conn is None:
         conn = VpsConnection(id=VPS_ID, protocol="wireguard")
         db.add(conn)
     conn.name = name.strip()
-    conn.config = config.strip() + "\n"
+    conn.config = encrypted
     await db.commit()
     await db.refresh(conn)
     return conn
@@ -174,7 +179,10 @@ async def delete(db: AsyncSession) -> None:
 async def _gluetun_env(conn: VpsConnection) -> dict[str, str]:
     """Variables del proveedor «custom» de gluetun. gluetun necesita la IP del endpoint: si la
     config trae un nombre, se resuelve aquí (es el VPS propio, no el objetivo)."""
-    wg = parse_wireguard(conn.config)
+    try:
+        wg = parse_wireguard(secrets.decrypt(conn.config))
+    except secrets.SecretsError as e:
+        raise VpsUnavailableError(f"No se puede leer la config del VPS: {e}") from e
     try:
         endpoint_ip = str(ipaddress.ip_address(wg.endpoint_host))
     except ValueError:
@@ -274,3 +282,18 @@ async def test(db: AsyncSession) -> dict[str, Any]:
         quiet=True,
     )
     return {"ok": bool(data.get("ok")), "ip": data.get("ip"), "detail": data.get("error")}
+
+
+async def encrypt_legacy(db: AsyncSession) -> None:
+    """Cifra la config si quedó en claro (guardada antes del cifrado). Se llama al arrancar el
+    backend; sin clave solo avisa en el log."""
+    conn = await get(db)
+    if conn is None or secrets.is_encrypted(conn.config):
+        return
+    try:
+        conn.config = secrets.encrypt(conn.config)
+    except secrets.SecretsError as e:
+        logger.warning("La config del VPS está en claro en la BD y no se puede cifrar: %s", e)
+        return
+    await db.commit()
+    logger.info("Config del VPS cifrada en la BD (estaba en claro)")

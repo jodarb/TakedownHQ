@@ -26,6 +26,8 @@ certifi==2026.7.22
     #   httpcore
     #   httpx
     #   requests
+cffi==2.1.1
+    # via cryptography
 charset-normalizer==3.5.2
     # via requests
 click==8.5.0
@@ -41,6 +43,8 @@ click-plugins==1.1.1.2
     # via celery
 click-repl==0.4.1
     # via celery
+cryptography==50.0.1
+    # via -r requirements.in
 dnspython==2.8.0
     # via -r requirements.in
 fastapi==0.142.4
@@ -80,6 +84,8 @@ pluggy==1.6.0
     # via pytest
 prompt-toolkit==3.0.53
     # via click-repl
+pycparser==3.11
+    # via cffi
 pydantic==2.13.5
     # via
     #   -r requirements.in

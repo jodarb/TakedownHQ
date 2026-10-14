@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import secrets
 from app.core.database import get_db
 from app.schemas.vps import VpsCheckRead, VpsRead, VpsTestRead, VpsUpdate
 from app.services import vps_service
@@ -12,7 +13,11 @@ router = APIRouter()
 
 @router.get("", response_model=VpsRead)
 async def get_vps(db: AsyncSession = Depends(get_db)) -> VpsRead:
-    return VpsRead.model_validate(vps_service.summary(await vps_service.get(db)))
+    try:
+        return VpsRead.model_validate(vps_service.summary(await vps_service.get(db)))
+    except secrets.SecretsError as e:
+        # Config guardada pero ilegible (falta la clave o cambió): se puede borrar o reemplazar.
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
 
 
 @router.put("", response_model=VpsRead)
