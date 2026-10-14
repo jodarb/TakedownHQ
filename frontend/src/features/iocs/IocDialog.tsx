@@ -119,9 +119,8 @@ function IocForm({ ioc, onSaved }: { ioc: Ioc; onSaved: () => void }) {
             </SelectTrigger>
             <SelectContent>
               {TLPS.map((t) => (
-                <SelectItem key={t} value={t}>
+                <SelectItem key={t} value={t} description={TLP_META[t].description}>
                   {TLP_META[t].label}
-                  <span className="text-xs text-muted-foreground">· {TLP_META[t].description}</span>
                 </SelectItem>
               ))}
             </SelectContent>

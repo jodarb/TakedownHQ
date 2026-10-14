@@ -266,7 +266,7 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-40" aria-label={label}>
+      <SelectTrigger className="w-44" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

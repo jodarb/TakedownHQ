@@ -799,11 +799,8 @@ function StatusChangeForm({
           </SelectTrigger>
           <SelectContent>
             {ASSET_STATUSES.filter((s) => s !== asset.status).map((s) => (
-              <SelectItem key={s} value={s}>
+              <SelectItem key={s} value={s} description={ASSET_STATUS_META[s].description}>
                 {ASSET_STATUS_META[s].label}
-                <span className="text-xs text-muted-foreground">
-                  · {ASSET_STATUS_META[s].description}
-                </span>
               </SelectItem>
             ))}
           </SelectContent>

@@ -156,11 +156,8 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
           </SelectTrigger>
           <SelectContent>
             {ASSET_STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>
+              <SelectItem key={s} value={s} description={ASSET_STATUS_META[s].description}>
                 {ASSET_STATUS_META[s].label}
-                <span className="text-xs text-muted-foreground">
-                  · {ASSET_STATUS_META[s].description}
-                </span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -236,18 +233,15 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
               <span className="text-muted-foreground">Sin determinar</span>
             </SelectItem>
             {ASSET_NATURES.map((n) => (
-              <SelectItem key={n} value={n}>
+              <SelectItem key={n} value={n} description={ASSET_NATURE_META[n].description}>
                 {ASSET_NATURE_META[n].label}
-                <span className="text-xs text-muted-foreground">
-                  · {ASSET_NATURE_META[n].description}
-                </span>
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <p className="text-xs text-muted-foreground">
-          Determina el orden de las vías de takedown. Sin determinar, en dominios se deduce de la
-          antigüedad WHOIS.
+          Determina el orden de las vías de takedown. Nunca se deduce: sin determinar, se propone
+          primero el registrador y justo detrás el hosting o CDN.
         </p>
       </div>
 
