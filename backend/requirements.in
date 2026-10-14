@@ -12,3 +12,7 @@ redis>=5.2
 httpx>=0.28
 dnspython>=2.7
 python-multipart>=0.0.20
+
+# Tests (backend/tests): docker compose exec backend pytest
+pytest>=8.3
+pytest-asyncio>=0.24

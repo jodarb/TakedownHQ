@@ -56,6 +56,8 @@ idna==3.20
     # via
     #   anyio
     #   httpx
+iniconfig==2.3.1
+    # via pytest
 kombu==5.6.2
     # via celery
 mako==1.4.3
@@ -65,7 +67,11 @@ markupsafe==3.0.4
 opentelemetry-api==1.45.1
     # via fastapi
 packaging==26.3
-    # via kombu
+    # via
+    #   kombu
+    #   pytest
+pluggy==1.6.0
+    # via pytest
 prompt-toolkit==3.0.53
     # via click-repl
 pydantic==2.13.5
@@ -76,6 +82,14 @@ pydantic==2.13.5
 pydantic-core==2.46.5
     # via pydantic
 pydantic-settings==2.15.0
+    # via -r requirements.in
+pygments==2.21.0
+    # via pytest
+pytest==9.1.1
+    # via
+    #   -r requirements.in
+    #   pytest-asyncio
+pytest-asyncio==1.4.0
     # via -r requirements.in
 python-dateutil==2.9.0.post0
     # via celery
@@ -108,6 +122,7 @@ typing-extensions==4.16.0
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core
+    #   pytest-asyncio
     #   sqlalchemy
     #   starlette
     #   typing-inspection

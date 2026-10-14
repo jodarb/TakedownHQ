@@ -317,6 +317,7 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 ## Convenciones de Desarrollo
 
 ### Backend (FastAPI / Python)
+- **Tests** en `backend/tests` (pytest + pytest-asyncio, `asyncio_mode = auto`): `docker compose exec backend pytest`. Cubren la lógica sin red: motor de vías de takedown, normalización de activos e IOCs, parser de WireGuard, detección de cambios de capturas y cierre de ejecuciones huérfanas. Los que necesitan BD usan la fixture `db` (`tests/conftest.py`): una base de datos propia, `<POSTGRES_DB>_test`, que se crea si no existe y se vacía tras cada test; nunca la de la aplicación. El catálogo de proveedores se sustituye con `monkeypatch`. Al cambiar esa lógica, añadir o ajustar su test.
 - **Capas:** `app/tools` no importa de `app/services` (los servicios sí usan las herramientas). Lo que compartan va en `app/tools` (p. ej. `tools/domains.py`).
 - Rutas tipadas estrictamente mediante esquemas de entrada y salida de Pydantic.
 - Operaciones asíncronas (`async def`) para llamadas a base de datos y endpoints I/O.
@@ -367,6 +368,9 @@ docker compose restart worker beat
 
 # Tras añadir dependencias Python
 docker compose up -d --build backend worker beat
+
+# Tests del backend (backend/tests, pytest)
+docker compose exec backend pytest
 ```
 
 ### Backend (Desarrollo local sin contenedor de app)

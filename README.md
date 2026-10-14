@@ -122,6 +122,7 @@ docker compose restart frontend           # tras añadir dependencias npm
 docker compose restart worker beat        # tras cambiar tareas de Celery o herramientas
 docker compose up -d --build capture-runner capture-launcher sandbox-firewall  # tras cambiar el contenedor de captura, el lanzador o el cortafuegos
 docker compose up -d --build backend worker beat  # tras añadir dependencias Python
+docker compose exec backend pytest        # tests del backend
 docker compose down                       # parar
 docker compose down -v                    # parar y borrar la base de datos
 ```
