@@ -369,3 +369,8 @@ async def _store_captures(
 async def schedule_due() -> int:
     async with _sessions() as Session, Session() as db:
         return await tool_service.schedule_due(db)
+
+
+async def reap_orphaned(active_run_ids: set[uuid.UUID] | None, checked_at: datetime) -> int:
+    async with _sessions() as Session, Session() as db:
+        return await tool_service.reap_orphaned_runs(db, active_run_ids, checked_at)

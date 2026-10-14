@@ -1,13 +1,21 @@
 # Tareas Celery del proyecto. Para acceder a la BD desde una tarea, crear un engine con
 # NullPool dentro de asyncio.run() (ver workers/tool_runner.py).
+import ast
 import asyncio
 import uuid
+from datetime import UTC, datetime
+
+from celery.signals import worker_ready
 
 from app.workers import tool_runner
 from app.workers.celery_app import celery_app
 
+# Tope de duración de una ejecución: si se supera, Celery mata el proceso y la ejecución la cierra
+# `tools.reap_orphaned`. Holgado: «web» con 500 hosts puede rondar las 10 h.
+RUN_TIME_LIMIT = 12 * 3600
 
-@celery_app.task(name="tools.run")
+
+@celery_app.task(name="tools.run", time_limit=RUN_TIME_LIMIT)
 def run_tool(run_id: str) -> None:
     asyncio.run(tool_runner.execute(uuid.UUID(run_id)))
 
@@ -15,3 +23,38 @@ def run_tool(run_id: str) -> None:
 @celery_app.task(name="tools.schedule_due")
 def schedule_due() -> int:
     return asyncio.run(tool_runner.schedule_due())
+
+
+def _active_run_ids() -> set[uuid.UUID] | None:
+    """Ejecuciones que algún worker está procesando ahora, o None si ningún worker respondió (sin
+    esa información no se puede saber cuáles están huérfanas)."""
+    replies = celery_app.control.inspect(timeout=5).active()
+    if not replies:
+        return None
+    ids: set[uuid.UUID] = set()
+    for tasks in replies.values():
+        for task in tasks:
+            if task.get("name") != "tools.run":
+                continue
+            args = task.get("args") or []
+            if isinstance(args, str):
+                args = ast.literal_eval(args)
+            try:
+                ids.add(uuid.UUID(str(args[0])))
+            except (IndexError, ValueError):
+                continue
+    return ids
+
+
+@celery_app.task(name="tools.reap_orphaned")
+def reap_orphaned() -> int:
+    # Antes de preguntar a los workers: lo que empiece después no se toca.
+    checked_at = datetime.now(UTC)
+    return asyncio.run(tool_runner.reap_orphaned(_active_run_ids(), checked_at))
+
+
+@worker_ready.connect
+def _reap_on_start(sender, **_kwargs) -> None:
+    """Al arrancar un worker se cierra lo que dejó a medias el anterior (p. ej. tras
+    `docker compose restart worker`), sin esperar a la siguiente pasada periódica."""
+    sender.app.send_task("tools.reap_orphaned")

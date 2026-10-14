@@ -19,5 +19,7 @@ celery_app.conf.update(
     # Celery Beat (servicio `beat` en docker-compose): planificador de herramientas periódicas.
     beat_schedule={
         "tools-schedule-due": {"task": "tools.schedule_due", "schedule": 300.0},
+        # Cierra las ejecuciones que quedaron «en curso» o «pendientes» sin worker que las procese.
+        "tools-reap-orphaned": {"task": "tools.reap_orphaned", "schedule": 600.0},
     },
 )

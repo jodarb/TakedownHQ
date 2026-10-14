@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.asset import Asset, AssetStatus, AssetType
@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 
 # Máximo de ejecuciones periódicas que se encolan por herramienta en cada pasada del planificador.
 SCHEDULE_BATCH = 500
+# Ejecuciones pendientes que, pasado este tiempo, se dan por perdidas. Holgado: con muchos activos,
+# la cola de periódicas puede tardar horas en vaciarse.
+STALE_PENDING = timedelta(hours=12)
 
 
 class ToolNotFoundError(Exception):
@@ -234,6 +237,52 @@ async def schedule_due(db: AsyncSession) -> int:
         asset_ids = list(result.scalars().all())
         runs = await _create_runs(db, [(key, a) for a in asset_ids], ToolTrigger.SCHEDULED)
         total += len(runs)
+    return total
+
+
+async def reap_orphaned_runs(
+    db: AsyncSession, active_run_ids: set[uuid.UUID] | None, checked_at: datetime
+) -> int:
+    """Cierra como fallidas las ejecuciones huérfanas. Si no, quedarían «en curso» para siempre y
+    `schedule_due` dejaría de programar esa herramienta en el activo:
+    - en curso que ningún worker está ejecutando (el worker se reinició o se cayó a mitad). Solo si
+      se pudo preguntar a los workers (`active_run_ids` no es None) y si empezaron antes de
+      preguntarles (`checked_at`): las posteriores aún no podían aparecer como activas;
+    - pendientes desde hace más de STALE_PENDING: su mensaje se perdió (p. ej. Redis se reinició).
+    """
+    now = datetime.now(UTC)
+    total = 0
+    if active_run_ids is not None:
+        result = await db.execute(
+            update(ToolRun)
+            .where(
+                ToolRun.status == ToolRunStatus.RUNNING,
+                ToolRun.started_at < checked_at,
+                ToolRun.id.not_in(active_run_ids),
+            )
+            .values(
+                status=ToolRunStatus.FAILED,
+                error="Ejecución interrumpida: el worker se detuvo antes de terminarla",
+                finished_at=now,
+            )
+        )
+        total += result.rowcount
+    result = await db.execute(
+        update(ToolRun)
+        .where(
+            ToolRun.status == ToolRunStatus.PENDING,
+            ToolRun.created_at < now - STALE_PENDING,
+        )
+        .values(
+            status=ToolRunStatus.FAILED,
+            error="La ejecución no llegó a empezar: se perdió en la cola",
+            finished_at=now,
+        )
+    )
+    total += result.rowcount
+    await db.commit()
+    if total:
+        logger.warning("Cerradas %d ejecuciones huérfanas", total)
     return total
 
 
