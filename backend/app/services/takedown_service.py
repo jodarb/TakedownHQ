@@ -27,12 +27,11 @@ from app.models.provider import Provider, ProviderKind
 from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchRules
 from app.schemas.takedown import TakedownChannel, TakedownContext, TakedownRoute, TakedownRoutes
 from app.services import provider_service
+from app.tools.domains import registrable_domain
 from app.tools.providers import ICANN_COMPLAINT, IANA_TLD_PREFIX, Channel, iana_tld_page
 
 # Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden.
 RECENT_DAYS = 90
-# Segundos niveles habituales bajo ccTLD (ejemplo.co.uk, ejemplo.com.br…).
-_COMMON_SLDS = {"co", "com", "net", "org", "gov", "gob", "edu", "ac", "nom"}
 
 ROUTE_ORDER = [
     "platform",
@@ -53,14 +52,6 @@ ROUTE_ORDER = [
 def _matches_suffix(host: str, suffixes: list[str]) -> bool:
     host = host.lower().rstrip(".")
     return any(host == s or host.endswith(f".{s}") for s in suffixes)
-
-
-def registrable_domain(host: str) -> str:
-    """Aproximación al dominio registrado de un host, sin lista de sufijos públicos."""
-    labels = host.lower().rstrip(".").split(".")
-    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _COMMON_SLDS:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
 
 
 def _host_of(value: str) -> str | None:

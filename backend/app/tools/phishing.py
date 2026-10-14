@@ -9,7 +9,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
-from app.services.takedown_service import registrable_domain
+from app.tools.domains import registrable_domain
 
 # Datos que pide un campo, por tipo, autocomplete o nombre / placeholder / etiqueta.
 SENSITIVE: list[tuple[str, str, re.Pattern[str]]] = [

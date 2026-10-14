@@ -93,7 +93,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
     - **Captura bajo demanda:** cada ruta descubierta tiene un botón «Capturar» que relanza `dirbuster` con `params["capture_url"]`: una captura completa de esa URL (pantallazo, análisis de phishing y TLS, reutilizando el lanzador `POST /capture`, que ahora acepta también una URL), guardada como `web_capture` de esa `(host, path)`.
 - **Parámetros de ejecución** (`ToolRun.params`, JSONB): los pasa la ejecución manual (`POST /assets/{id}/tools/{key}/runs` con cuerpo `{params}`). `tool_service.run_manually` los valida por herramienta (`_resolve_run_params`): en `dirbuster`, los host elegidos deben ser webs identificadas; en URLs el objetivo es la propia URL. `Tool.run(asset, settings, params)` los recibe ya resueltos.
 - **Parámetros por herramienta:** `Tool.settings_schema` (`ToolSetting`: clave, etiqueta, valor por defecto, mínimo y máximo) y `ToolConfig.settings`. Se editan en la página de Herramientas y llegan a `Tool.run(asset, settings)` ya validados.
-- **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`.
+- **Utilidades compartidas:** RDAP (bootstrap de IANA para dominios e IPs, lectura de vCard, contacto de abuso) en `tools/rdap.py`; ASN de CDN y canales de escalado en `tools/providers.py`; dominio registrado de un host (`registrable_domain`) en `tools/domains.py`.
 - **Propiedades de tipo lista:** el log no guarda la lista entera, sino un resumen del diff (`142 elementos · +3: a, b, c`). Si el contenido no cambia, no se registra nada. Los elementos que son diccionarios (`hosting`) se comparan por contenido y en el log se muestran por su `label`. Las de tipo diccionario de listas (`dns_records`) se registran por clave, como `dns_records.MX`.
 - **Para añadir una herramienta:** crear la subclase en `app/tools/`, registrarla en `TOOLS` (`app/tools/__init__.py`) y darle icono y etiquetas en `frontend/src/features/tools/toolMeta.ts`. Si escribe una propiedad nueva del activo, añadirla a `FIELD_META`, y también al `AssetSnapshot` si alguna herramienta necesita leerla.
 
@@ -317,6 +317,7 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 ## Convenciones de Desarrollo
 
 ### Backend (FastAPI / Python)
+- **Capas:** `app/tools` no importa de `app/services` (los servicios sí usan las herramientas). Lo que compartan va en `app/tools` (p. ej. `tools/domains.py`).
 - Rutas tipadas estrictamente mediante esquemas de entrada y salida de Pydantic.
 - Operaciones asíncronas (`async def`) para llamadas a base de datos y endpoints I/O.
 - Todo lo lento o que sale a la red (WHOIS/RDAP, resolución DNS, capturas de pantalla, envío de solicitudes de takedown, comprobaciones periódicas de si el activo sigue en línea) se delega siempre a tareas en segundo plano (`backend/app/workers/`), nunca dentro de la petición HTTP.

@@ -13,9 +13,9 @@ import httpx
 
 from app.core.config import settings as app_settings
 from app.models.asset import AssetType
-from app.services.takedown_service import registrable_domain
 from app.tools import phishing
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+from app.tools.domains import registrable_domain
 
 # Capturas en paralelo (cada una es un contenedor con Chromium: ~1 GB de RAM como máximo).
 CONCURRENCY = 2
