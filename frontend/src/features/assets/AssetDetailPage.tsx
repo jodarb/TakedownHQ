@@ -38,7 +38,7 @@ import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
 import { isActiveRun } from "../tools/toolMeta";
 import { ToolMarker } from "../tools/ToolMarker";
-import type { VpsStatus } from "../tools/VpsMark";
+import type { VpsStatus } from "../tools/vpsStatus";
 
 import { AssetHistory } from "./AssetHistory";
 import { AssetStatusBadge } from "./AssetStatusBadge";

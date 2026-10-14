@@ -25,7 +25,8 @@ import type { VpsRead } from "@/types/vps";
 
 import { ASSET_STATUSES, ASSET_STATUS_META } from "../assets/assetStatuses";
 import { ASSET_TYPE_META } from "../assets/assetTypes";
-import { fieldLabel, SCHEDULE_OPTIONS, toolIcon } from "./toolMeta";
+import { ToolIcon } from "./ToolIcon";
+import { fieldLabel, SCHEDULE_OPTIONS } from "./toolMeta";
 import { VpsSection } from "./VpsSection";
 
 const NO_VPS: VpsRead = {
@@ -327,7 +328,6 @@ function ToolCard({
   onSaved: (tool: ToolRead) => void;
 }) {
   const id = useId();
-  const Icon = toolIcon(tool.key);
   const [form, setForm] = useState<ToolConfigUpdate>(() => ({
     enabled: tool.config.enabled,
     trigger_on_create: tool.config.trigger_on_create,
@@ -372,7 +372,7 @@ function ToolCard({
     <Card>
       <CardHeader className="flex flex-row items-start gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-          <Icon className="size-5" />
+          <ToolIcon toolKey={tool.key} className="size-5" />
         </div>
         <div className="grid min-w-0 flex-1 gap-1.5">
           <CardTitle>{tool.name}</CardTitle>

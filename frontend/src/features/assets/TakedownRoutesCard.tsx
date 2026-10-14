@@ -33,7 +33,7 @@ import type {
 } from "@/types/takedown";
 
 import { ProviderFormDialog } from "../providers/ProviderFormDialog";
-import { toolIcon } from "../tools/toolMeta";
+import { ToolIcon } from "../tools/ToolIcon";
 
 import { ASSET_NATURE_META } from "./assetNatures";
 
@@ -226,8 +226,8 @@ export function TakedownRoutesCard({
                 position={i + 1}
                 first={i === 0}
                 onRegisterDomain={(d) => void registerDomain(d)}
-                onAddProvider={(data) => setProviderForm({ provider: null, data })}
-                onAddToExisting={(id, data) => void addToExisting(id, data)}
+                onAddProvider={(proposal) => setProviderForm({ provider: null, data: proposal })}
+                onAddToExisting={(id, proposal) => void addToExisting(id, proposal)}
               />
             ))}
           </ol>
@@ -400,7 +400,6 @@ function RouteItem({
 /** Herramienta (o el catálogo) con la que se identificó la vía, con su icono. */
 function FoundBy({ source, toolNames }: { source: string; toolNames: Record<string, string> }) {
   const catalog = source === "catalog";
-  const Icon = catalog ? BookUser : toolIcon(source);
   const name = catalog ? "Catálogo" : (toolNames[source] ?? source);
   return (
     <span
@@ -411,7 +410,7 @@ function FoundBy({ source, toolNames }: { source: string; toolNames: Record<stri
           : `Identificada con la herramienta ${name}`
       }
     >
-      <Icon className="size-3" />
+      {catalog ? <BookUser className="size-3" /> : <ToolIcon toolKey={source} className="size-3" />}
       {name}
     </span>
   );

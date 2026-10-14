@@ -53,7 +53,9 @@ export function IocsPage({ clients }: { clients: ClientRead[] }) {
 
   useEffect(() => {
     if (q !== (params.get("q") ?? "")) setFilter("q", q);
-    // Solo al cambiar la búsqueda (con debounce): el resto de filtros ya van a la URL.
+    // Solo al cambiar la búsqueda (con debounce): el resto de filtros ya van a la URL. Con `params`
+    // en las dependencias, cada cambio de filtro volvería a escribir «q» en la URL.
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [q]);
 
   const filters: IocQuery = {

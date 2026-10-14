@@ -9,8 +9,10 @@ import { assetsApi } from "@/services/assets";
 import type { ToolRead, ToolRun } from "@/types/tools";
 
 import { ToolRunBadge } from "./ToolRunBadge";
-import { VpsMark, vpsBlocked, vpsBlockedReason, type VpsStatus } from "./VpsMark";
-import { outputLabel, scheduleLabel, toolIcon, TRIGGER_LABELS } from "./toolMeta";
+import { VpsMark } from "./VpsMark";
+import { vpsBlocked, vpsBlockedReason, type VpsStatus } from "./vpsStatus";
+import { ToolIcon } from "./ToolIcon";
+import { outputLabel, scheduleLabel, TRIGGER_LABELS } from "./toolMeta";
 
 interface AssetToolTileProps {
   assetId: string;
@@ -40,7 +42,6 @@ export function AssetToolTile({
   vps,
   reserveVpsLine = false,
 }: AssetToolTileProps) {
-  const Icon = toolIcon(tool.key);
   const [page, setPage] = useState(0);
   const [run, setRun] = useState<ToolRun | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -91,7 +92,7 @@ export function AssetToolTile({
       <CardContent className="grid grid-cols-1 content-start gap-4 p-4">
         <div className="flex items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
-            <Icon className="size-4" />
+            <ToolIcon toolKey={tool.key} className="size-4" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{tool.name}</p>

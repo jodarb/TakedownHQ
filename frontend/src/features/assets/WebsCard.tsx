@@ -25,13 +25,13 @@ import { assetsApi } from "@/services/assets";
 import type { AssetType } from "@/types/assets";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
+import { VpsMark } from "../tools/VpsMark";
 import {
   DirbusterVpsContext,
-  VpsMark,
   vpsBlocked,
   vpsBlockedReason,
   type VpsStatus,
-} from "../tools/VpsMark";
+} from "../tools/vpsStatus";
 
 import { PhishingAnalysis } from "./PhishingAnalysis";
 import { TlsCertificate } from "./TlsCertificate";

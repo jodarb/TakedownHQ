@@ -35,6 +35,8 @@ export function TlsCertificate({
       </p>
     );
   }
+  // «Emitido hace N días» depende de la hora actual a propósito.
+  // oxlint-disable-next-line react/purity
   const issuedDays = Math.floor((Date.now() - Date.parse(tls.not_before)) / DAY_MS);
   const issuer =
     [tls.issuer_org, tls.issuer_cn].filter(Boolean).join(" · ") || "Emisor desconocido";

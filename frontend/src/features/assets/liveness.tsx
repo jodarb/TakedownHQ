@@ -3,7 +3,7 @@
 import { cn, formatUtc } from "@/lib/utils";
 import type { AssetRead, LivenessState } from "@/types/assets";
 
-export const LIVENESS_META: Record<LivenessState, { label: string; dot: string; text: string }> = {
+const LIVENESS_META: Record<LivenessState, { label: string; dot: string; text: string }> = {
   online: { label: "En línea", dot: "bg-destructive", text: "text-destructive" },
   offline: { label: "Fuera de línea", dot: "bg-success", text: "text-success" },
   unknown: { label: "Sin comprobar", dot: "bg-muted-foreground/50", text: "text-muted-foreground" },

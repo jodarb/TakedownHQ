@@ -1,7 +1,7 @@
 import { formatUtc } from "@/lib/utils";
 import type { AssetPropertyChange } from "@/types/tools";
 
-import { toolIcon } from "./toolMeta";
+import { ToolIcon } from "./ToolIcon";
 
 interface ToolMarkerProps {
   field: string;
@@ -20,14 +20,13 @@ export function ToolMarker({ field, current, changes, toolNames }: ToolMarkerPro
   // También cubre los cambios por clave de un diccionario («dns_records.MX»).
   const last = changes.find((c) => c.field === field || c.field.startsWith(`${field}.`));
   if (!last || (current !== undefined && !sameValue(last.new_value, current))) return null;
-  const Icon = toolIcon(last.tool_key);
   const name = toolNames[last.tool_key] ?? last.tool_key;
   return (
     <span
       className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary"
       title={`Actualizado por ${name} · ${formatUtc(last.changed_at)}`}
     >
-      <Icon className="size-3" />
+      <ToolIcon toolKey={last.tool_key} className="size-3" />
       {name}
     </span>
   );

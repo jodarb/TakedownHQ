@@ -40,8 +40,8 @@ export default function App() {
     const next = new URLSearchParams(onList ? params : undefined);
     if (filter === "all") next.delete("client");
     else next.set("client", filter);
-    const search = next.toString();
-    navigate({ pathname: "/", search: search ? `?${search}` : "" }, { replace: onList });
+    const query = next.toString();
+    navigate({ pathname: "/", search: query ? `?${query}` : "" }, { replace: onList });
   }
 
   return (

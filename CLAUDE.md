@@ -327,6 +327,8 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 - Dependencias: añadir en `requirements.in` y regenerar el lock con `uv pip compile requirements.in --python-version 3.12 -o requirements.txt`. Nunca editar `requirements.txt` a mano.
 
 ### Frontend (React / TypeScript)
+- **Lint:** [Oxlint](https://oxc.rs) (`frontend/.oxlintrc.json`, versión exacta en `package.json`): `docker compose exec frontend npm run lint` debe pasar sin avisos. Se usa Oxlint y no ESLint porque `typescript-eslint` necesita la API de compilador de TypeScript, que TypeScript 7 ya no publica. Reglas clave: `react/rules-of-hooks` y `react/exhaustive-deps` (dependencias que faltan), como errores. Desactivadas a propósito: `exhaustive-effect-dependencies` (los contadores `version`/`refreshKey` se ponen en las dependencias para forzar recargas), `set-state-in-effect` e `incompatible-library` (pensadas para el React Compiler, que no se usa). Para silenciar un caso concreto, `// oxlint-disable-next-line regla` con el motivo encima.
+- **Componentes elegidos al renderizar** (p. ej. el icono de una herramienta): con `ToolIcon` (`features/tools/ToolIcon.tsx`) o `createElement`, no con `const Icon = toolIcon(…)` (la regla `static-components` lo marca). Los ficheros `.tsx` solo exportan componentes (Fast Refresh): helpers, constantes y contextos van en un `.ts` aparte (p. ej. `features/tools/vpsStatus.ts`).
 - TypeScript en modo estricto (`strict: true`). Sin uso de `any`.
 - Los tipos que reflejen contratos de la API deben mantenerse sincronizados con los esquemas Pydantic del backend.
 - Para listados grandes (activos, casos, historial de comprobaciones), utilizar virtualización de filas (TanStack Virtual / Table).
@@ -373,8 +375,10 @@ docker compose up -d --build backend worker beat
 # Tests del backend (backend/tests, pytest)
 docker compose exec backend pytest
 
-# Lint del backend (Ruff)
+# Lint del backend (Ruff) y del frontend (Oxlint) y typecheck
 docker compose exec backend ruff check app tests
+docker compose exec frontend npm run lint
+docker compose exec frontend npm run typecheck
 ```
 
 ### Backend (Desarrollo local sin contenedor de app)
