@@ -23,7 +23,7 @@ Tamaños orientativos: **S** (≤1 día), **M** (2–4 días), **L** (≥1 seman
 ## Fase 1 · Cerrar el ciclo de vida
 
 ### 1.1 Comprobación de vida periódica · M · ✅ Hecho (2026-10-08)
-Implementado como la herramienta `liveness` («¿Sigue en línea?»): ver CLAUDE.md. Pendiente de este bloque: reutilizar la detección de cambios de `web` y el filtro por estado de vida en la lista.
+Implementado como la herramienta `liveness` («¿Sigue en línea?»): ver CLAUDE.md. Filtro por estado de vida en la lista ✅ (2026-10-14, `?liveness=`). Pendiente de este bloque: reutilizar la detección de cambios de `web`.
 
 **Problema:** la programación periódica existe (`tool_configs.schedule_interval_hours` + Celery Beat), pero ninguna herramienta la tiene configurada, y ningún resultado se traduce en un cambio de estado.
 
@@ -63,7 +63,7 @@ Implementado como la herramienta `liveness` («¿Sigue en línea?»): ver CLAUDE
 Muchas herramientas de las fases siguientes producen indicadores, así que la lista de IOCs va antes que ellas.
 
 ### 2.1 Modelo y vista de IOCs · M · ✅ Hecho (2026-10-09)
-Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen IOCs con `source` = herramienta (bloques 3.x y 5).
+Ver «IOCs» en CLAUDE.md. Las herramientas proponen IOCs (2026-10-14): DNS, web (URL raíz, indicadores de kit, destinos de datos, certificado TLS) y dirbuster; el analista los acepta y el avistamiento guarda la herramienta y la ejecución. Ver «IOCs propuestos» en CLAUDE.md.
 
 - **Tabla `iocs`:**
 
@@ -80,7 +80,9 @@ Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen
 - **Marcar como IOC desde la vista del activo:** botón junto a valores técnicos como IPs del hosting, NS, subdominios, URLs finales de las capturas o destinos de formularios. También se pueden añadir a mano.
 - **Página `/iocs`:** lista virtualizada con filtros (tipo, cliente, TLP, compartible, origen) y búsqueda. Desde cada IOC se puede saltar a sus activos.
 
-### 2.2 Exportación e integración · M
+### 2.2 Exportación e integración · M · ✅ Exportación hecha (2026-10-14)
+Ver «Exportación» en «IOCs» de CLAUDE.md: CSV, STIX 2.1 y MISP con los filtros de `/iocs`, solo compartibles y con TLP hasta el elegido (RED nunca). **Pendiente:** envío directo a MISP y OpenCTI, y exportar una selección.
+
 - **Exportar** la selección o los filtros a:
   - **STIX 2.1**: bundle con `indicator` y `observed-data`, para OpenCTI;
   - **MISP**: evento JSON con atributos y etiquetas TLP;
@@ -95,7 +97,7 @@ Ver «IOCs» en CLAUDE.md. Queda para más adelante que las herramientas generen
 ## Fase 3 · Análisis del phishing (contenido)
 
 ### 3.1 Formularios y destinos de los datos · L · ✅ Hecho en parte (2026-10-09)
-- **Hecho:** formularios, campos sensibles, destinos de los datos, dominios de terceros e indicadores de kit, con botón IOC en cada hallazgo. **No se crean IOCs automáticamente**, por decisión del usuario. Ver «Capturas web» en CLAUDE.md.
+- **Hecho:** formularios, campos sensibles, destinos de los datos, dominios de terceros e indicadores de kit, con botón IOC en cada hallazgo. **No se crean IOCs automáticamente**, por decisión del usuario: los indicadores y destinos aparecen como «IOCs propuestos» (2026-10-14) para aceptarlos. Ver «Capturas web» en CLAUDE.md.
 - **Pendiente:**
   - envío de prueba con datos ficticios;
   - detección de la marca suplantada;

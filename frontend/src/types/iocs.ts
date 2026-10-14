@@ -90,3 +90,35 @@ export interface IocQuery {
   limit?: number;
   offset?: number;
 }
+
+/** schemas/ioc.py → ExportFormat */
+export type ExportFormat = "csv" | "stix" | "misp";
+
+/** schemas/ioc.py → ExportTlp: TLP máximo de una exportación (RED no se exporta nunca). */
+export type ExportTlp = Exclude<Tlp, "red">;
+
+/** schemas/ioc.py → IocExportSummary */
+export interface IocExportSummary {
+  matching: number;
+  exportable: number;
+  excluded_not_shareable: number;
+  excluded_tlp: number;
+  /** Exportables sin equivalente en STIX 2.1 (Telegram, carteras, teléfonos, otros). */
+  stix_unsupported: number;
+}
+
+/** schemas/ioc.py → IocSuggestion: valor encontrado por una herramienta, aún sin marcar. */
+export interface IocSuggestion {
+  type: IocType;
+  value: string;
+  context: string;
+  /** Clave de la herramienta de origen. */
+  source: string;
+  tool_run_id: string | null;
+}
+
+/** schemas/ioc.py → IocKey */
+export interface IocKey {
+  type: IocType;
+  value: string;
+}

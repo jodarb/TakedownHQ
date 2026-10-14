@@ -15,12 +15,14 @@ from app.schemas.asset import (
     AssetSubdomains,
 )
 from app.schemas.evidence import EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, EvidenceRead
+from app.schemas.ioc import IocSuggestion, IocSuggestionAccept, IocSuggestionAcceptResult
 from app.schemas.takedown import TakedownRoutes
 from app.schemas.tool import AssetPropertyChangeRead, ToolRunCreate, ToolRunPage, ToolRunRead
 from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
 from app.services import (
     asset_service,
     evidence_service,
+    ioc_suggestion_service,
     takedown_service,
     tool_service,
     web_capture_service,
@@ -45,6 +47,11 @@ async def list_assets(
     # Alias: `status` ya es el módulo de códigos HTTP de FastAPI en este archivo.
     asset_status: AssetStatus | None = Query(default=None, alias="status"),
     q: str | None = Query(default=None, max_length=200),
+    liveness: str | None = Query(
+        default=None,
+        pattern="^(" + "|".join(asset_service.LIVENESS_FILTERS) + ")$",
+        description="Estado de vida (online, offline, unknown) o «unchecked» (sin comprobar)",
+    ),
     limit: int = Query(default=500, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -56,6 +63,7 @@ async def list_assets(
         type=type,
         status=asset_status,
         q=q.strip() if q else None,
+        liveness=liveness,
         limit=limit,
         offset=offset,
     )
@@ -258,3 +266,23 @@ async def upload_asset_evidence(
     except evidence_service.EmptyEvidenceError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     return EvidenceRead.model_validate(evidence)
+
+
+@router.get("/{asset_id}/ioc-suggestions", response_model=list[IocSuggestion])
+async def list_ioc_suggestions(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[IocSuggestion]:
+    """IOCs propuestos: lo que han encontrado las herramientas y aún no está marcado."""
+    asset = await _get_asset_or_404(asset_id, db)
+    return await ioc_suggestion_service.suggestions(db, asset)
+
+
+@router.post("/{asset_id}/ioc-suggestions/accept", response_model=IocSuggestionAcceptResult)
+async def accept_ioc_suggestions(
+    asset_id: uuid.UUID, data: IocSuggestionAccept, db: AsyncSession = Depends(get_db)
+) -> IocSuggestionAcceptResult:
+    """Marca como IOC las propuestas indicadas (o todas), con su herramienta de origen."""
+    asset = await _get_asset_or_404(asset_id, db)
+    keys = None if data.items is None else {(k.type.value, k.value) for k in data.items}
+    marked = await ioc_suggestion_service.accept(db, asset, keys)
+    return IocSuggestionAcceptResult(marked=marked)

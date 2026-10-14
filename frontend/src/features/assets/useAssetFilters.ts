@@ -4,15 +4,16 @@ import { useSearchParams } from "react-router";
 import type { ClientFilter } from "../clients/ClientsSidebar";
 import { ASSET_STATUSES } from "./assetStatuses";
 import { ASSET_TYPES } from "./assetTypes";
+import { LIVENESS_FILTER_VALUES } from "./livenessFilters";
 
-type FilterKey = "client" | "type" | "status" | "q";
+type FilterKey = "client" | "type" | "status" | "liveness" | "q";
 
 function oneOf<T extends string>(value: string | null, allowed: readonly T[]): T | undefined {
   return allowed.find((v) => v === value);
 }
 
 /**
- * Filtros de la lista de activos guardados en la URL (?client=&type=&status=&q=), para que
+ * Filtros de la lista de activos guardados en la URL (?client=&type=&status=&liveness=&q=), para que
  * se conserven al volver desde el detalle y se puedan compartir.
  */
 export function useAssetFilters() {
@@ -39,6 +40,7 @@ export function useAssetFilters() {
     client: (params.get("client") ?? "all") as ClientFilter,
     type: oneOf(params.get("type"), ASSET_TYPES),
     status: oneOf(params.get("status"), ASSET_STATUSES),
+    liveness: oneOf(params.get("liveness"), LIVENESS_FILTER_VALUES),
     q: params.get("q") ?? "",
     update,
   };

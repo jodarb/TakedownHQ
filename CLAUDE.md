@@ -46,7 +46,7 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
   - En el detalle, la caja va debajo del ciclo de vida: formulario de subida y listado con scroll propio. No hay edición ni borrado.
 - **Vistas (react-router):**
   - Barra lateral (en la lista y en el detalle): arriba, **alta rápida de activo** (`features/assets/QuickAssetForm.tsx`: solo tipo y valor; se asigna al cliente seleccionado y abre el detalle del activo creado); debajo, alta y listado de clientes. El alta completa sigue en el botón «Nuevo activo» de la lista.
-  - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&q=`), así que se conservan al volver del detalle y se pueden compartir.
+  - `/`: lista de activos. Los filtros van en la URL (`?client=&type=&status=&liveness=&q=`), así que se conservan al volver del detalle y se pueden compartir. `liveness` filtra por el resultado de «¿Sigue en línea?»: `online`, `offline`, `unknown` (no se pudo comprobar) o `unchecked` (nunca comprobado; `asset_service.LIVENESS_FILTERS`).
   - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial.
   - `/iocs`: lista de IOCs (ver «IOCs»).
 - **Tipos de activo:** de momento solo se pueden dar de alta **`domain` y `url`** (`ENABLED_ASSET_TYPES` en `models/asset.py` y `ASSET_TYPES` en `features/assets/assetTypes.ts`; `AssetCreate` rechaza el resto). Se irán habilitando uno a uno. Los demás (`ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`) siguen en el enum, en la BD y en el código (normalizadores, vías de plataforma, Hosting para IPs), ocultos. Para habilitar uno: añadirlo a las dos listas y revisar su lógica.
@@ -115,10 +115,21 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
     - los hallazgos del análisis de phishing de la caja «Webs»: indicadores de kit, destinos de los datos y dominios de terceros;
     - los dominios hermanos del certificado TLS.
     
-    En ningún sitio más, por decisión deliberada: se irá ampliando poco a poco. Las herramientas no crean IOCs. Si ya está marcado, muestra su TLP.
+    En ningún sitio más, por decisión deliberada: se irá ampliando poco a poco. Si ya está marcado, muestra su TLP.
   - Caja «IOCs» del activo (`AssetIocsCard`): lista de los marcados, en cuántos otros activos aparece cada uno y desmarcar. Sin alta manual.
   - Página `/iocs` (`IocsPage`): lista virtualizada con filtros en la URL; cada IOC se edita en un diálogo con sus avistamientos.
-- **Pendiente** (`docs/PLAN.md`, 2.2): exportar a STIX 2.1, MISP y CSV, y envío directo a MISP/OpenCTI. Las herramientas aún no generan IOCs (lo harán las de análisis de contenido, TLS y dirbuster).
+- **IOCs propuestos** (`services/ioc_suggestion_service.py`, `GET /assets/{id}/ioc-suggestions`, caja `IocSuggestionsCard` del detalle): lo que han encontrado las herramientas y aún no está marcado en el activo. **Las herramientas no crean IOCs: los proponen y el analista los acepta**, uno a uno o todos (`POST …/ioc-suggestions/accept`, con `items` o sin él). Se calculan al consultarse, con el mismo contexto que los botones «IOC»:
+  - DNS: IPs de los registros A y AAAA;
+  - Web (última captura de cada web y ruta): URL raíz del dominio, indicadores de kit, destinos de los datos y dominios hermanos del certificado;
+  - Dirbuster: archivos (posibles kits) y paneles.
+
+  No se proponen los dominios de terceros a los que llama la página (casi siempre CDNs y servicios legítimos). Al aceptar, el servidor recalcula las propuestas y marca solo las que coinciden: el avistamiento guarda la herramienta (`source`) y la ejecución (`tool_run_id`) de origen, que el cliente no puede fijar. Se marcan con TLP:AMBER.
+- **Exportación** (`services/ioc_export.py`, `GET /iocs/export?format=csv|stix|misp&max_tlp=…` con los filtros de la lista; `GET /iocs/export/summary` dice cuántos saldrían; botón «Exportar» de `/iocs`, `IocExportDialog`):
+  - **Qué sale:** solo los IOCs compartibles y con TLP hasta `max_tlp` (`clear`, `green` o `amber`, por defecto `amber`); **TLP:RED nunca**. No salen las notas ni los activos o clientes en que se vieron: son datos internos.
+  - **CSV:** `type, value, tlp, confidence, tags, first_seen, last_seen, sightings`, con BOM para Excel. Los valores que empiezan por `=`, `@`, `+` o `-` se prefijan con `'` (inyección de fórmulas: vienen de webs maliciosas), salvo los números con signo (teléfonos, chats de Telegram).
+  - **STIX 2.1** (librería `stix2`, para OpenCTI): por IOC, el observable, un `indicator` con su patrón, un `observed-data` (primera y última vez, número de avistamientos) y la relación `based-on`; marcas TLP 1.0 de STIX (CLEAR → WHITE), confianza 15/50/85 e identidad «TakedownHQ». IDs deterministas: reimportar actualiza en vez de duplicar. Telegram, carteras, teléfonos y «otro» no tienen objeto en STIX y solo salen en CSV y MISP. Comprobado contra los esquemas JSON oficiales de OASIS.
+  - **MISP:** evento JSON de importación sin publicar y con distribución «solo tu organización», con el TLP más restrictivo de sus atributos; un atributo por IOC (`domain`, `url`, `ip-dst`, `email`, `sha256`, `phone-number` y `text` para el resto), con etiqueta `tlp:…` y las del IOC. UUID de atributo determinista. Comprobado con PyMISP.
+- **Pendiente** (`docs/PLAN.md`, 2.2): envío directo a MISP/OpenCTI (con URL y clave en `.env`) y exportar una selección (hoy, los filtros).
 
 ### Capturas web
 
@@ -150,7 +161,7 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
   - **Destinos de los datos:** formularios que envían a otro sitio y peticiones POST/PUT a terceros; también lista los dominios de terceros a los que llama la página.
   - **Dónde se guarda:** en `web_captures.analysis`.
   - **En la UI** (`PhishingAnalysis`, dentro de cada host de la caja «Webs»): qué datos pide, indicadores de kit y destinos de los datos, cada uno con su botón IOC. Formularios y terceros van plegados.
-  - **No crea IOCs ni activos automáticamente:** decide el analista.
+  - **No crea IOCs ni activos automáticamente:** decide el analista. Sus hallazgos salen en «IOCs propuestos» (ver «IOCs»).
 - **Certificado TLS** (en cada visita completa):
   - **Obtención:** el contenedor (`_tls` en `capture/runner/capture.py`) abre su propia conexión TLS al puerto 443 del host, con SNI y sin validar. Solo a IPs públicas.
   - **Por qué una conexión propia:** Playwright no expone los SAN. El certificado se decodifica con `cryptography`.

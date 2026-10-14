@@ -34,6 +34,7 @@ import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
 import { AssetIocsCard } from "../iocs/AssetIocsCard";
 import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
+import { IocSuggestionsCard } from "../iocs/IocSuggestionsCard";
 import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
 import { isActiveRun } from "../tools/toolMeta";
@@ -588,6 +589,14 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 assetId={asset.id}
                 iocs={iocs}
                 onChange={() => setIocsVersion((v) => v + 1)}
+              />
+
+              {/* IOCs propuestos por las herramientas (se aceptan a mano) */}
+              <IocSuggestionsCard
+                assetId={asset.id}
+                reloadKey={`${version}-${iocsVersion}`}
+                toolNames={toolNames}
+                onAccepted={() => setIocsVersion((v) => v + 1)}
               />
             </div>
 

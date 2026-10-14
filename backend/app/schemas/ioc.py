@@ -1,3 +1,4 @@
+import enum
 import re
 import uuid
 from datetime import datetime
@@ -120,3 +121,51 @@ class IocRead(BaseModel):
 class IocPage(BaseModel):
     total: int
     items: list[IocRead]
+
+
+class ExportFormat(str, enum.Enum):
+    CSV = "csv"
+    STIX = "stix"
+    MISP = "misp"
+
+
+class ExportTlp(str, enum.Enum):
+    """TLP máximo de una exportación. RED no se exporta nunca."""
+
+    CLEAR = "clear"
+    GREEN = "green"
+    AMBER = "amber"
+
+
+class IocExportSummary(BaseModel):
+    matching: int
+    exportable: int
+    excluded_not_shareable: int
+    excluded_tlp: int
+    stix_unsupported: int
+
+
+class IocSuggestion(BaseModel):
+    """Valor que ha encontrado una herramienta en el activo y que aún no está marcado como IOC."""
+
+    type: IocType
+    value: str
+    context: str
+    # Herramienta y ejecución de origen (quedan en el avistamiento al aceptarlo).
+    source: str
+    tool_run_id: uuid.UUID | None = None
+
+
+class IocKey(BaseModel):
+    type: IocType
+    value: str
+
+
+class IocSuggestionAccept(BaseModel):
+    """Propuestas que se aceptan; sin `items`, todas."""
+
+    items: list[IocKey] | None = Field(default=None, max_length=1000)
+
+
+class IocSuggestionAcceptResult(BaseModel):
+    marked: int

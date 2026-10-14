@@ -131,6 +131,9 @@ export interface AssetRead {
 /** models/asset.py → Liveness */
 export type LivenessState = "online" | "offline" | "unknown";
 
+/** Filtro de la lista: un estado de vida o «unchecked» (nunca comprobado). */
+export type LivenessFilter = LivenessState | "unchecked";
+
 /** schemas/asset.py → HostingEntry: una IP del dominio. */
 export interface HostingEntry {
   ip: string;
@@ -166,6 +169,7 @@ export interface AssetQuery {
   type?: AssetType;
   status?: AssetStatus;
   q?: string;
+  liveness?: LivenessFilter;
   limit?: number;
   offset?: number;
 }

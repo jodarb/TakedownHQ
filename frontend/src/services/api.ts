@@ -1,6 +1,6 @@
 import type { HealthResponse } from "@/types/api";
 
-const API_BASE = "/api/v1";
+export const API_BASE = "/api/v1";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -13,7 +13,7 @@ export class ApiError extends Error {
 }
 
 /** Extrae el `detail` de FastAPI (texto o lista de errores de validación de Pydantic). */
-async function errorMessage(res: Response): Promise<string> {
+export async function errorMessage(res: Response): Promise<string> {
   try {
     const body: unknown = await res.json();
     if (typeof body === "object" && body !== null && "detail" in body) {

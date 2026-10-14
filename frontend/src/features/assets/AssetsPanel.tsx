@@ -18,6 +18,7 @@ import { AssetFormDialog } from "./AssetFormDialog";
 import { AssetsTable } from "./AssetsTable";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
+import { LIVENESS_FILTERS } from "./livenessFilters";
 import { useAssetFilters } from "./useAssetFilters";
 import { useAssets } from "./useAssets";
 
@@ -30,7 +31,7 @@ interface AssetsPanelProps {
 }
 
 export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
-  const { client: clientFilter, type, status, q: urlQuery, update } = useAssetFilters();
+  const { client: clientFilter, type, status, liveness, q: urlQuery, update } = useAssetFilters();
   const [query, setQuery] = useState(urlQuery);
   const [version, setVersion] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -49,6 +50,7 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
       unassigned: clientFilter === "unassigned",
       type,
       status,
+      liveness,
       q,
     },
     version,
@@ -103,6 +105,19 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
             {ASSET_STATUSES.map((s) => (
               <SelectItem key={s} value={s}>
                 {ASSET_STATUS_META[s].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={liveness ?? ALL} onValueChange={(v) => update({ liveness: v })}>
+          <SelectTrigger className="w-48" aria-label="Filtrar por estado de vida">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>En línea o no: todos</SelectItem>
+            {LIVENESS_FILTERS.map((f) => (
+              <SelectItem key={f.value} value={f.value}>
+                {f.label}
               </SelectItem>
             ))}
           </SelectContent>

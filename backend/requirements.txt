@@ -8,6 +8,8 @@ annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
+antlr4-python3-runtime==4.13.2
+    # via stix2-patterns
 anyio==4.15.1
     # via
     #   httpx
@@ -23,6 +25,9 @@ certifi==2026.7.22
     # via
     #   httpcore
     #   httpx
+    #   requests
+charset-normalizer==3.5.2
+    # via requests
 click==8.5.0
     # via
     #   celery
@@ -56,6 +61,7 @@ idna==3.20
     # via
     #   anyio
     #   httpx
+    #   requests
 iniconfig==2.3.1
     # via pytest
 kombu==5.6.2
@@ -99,14 +105,20 @@ python-dotenv==1.2.4
     #   uvicorn
 python-multipart==0.0.32
     # via -r requirements.in
+pytz==2026.5
+    # via stix2
 pyyaml==6.0.3
     # via uvicorn
 redis==6.4.0
     # via
     #   -r requirements.in
     #   kombu
+requests==2.34.2
+    # via stix2
 ruff==0.17.0
     # via -r requirements.in
+simplejson==4.2.0
+    # via stix2
 six==1.17.0
     # via python-dateutil
 sqlalchemy==2.1.4
@@ -115,6 +127,10 @@ sqlalchemy==2.1.4
     #   alembic
 starlette==1.7.0
     # via fastapi
+stix2==3.0.2
+    # via -r requirements.in
+stix2-patterns==2.1.2
+    # via stix2
 typing-extensions==4.16.0
     # via
     #   alembic
@@ -137,6 +153,8 @@ tzdata==2026.5
     # via kombu
 tzlocal==5.4.4
     # via celery
+urllib3==2.8.0
+    # via requests
 uvicorn==0.54.0
     # via -r requirements.in
 uvloop==0.23.0

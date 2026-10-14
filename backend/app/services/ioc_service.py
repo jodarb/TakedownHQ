@@ -1,7 +1,8 @@
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -60,10 +61,16 @@ async def get_ioc(db: AsyncSession, ioc_id: uuid.UUID) -> Ioc | None:
 
 
 async def mark(
-    db: AsyncSession, data: IocCreate, *, source: str = "manual", tool_run_id: uuid.UUID | None = None
-) -> Ioc:
+    db: AsyncSession,
+    data: IocCreate,
+    *,
+    source: str = "manual",
+    tool_run_id: uuid.UUID | None = None,
+    commit: bool = True,
+) -> Ioc | None:
     """Crea el IOC o reutiliza el existente (mismo tipo y valor) y anota el avistamiento en el
-    activo. Las propiedades de un IOC existente (TLP, confianza…) no se pisan: se editan aparte."""
+    activo. Las propiedades de un IOC existente (TLP, confianza…) no se pisan: se editan aparte.
+    Con `commit=False` (varios en una transacción) no confirma ni devuelve el IOC."""
     now = datetime.now(UTC)
     ioc = (
         await db.execute(select(Ioc).where(Ioc.type == data.type.value, Ioc.value == data.value))
@@ -109,8 +116,11 @@ async def mark(
         else:
             sighting.last_seen = now
             sighting.context = data.context or sighting.context
+    if not commit:
+        await db.flush()
+        return None
     await db.commit()
-    return await get_ioc(db, ioc.id)  # type: ignore[return-value]
+    return await get_ioc(db, ioc.id)
 
 
 async def unmark(db: AsyncSession, ioc_id: uuid.UUID, asset_id: uuid.UUID) -> None:
@@ -151,8 +161,11 @@ async def delete(db: AsyncSession, ioc: Ioc) -> None:
     await db.commit()
 
 
-async def list_iocs(
-    db: AsyncSession,
+# Máximo de IOCs en una exportación.
+EXPORT_MAX = 50_000
+
+
+def _conditions(
     *,
     type: str | None = None,
     tlp: str | None = None,
@@ -160,10 +173,8 @@ async def list_iocs(
     client_id: uuid.UUID | None = None,
     asset_id: uuid.UUID | None = None,
     q: str | None = None,
-    limit: int = 200,
-    offset: int = 0,
-) -> tuple[int, list[Ioc]]:
-    conditions = []
+) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = []
     if type:
         conditions.append(Ioc.type == type)
     if tlp:
@@ -185,6 +196,14 @@ async def list_iocs(
     if q:
         pattern = f"%{q}%"
         conditions.append(or_(Ioc.value.ilike(pattern), Ioc.notes.ilike(pattern)))
+    return conditions
+
+
+async def list_iocs(
+    db: AsyncSession, *, limit: int = 200, offset: int = 0, **filters: Any
+) -> tuple[int, list[Ioc]]:
+    """Página de IOCs con los filtros de `_conditions`."""
+    conditions = _conditions(**filters)
     total = await db.scalar(select(func.count()).select_from(Ioc).where(*conditions)) or 0
     result = await db.execute(
         _with_sightings()
@@ -194,3 +213,14 @@ async def list_iocs(
         .offset(offset)
     )
     return total, list(result.scalars().all())
+
+
+async def list_for_export(db: AsyncSession, **filters: Any) -> list[Ioc]:
+    """Todos los IOCs que cumplen los filtros (hasta EXPORT_MAX), para exportarlos."""
+    result = await db.execute(
+        _with_sightings()
+        .where(*_conditions(**filters))
+        .order_by(Ioc.type, Ioc.value)
+        .limit(EXPORT_MAX)
+    )
+    return list(result.scalars().all())

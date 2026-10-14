@@ -20,7 +20,10 @@ type Filters = Omit<AssetQuery, "limit" | "offset">;
  * Carga paginada (scroll infinito) de activos. Cambiar `refreshKey` recarga desde el
  * principio (p. ej. tras crear, editar o eliminar).
  */
-export function useAssets({ client_id, unassigned, type, status, q }: Filters, refreshKey: unknown) {
+export function useAssets(
+  { client_id, unassigned, type, status, liveness, q }: Filters,
+  refreshKey: unknown,
+) {
   const [state, setState] = useState<State>(INITIAL);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -32,7 +35,16 @@ export function useAssets({ client_id, unassigned, type, status, q }: Filters, r
       setState((s) => ({ ...s, loading: true, error: null }));
       try {
         const page = await assetsApi.list(
-          { client_id, unassigned, type, status, q: q || undefined, offset, limit: PAGE_SIZE },
+          {
+            client_id,
+            unassigned,
+            type,
+            status,
+            liveness,
+            q: q || undefined,
+            offset,
+            limit: PAGE_SIZE,
+          },
           controller.signal,
         );
         setState((s) => ({
@@ -50,7 +62,7 @@ export function useAssets({ client_id, unassigned, type, status, q }: Filters, r
         }));
       }
     },
-    [client_id, unassigned, type, status, q],
+    [client_id, unassigned, type, status, liveness, q],
   );
 
   useEffect(() => {

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Crosshair, Loader2, Search } from "lucide-react";
+import { Crosshair, Download, Loader2, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -19,6 +20,7 @@ import type { ClientRead } from "@/types/clients";
 import type { Ioc, IocQuery, IocType, Tlp } from "@/types/iocs";
 
 import { IocDialog } from "./IocDialog";
+import { IocExportDialog } from "./IocExportDialog";
 import { IOC_DEFANG_TYPES, IOC_TYPE_LABELS, IOC_TYPES, TLP_META, TLPS } from "./iocMeta";
 
 const ALL = "all";
@@ -43,6 +45,7 @@ export function IocsPage({ clients }: { clients: ClientRead[] }) {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<Ioc | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   function setFilter(key: string, value: string | undefined) {
     const next = new URLSearchParams(params);
@@ -153,6 +156,10 @@ export function IocsPage({ clients }: { clients: ClientRead[] }) {
             { value: "false", label: "No compartibles" },
           ]}
         />
+        <Button variant="outline" onClick={() => setExporting(true)} disabled={total === 0}>
+          <Download className="size-4" />
+          Exportar
+        </Button>
       </div>
 
       {error && <p className="p-4 text-sm text-destructive">{error}</p>}
@@ -231,6 +238,8 @@ export function IocsPage({ clients }: { clients: ClientRead[] }) {
           </div>
         </div>
       </div>
+
+      <IocExportDialog open={exporting} onOpenChange={setExporting} filters={filters} />
 
       <IocDialog
         ioc={selected}

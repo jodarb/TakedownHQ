@@ -5,13 +5,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.models.asset import Asset, AssetStatus, AssetType
+from app.models.asset import Asset, AssetStatus, AssetType, Liveness
 from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
 from app.models.client import Client
 from app.models.tool import ToolTrigger
 from app.schemas.asset import AssetCreate, AssetPatch, AssetStatusUpdate, AssetUpdate
 from app.services import tool_service
 from app.services.exceptions import ConflictError
+
+# Filtro de estado de vida: los valores de Liveness y «sin comprobar» (nunca se ha ejecutado).
+LIVENESS_UNCHECKED = "unchecked"
+LIVENESS_FILTERS = [*(v.value for v in Liveness), LIVENESS_UNCHECKED]
 
 
 def _filtered(
@@ -22,6 +26,7 @@ def _filtered(
     type: AssetType | None,
     status: AssetStatus | None,
     q: str | None,
+    liveness: str | None = None,
 ) -> Select:
     if unassigned:
         stmt = stmt.where(Asset.client_id.is_(None))
@@ -31,6 +36,10 @@ def _filtered(
         stmt = stmt.where(Asset.type == type)
     if status is not None:
         stmt = stmt.where(Asset.status == status)
+    if liveness == LIVENESS_UNCHECKED:
+        stmt = stmt.where(Asset.liveness_state.is_(None))
+    elif liveness is not None:
+        stmt = stmt.where(Asset.liveness_state == liveness)
     if q:
         pattern = f"%{q}%"
         stmt = stmt.where(
@@ -50,6 +59,7 @@ async def list_assets(
     type: AssetType | None = None,
     status: AssetStatus | None = None,
     q: str | None = None,
+    liveness: str | None = None,
     limit: int = 500,
     offset: int = 0,
 ) -> tuple[int, list[Asset]]:
@@ -59,6 +69,7 @@ async def list_assets(
         "type": type,
         "status": status,
         "q": q,
+        "liveness": liveness,
     }
     total = await db.scalar(_filtered(select(func.count()).select_from(Asset), **filters)) or 0
     result = await db.execute(

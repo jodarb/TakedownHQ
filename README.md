@@ -40,7 +40,7 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
   - Registrador, hosting/CDN, DNS, registro del TLD y listas de bloqueo, con sus canales de abuso.
   - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.
 - **Catálogo de proveedores:** canales de denuncia y reglas para reconocerlos (IANA ID, ASN, sufijos de NS/MX/host, plataforma, TLD). Los proveedores descubiertos se añaden con un clic desde las vías.
-- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio, los hallazgos del análisis de phishing y los dominios hermanos del certificado. Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**. La exportación a MISP y OpenCTI está en la hoja de ruta.
+- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio, los hallazgos del análisis de phishing y los dominios hermanos del certificado. Lo que encuentran las herramientas aparece como **IOCs propuestos** en el detalle del activo, para aceptarlo con un clic (nunca se marcan solos). Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**, desde donde se **exportan** a CSV, STIX 2.1 (OpenCTI) o MISP: solo los compartibles y con TLP que lo permita. El envío directo a MISP y OpenCTI está en la hoja de ruta.
 - **Evidencias:** ficheros con título y nota por activo (hasta 50 MB, con SHA-256). Se descargan siempre como adjunto, nunca se abren en el navegador.
 
 ## Hoja de ruta
@@ -49,7 +49,7 @@ El plan de trabajo está en [docs/PLAN.md](docs/PLAN.md):
 
 1. ✅ Comprobación de vida periódica, con sugerencia de «Retirado» o «Reactivado».
 2. ✅ Operador del registro del TLD.
-3. IOCs: ✅ marcado y vista; pendiente la exportación a MISP y OpenCTI.
+3. IOCs: ✅ marcado, vista, propuestas de las herramientas y exportación (CSV, STIX 2.1, MISP); pendiente el envío directo a MISP y OpenCTI.
 4. ✅ Análisis de formularios y destinos de los datos del phishing (en parte).
 5. ✅ Certificado TLS.
 6. Reputación en listas de bloqueo.
