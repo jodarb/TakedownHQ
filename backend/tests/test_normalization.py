@@ -86,7 +86,7 @@ def test_fecha_whois_en_el_futuro_se_rechaza():
 
 def test_fecha_sin_zona_horaria_se_rechaza():
     with pytest.raises(ValidationError, match="zona horaria"):
-        AssetCreate(type=AssetType.DOMAIN, value="ejemplo.com", detected_at=datetime(2026, 1, 1))
+        AssetCreate(type=AssetType.DOMAIN, value="ejemplo.com", detected_at=datetime(2026, 1, 1))  # noqa: DTZ001
 
 
 def test_campos_de_texto_vacios_quedan_a_none():

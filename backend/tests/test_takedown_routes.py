@@ -262,7 +262,8 @@ async def test_dominio_que_no_resuelve(catalog):
 
 
 async def test_listas_de_bloqueo_al_final_y_complementarias(catalog):
-    catalog.append(provider("Safe Browsing", ["blocklist"], {}, [{"kind": "form", "value": "https://sb.example", "label": ""}]))
+    form = {"kind": "form", "value": "https://sb.example", "label": ""}
+    catalog.append(provider("Safe Browsing", ["blocklist"], {}, [form]))
     result = await routes_for(None, domain())
     last = result.routes[-1]
     assert last.kind == "blocklist"

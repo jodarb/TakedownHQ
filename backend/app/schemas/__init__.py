@@ -21,9 +21,9 @@ from app.schemas.tool import (
 
 __all__ = [
     "AssetCreate",
-    "AssetPropertyChangeRead",
     "AssetPage",
     "AssetPatch",
+    "AssetPropertyChangeRead",
     "AssetRead",
     "AssetStatusChangeRead",
     "AssetStatusUpdate",

@@ -28,7 +28,7 @@ from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchR
 from app.schemas.takedown import TakedownChannel, TakedownContext, TakedownRoute, TakedownRoutes
 from app.services import provider_service
 from app.tools.domains import registrable_domain
-from app.tools.providers import ICANN_COMPLAINT, IANA_TLD_PREFIX, Channel, iana_tld_page
+from app.tools.providers import IANA_TLD_PREFIX, ICANN_COMPLAINT, Channel, iana_tld_page
 
 # Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden.
 RECENT_DAYS = 90
@@ -225,20 +225,18 @@ class Catalog:
 
 def _channels(provider: Provider | None, *extra: TakedownChannel) -> list[TakedownChannel]:
     """Canales del catálogo (preferidos primero) seguidos de los obtenidos por RDAP, sin repetir."""
-    result: list[TakedownChannel] = []
     seen: set[str] = set()
     catalog = sorted((provider.channels if provider else []), key=lambda c: not c.get("preferred"))
-    for c in catalog:
-        result.append(
-            TakedownChannel(
-                kind=c["kind"],
-                value=c["value"],
-                label=c.get("label") or f"Canal de {provider.name}",  # type: ignore[union-attr]
-                preferred=bool(c.get("preferred")),
-            )
+    result = [
+        TakedownChannel(
+            kind=c["kind"],
+            value=c["value"],
+            label=c.get("label") or f"Canal de {provider.name}",  # type: ignore[union-attr]
+            preferred=bool(c.get("preferred")),
         )
-    for c in extra:
-        result.append(c)
+        for c in catalog
+    ]
+    result += extra
     unique = []
     for c in result:
         if c.value.lower() not in seen:
@@ -347,7 +345,7 @@ def _hosting_routes(
     hosting = asset.hosting or []
     infra = {ProviderKind.CDN, ProviderKind.HOSTING, ProviderKind.PLATFORM}
     hosting_first = nature in (AssetNature.COMPROMISED, AssetNature.PLATFORM_ABUSE)
-    cdn_rank = 1 if hosting_first or nature is None and asset.type == AssetType.IP else 2
+    cdn_rank = 1 if hosting_first or (nature is None and asset.type == AssetType.IP) else 2
     host_rank = 1 if hosting_first or asset.type == AssetType.IP else 3 if nature else 2
 
     groups: dict[str, dict[str, Any]] = {}

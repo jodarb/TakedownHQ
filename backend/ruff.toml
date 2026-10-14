@@ -1,0 +1,42 @@
+# Configuración de Ruff del proyecto (backend y, vía `extend`, capture/). Versión fijada en
+# requirements.in: las reglas por defecto cambian entre versiones.
+#   docker compose exec backend ruff check app tests
+line-length = 100
+target-version = "py312"
+# Migraciones ya aplicadas: no se reescriben.
+extend-exclude = ["alembic/versions"]
+
+[lint]
+select = [
+    "E", "W", "F",  # pycodestyle y pyflakes
+    "I",            # orden de imports
+    "B",            # bugbear: errores probables
+    "UP",           # sintaxis moderna de Python
+    "SIM", "C4", "PIE", "PERF", "FURB", "RUF",
+    "ASYNC",        # bloqueos dentro de funciones async
+    "DTZ",          # datetimes sin zona horaria
+    "BLE",          # `except Exception` sin justificar
+    "LOG", "G",     # uso de logging
+]  # fmt: skip
+ignore = [
+    # `str, Enum` → `StrEnum` cambia str() de los enums que se guardan en la BD y viajan en la API.
+    "UP042",
+    # Tipografía española intencionada en textos, docstrings y comentarios («», −, …).
+    "RUF001", "RUF002", "RUF003",
+    # `re.I` → `re.IGNORECASE`: solo alarga las listas de expresiones regulares.
+    "FURB167",
+    # Ternario en vez de if/else aunque quede largo o pierda el comentario de una rama.
+    "SIM108",
+]  # fmt: skip
+
+[lint.pycodestyle]
+# Se parte el código a 100 (line-length), pero solo se avisa a partir de 120: hay textos y
+# comentarios en español que no ganan nada partidos.
+max-line-length = 120
+
+[lint.flake8-bugbear]
+# Dependencias de FastAPI en los valores por defecto: es su uso previsto, no un error (B008).
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body", "fastapi.File",
+    "fastapi.Form",
+]  # fmt: skip

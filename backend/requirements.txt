@@ -105,6 +105,8 @@ redis==6.4.0
     # via
     #   -r requirements.in
     #   kombu
+ruff==0.17.0
+    # via -r requirements.in
 six==1.17.0
     # via python-dateutil
 sqlalchemy==2.1.4

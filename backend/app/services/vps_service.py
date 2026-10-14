@@ -206,7 +206,7 @@ async def _launcher(
     path: str,
     *,
     json: dict[str, Any] | None = None,
-    timeout: httpx.Timeout,
+    timeout: httpx.Timeout,  # noqa: ASYNC109  (es el de httpx, por fases: conexión y lectura)
     quiet: bool = False,
 ) -> dict[str, Any]:
     try:

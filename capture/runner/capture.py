@@ -10,6 +10,7 @@ no puede usarlo para sondear la red local ni el host.
 """
 
 import base64
+import contextlib
 import hashlib
 import io
 import ipaddress
@@ -76,7 +77,8 @@ FORMS_JS = """() => {
     name: (e.name || e.id || '').slice(0, 80),
     autocomplete: (e.autocomplete || '').slice(0, 40),
     placeholder: (e.placeholder || '').slice(0, 80),
-    label: ((e.labels && e.labels[0] && e.labels[0].innerText) || e.getAttribute('aria-label') || '').trim().slice(0, 80),
+    label: ((e.labels && e.labels[0] && e.labels[0].innerText) || e.getAttribute('aria-label') || '')
+      .trim().slice(0, 80),
   });
   const inputs = (root) => Array.from(root.querySelectorAll('input, select, textarea'))
     .filter((e) => !['hidden', 'submit', 'button', 'reset', 'image'].includes((e.type || '').toLowerCase()))
@@ -256,10 +258,8 @@ def _analyze(page, requests_log: list[dict], script_responses: list) -> dict:
     except PlaywrightError:
         forms = {"forms": [], "loose_fields": []}
     texts: list[tuple[str, str]] = []
-    try:
+    with contextlib.suppress(PlaywrightError):
         texts.append(("HTML de la página", page.content()))
-    except PlaywrightError:
-        pass
     for resp in script_responses:
         try:
             body = resp.body()[:MAX_SCRIPT_BYTES].decode("utf-8", "replace")
@@ -472,9 +472,12 @@ def _is_hit(res: dict, baseline: dict | None) -> bool:
     if status == 404 or status not in DIRB_INTERESTING:
         return False
     # 404 blando: la base responde a cualquier ruta inexistente con el mismo código y tamaño.
-    if baseline and baseline["status"] == status and abs(res["size"] - baseline["size"]) <= SOFT_404_SLACK:
-        return False
-    return True
+    soft_404 = (
+        baseline is not None
+        and baseline["status"] == status
+        and abs(res["size"] - baseline["size"]) <= SOFT_404_SLACK
+    )
+    return not soft_404
 
 
 def _dirb(
@@ -489,9 +492,8 @@ def _dirb(
     candidates = list(dict.fromkeys(p.strip() for p in paths if p.strip()))[:max_requests]
     found: list[dict] = []
     with ThreadPoolExecutor(max(1, min(concurrency, 30))) as pool:
-        for res in pool.map(lambda p: _probe(base, p, timeout, opener), candidates):
-            if res is not None and _is_hit(res, baseline):
-                found.append(res)
+        results = pool.map(lambda p: _probe(base, p, timeout, opener), candidates)
+        found.extend(r for r in results if r is not None and _is_hit(r, baseline))
     found.sort(key=lambda r: r["path"])
     return {
         "target": target,

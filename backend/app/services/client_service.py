@@ -4,8 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.client import Client
 from app.models.asset import Asset
+from app.models.client import Client
 from app.schemas.client import ClientCreate
 from app.services.exceptions import ConflictError
 

@@ -146,9 +146,7 @@ async def dispatch(
         config = configs[key]
         if not config.enabled or tool.manual_only or asset.type not in tool.asset_types:
             continue
-        if trigger == ToolTrigger.ON_CREATE and config.trigger_on_create:
-            keys.append(key)
-        elif (
+        if (trigger == ToolTrigger.ON_CREATE and config.trigger_on_create) or (
             trigger == ToolTrigger.ON_STATUS_CHANGE
             and status is not None
             and status.value in config.trigger_statuses

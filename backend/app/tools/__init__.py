@@ -8,15 +8,13 @@ from app.tools.base import (
     ToolResult,
     ToolSetting,
 )
+from app.tools.dirbuster import DirbusterTool
 from app.tools.dns import DnsTool
 from app.tools.hosting import HostingTool
 from app.tools.liveness import LivenessTool
 from app.tools.subdomains import SubdomainsTool
 from app.tools.web import WebTool
 from app.tools.whois import WhoisTool
-
-# Importada después de «web» porque reutiliza su resumen de TLS (app.tools.web._tls_summary).
-from app.tools.dirbuster import DirbusterTool
 
 TOOLS: dict[str, Tool] = {
     tool.key: tool

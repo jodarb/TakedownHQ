@@ -25,7 +25,7 @@ VISUAL_SUPPORT = 5
 def _hamming(a: str | None, b: str | None) -> int | None:
     if not a or not b:
         return None
-    return bin(int(a, 16) ^ int(b, 16)).count("1")
+    return (int(a, 16) ^ int(b, 16)).bit_count()
 
 
 def _norm_url(url: str | None) -> str | None:

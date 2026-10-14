@@ -317,6 +317,7 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 ## Convenciones de Desarrollo
 
 ### Backend (FastAPI / Python)
+- **Lint:** Ruff, con la configuración en `backend/ruff.toml` (`capture/ruff.toml` la extiende) y la versión fijada en `requirements.in` (las reglas por defecto cambian entre versiones). `docker compose exec backend ruff check app tests` debe pasar limpio. Código a 100 columnas; solo se avisa a partir de 120. Las excepciones intencionadas llevan `# noqa: REGLA` con el motivo. No se usa `ruff format` (reformatearía buena parte del código).
 - **Tests** en `backend/tests` (pytest + pytest-asyncio, `asyncio_mode = auto`): `docker compose exec backend pytest`. Cubren la lógica sin red: motor de vías de takedown, normalización de activos e IOCs, parser de WireGuard, detección de cambios de capturas y cierre de ejecuciones huérfanas. Los que necesitan BD usan la fixture `db` (`tests/conftest.py`): una base de datos propia, `<POSTGRES_DB>_test`, que se crea si no existe y se vacía tras cada test; nunca la de la aplicación. El catálogo de proveedores se sustituye con `monkeypatch`. Al cambiar esa lógica, añadir o ajustar su test.
 - **Capas:** `app/tools` no importa de `app/services` (los servicios sí usan las herramientas). Lo que compartan va en `app/tools` (p. ej. `tools/domains.py`).
 - Rutas tipadas estrictamente mediante esquemas de entrada y salida de Pydantic.
@@ -371,6 +372,9 @@ docker compose up -d --build backend worker beat
 
 # Tests del backend (backend/tests, pytest)
 docker compose exec backend pytest
+
+# Lint del backend (Ruff)
+docker compose exec backend ruff check app tests
 ```
 
 ### Backend (Desarrollo local sin contenedor de app)

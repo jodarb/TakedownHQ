@@ -123,6 +123,7 @@ docker compose restart worker beat        # tras cambiar tareas de Celery o herr
 docker compose up -d --build capture-runner capture-launcher sandbox-firewall  # tras cambiar el contenedor de captura, el lanzador o el cortafuegos
 docker compose up -d --build backend worker beat  # tras añadir dependencias Python
 docker compose exec backend pytest        # tests del backend
+docker compose exec backend ruff check app tests  # lint del backend (Ruff)
 docker compose down                       # parar
 docker compose down -v                    # parar y borrar la base de datos
 ```

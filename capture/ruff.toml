@@ -1,0 +1,2 @@
+# Mismas reglas que el backend (backend/ruff.toml).
+extend = "../backend/ruff.toml"

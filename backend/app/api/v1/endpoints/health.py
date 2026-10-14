@@ -15,14 +15,14 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
     database: ComponentStatus = "ok"
     try:
         await db.execute(text("SELECT 1"))
-    except Exception:
+    except Exception:  # noqa: BLE001  (cualquier fallo es «error» en el health check)
         database = "error"
 
     redis_status: ComponentStatus = "ok"
     client = Redis.from_url(settings.redis_url)
     try:
         await client.ping()
-    except Exception:
+    except Exception:  # noqa: BLE001  (cualquier fallo es «error» en el health check)
         redis_status = "error"
     finally:
         await client.aclose()

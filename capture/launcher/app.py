@@ -22,6 +22,7 @@ pueden salir por el proxy HTTP de gluetun: si el túnel cae, el sondeo falla y n
 """
 
 import base64
+import contextlib
 import hashlib
 import json
 import logging
@@ -122,7 +123,7 @@ def _run(args: list[str], timeout: int, on_fail: dict, net: str, proxy: str | No
     try:
         try:
             status = container.wait(timeout=timeout)
-        except Exception:  # Tiempo agotado (requests lanza ReadTimeout/ConnectionError).
+        except Exception:  # noqa: BLE001  Tiempo agotado (requests lanza ReadTimeout/ConnectionError).
             container.kill()
             return {**on_fail, "error": f"Tiempo agotado ({timeout} s)"}
         stdout = container.logs(stdout=True, stderr=False).decode("utf-8", "replace").strip()
@@ -168,10 +169,8 @@ _vps_lock = threading.Lock()
 
 
 def _remove_quietly(name: str) -> None:
-    try:
+    with contextlib.suppress(NotFound):
         client.containers.get(name).remove(force=True)
-    except NotFound:
-        pass
 
 
 def _egress_subnet() -> str | None:

@@ -18,7 +18,8 @@ async def get_screenshot(capture_id: uuid.UUID, db: AsyncSession = Depends(get_d
     capture = await web_capture_service.get_capture(db, capture_id)
     if capture is None or not capture.screenshot_path:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Screenshot not found")
-    root = Path(settings.captures_dir).resolve()
+    # Rutas locales del volumen de capturas: operaciones instantáneas, no bloquean en la práctica.
+    root = Path(settings.captures_dir).resolve()  # noqa: ASYNC240
     path = (root / capture.screenshot_path).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Screenshot not found")
