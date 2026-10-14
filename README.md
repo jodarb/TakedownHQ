@@ -146,6 +146,10 @@ cd frontend
 npx shadcn@latest add dialog table tabs
 ```
 
+## Integración continua
+
+Cada push a `main` y cada pull request pasan por GitHub Actions (`.github/workflows/ci.yml`): lint, comprobación de migraciones y tests del backend, y lint, typecheck y build del frontend.
+
 ## Convenciones
 
 Las directrices de estilo visual, estructura y desarrollo están en [CLAUDE.md](CLAUDE.md).

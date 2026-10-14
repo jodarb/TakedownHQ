@@ -327,6 +327,9 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 
 ## Convenciones de Desarrollo
 
+### Integración continua
+- **GitHub Actions** (`.github/workflows/ci.yml`), en cada push a `main` y en cada pull request, con los mismos comandos que en local: backend (Ruff sobre `backend` y `capture`, `alembic upgrade head` + `alembic check` y `pytest`, con un PostgreSQL 16 como servicio) y frontend (`npm ci`, Oxlint, typecheck y build). Acciones fijadas por hash de commit, con la versión en un comentario. Si el CI falla, se arregla antes de seguir.
+
 ### Backend (FastAPI / Python)
 - **Lint:** Ruff, con la configuración en `backend/ruff.toml` (`capture/ruff.toml` la extiende) y la versión fijada en `requirements.in` (las reglas por defecto cambian entre versiones). `docker compose exec backend ruff check app tests` debe pasar limpio. Código a 100 columnas; solo se avisa a partir de 120. Las excepciones intencionadas llevan `# noqa: REGLA` con el motivo. No se usa `ruff format` (reformatearía buena parte del código).
 - **Tests** en `backend/tests` (pytest + pytest-asyncio, `asyncio_mode = auto`): `docker compose exec backend pytest`. Cubren la lógica sin red: motor de vías de takedown, normalización de activos e IOCs, parser de WireGuard, detección de cambios de capturas y cierre de ejecuciones huérfanas. Los que necesitan BD usan la fixture `db` (`tests/conftest.py`): una base de datos propia, `<POSTGRES_DB>_test`, que se crea si no existe y se vacía tras cada test; nunca la de la aplicación. El catálogo de proveedores se sustituye con `monkeypatch`. Al cambiar esa lógica, añadir o ajustar su test.
