@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { ChevronRight, Loader2, Lock, Plus } from "lucide-react";
 import { Link } from "react-router";
 
@@ -6,17 +6,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn, defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
-import { assetsApi } from "@/services/assets";
 import type { TlsCertificate as Cert } from "@/types/webCaptures";
 
 import { IocToggle } from "../iocs/IocMarks";
+import { DirectEgressContext } from "../tools/directEgress";
 
 const DAY_MS = 24 * 3600 * 1000;
 
 /**
  * Certificado TLS de una web (herramienta «web»): emisor, fechas y nombres alternativos (SAN).
  * Los «dominios hermanos» (SAN de otros dominios) se destacan: suelen ser del mismo kit. Cada uno
- * se puede marcar como IOC o registrar como activo; nada se crea solo.
+ * se puede marcar como IOC o registrar como activo; nada se crea solo. Los que están en la lista de
+ * dominios legítimos (o todos, si la propia web es de un dominio legítimo) van plegados aparte.
  */
 export function TlsCertificate({
   tls,
@@ -87,6 +88,30 @@ export function TlsCertificate({
         </div>
       )}
 
+      {(tls.legit_sans?.length ?? 0) > 0 && (
+        <Collapsible
+          title={
+            tls.legit_host
+              ? `${tls.legit_sans?.length} dominios hermanos ocultos: ${tls.legit_host} es un dominio legítimo`
+              : `${tls.legit_sans?.length} dominios hermanos ocultos por ser dominios legítimos`
+          }
+        >
+          <p className="text-muted-foreground">
+            {tls.legit_host
+              ? "El certificado es de una plataforma legítima: sus otros dominios no apuntan a la campaña."
+              : "Están en la lista de dominios legítimos: no se proponen como IOC."}{" "}
+            <Link to="/tools?seccion=legitimos" className="text-primary hover:underline">
+              Editar la lista
+            </Link>
+          </p>
+          <ul className="grid max-h-40 gap-0.5 overflow-y-auto font-mono text-muted-foreground">
+            {tls.legit_sans?.map((s) => (
+              <li key={s}>{defang(s)}</li>
+            ))}
+          </ul>
+        </Collapsible>
+      )}
+
       <Collapsible title={`Nombres del certificado (SAN, ${tls.san_count})`}>
         <ul className="grid max-h-40 gap-0.5 overflow-y-auto font-mono">
           {tls.sans.map((s) => (
@@ -122,11 +147,12 @@ function Sibling({
     | { kind: "created"; id: string }
     | { kind: "error"; msg: string }
   >({ kind: "idle" });
+  const egress = useContext(DirectEgressContext);
 
   async function register() {
     setState({ kind: "busy" });
     try {
-      const created = await assetsApi.create({
+      const created = await egress.createAsset({
         type: "domain",
         value: domain,
         status: "detected",
@@ -138,7 +164,7 @@ function Sibling({
         registrar: null,
         nature: null,
       });
-      setState({ kind: "created", id: created.id });
+      setState(created ? { kind: "created", id: created.id } : { kind: "idle" });
     } catch (err) {
       const msg =
         err instanceof ApiError && err.status === 409

@@ -11,6 +11,7 @@ import httpx
 from app.models.asset import AssetType
 from app.tools import rdap
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
+from app.tools.domains import is_ip, target_host
 
 
 def _candidates(domain: str) -> list[str]:
@@ -69,9 +70,10 @@ class WhoisTool(Tool):
     description = (
         "Consulta el registro del dominio vía RDAP y rellena la fecha de creación WHOIS, el "
         "registrador, su IANA ID y su contacto de abuso, y el operador del registro del TLD "
-        "(IANA). Guarda además expiración, estado y nameservers."
+        "(IANA). Guarda además expiración, estado y nameservers. En URLs, consulta el dominio "
+        "de la URL."
     )
-    asset_types = frozenset({AssetType.DOMAIN})
+    asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = (
         "whois_created_at",
         "registrar",
@@ -86,7 +88,9 @@ class WhoisTool(Tool):
     def run(
         self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
     ) -> ToolResult:
-        domain = asset.value
+        domain = target_host(asset.type, asset.value)
+        if not domain or is_ip(domain):
+            return ToolResult(output={"note": "El host de la URL es una IP: WHOIS no aplica"})
         tld = domain.rsplit(".", 1)[-1]
         with rdap.client() as client:
             # Operador del registro del TLD (IANA): también para TLD sin RDAP de dominios (.es…).

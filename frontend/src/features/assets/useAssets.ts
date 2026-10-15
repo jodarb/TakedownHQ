@@ -21,7 +21,7 @@ type Filters = Omit<AssetQuery, "limit" | "offset">;
  * principio (p. ej. tras crear, editar o eliminar).
  */
 export function useAssets(
-  { client_id, unassigned, type, status, liveness, q }: Filters,
+  { client_id, unassigned, type, status, liveness, q, sort, order }: Filters,
   refreshKey: unknown,
 ) {
   const [state, setState] = useState<State>(INITIAL);
@@ -42,6 +42,8 @@ export function useAssets(
             status,
             liveness,
             q: q || undefined,
+            sort,
+            order,
             offset,
             limit: PAGE_SIZE,
           },
@@ -62,7 +64,7 @@ export function useAssets(
         }));
       }
     },
-    [client_id, unassigned, type, status, liveness, q],
+    [client_id, unassigned, type, status, liveness, q, sort, order],
   );
 
   useEffect(() => {

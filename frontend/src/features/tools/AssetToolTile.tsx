@@ -1,21 +1,48 @@
-import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ChevronUp, Loader2, Play, Repeat } from "lucide-react";
-import { Link } from "react-router";
+import { useContext, useEffect, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Hand,
+  Loader2,
+  Play,
+  Repeat,
+  TimerOff,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { AssetRead, AssetStatus, AssetToolSchedule, AssetType } from "@/types/assets";
 import { Card, CardContent } from "@/components/ui/card";
-import { formatUtc } from "@/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import type { ToolRead, ToolRun } from "@/types/tools";
 
+import { DirectEgressContext } from "./directEgress";
 import { ToolRunBadge } from "./ToolRunBadge";
 import { VpsMark } from "./VpsMark";
 import { vpsBlocked, vpsBlockedReason, type VpsStatus } from "./vpsStatus";
 import { ToolIcon } from "./ToolIcon";
-import { outputLabel, scheduleLabel, TRIGGER_LABELS } from "./toolMeta";
+import { blocked, describeSchedule } from "./periodic";
+import { outputLabel, SCHEDULE_OPTIONS, scheduleLabel, TRIGGER_LABELS } from "./toolMeta";
 
 interface AssetToolTileProps {
   assetId: string;
+  /** Tipo del activo: algunas herramientas solo se ejecutan a mano en ciertos tipos. */
+  assetType: AssetType;
+  /** Valor del activo (a qué se conecta la herramienta), para el aviso de salida directa. */
+  assetValue: string;
+  /** Periódica de esta herramienta en el activo (asset_tool_schedules), si tiene. */
+  schedule?: AssetToolSchedule;
+  assetStatus: AssetStatus;
+  /** Tras cambiar la periodicidad en el activo (devuelve el activo actualizado). */
+  onAssetChanged: (asset: AssetRead) => void;
   tool: ToolRead;
   /** Hay una ejecución de esta herramienta en cola o en curso. */
   activeRun: boolean;
@@ -35,6 +62,11 @@ interface AssetToolTileProps {
  */
 export function AssetToolTile({
   assetId,
+  assetType,
+  assetValue,
+  schedule,
+  assetStatus,
+  onAssetChanged,
   tool,
   activeRun,
   refreshKey,
@@ -50,6 +82,7 @@ export function AssetToolTile({
   // Se conserva al cambiar de página para comparar los datos de distintas ejecuciones.
   const [showOutput, setShowOutput] = useState(false);
   const busy = starting || activeRun;
+  const { confirm: confirmDirect } = useContext(DirectEgressContext);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,6 +104,10 @@ export function AssetToolTile({
   }, [assetId, tool.key, page, refreshKey]);
 
   async function execute() {
+    // Toca al objetivo sin VPS: el usuario confirma cada vez que sale por la IP del servidor.
+    if (vps === "direct" && !(await confirmDirect({ toolName: tool.name, target: assetValue }))) {
+      return;
+    }
     setStarting(true);
     setError(null);
     try {
@@ -104,7 +141,12 @@ export function AssetToolTile({
             </p>
             {/* Líneas de alto fijo: las cabeceras de todas las tarjetas miden lo mismo. */}
             <div className="mt-1 flex h-5 min-w-0 items-center">
-              <ScheduleBadge tool={tool} />
+              <ScheduleBadge
+                tool={tool}
+                assetType={assetType}
+                assetStatus={assetStatus}
+                schedule={schedule}
+              />
             </div>
             {(vps || reserveVpsLine) && (
               <div className="mt-1 flex h-5 min-w-0 items-center">
@@ -123,6 +165,16 @@ export function AssetToolTile({
             Ejecutar
           </Button>
         </div>
+
+        {!tool.manual_only && !tool.manual_only_types.includes(assetType) && (
+          <SchedulePicker
+            assetId={assetId}
+            assetValue={assetValue}
+            tool={tool}
+            schedule={schedule}
+            onAssetChanged={onAssetChanged}
+          />
+        )}
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -222,28 +274,213 @@ export function AssetToolTile({
   );
 }
 
-/** Si la herramienta se ejecuta periódicamente y cada cuánto (se configura en Herramientas). */
-function ScheduleBadge({ tool }: { tool: ToolRead }) {
-  const hours = tool.config.enabled ? tool.config.schedule_interval_hours : null;
+const BADGE = "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap text-[11px]";
+
+/** Estado de la periódica de esta herramienta en el activo (alto fijo, en la cabecera). */
+function ScheduleBadge({
+  tool,
+  assetType,
+  assetStatus,
+  schedule,
+}: {
+  tool: ToolRead;
+  assetType: AssetType;
+  assetStatus: AssetStatus;
+  schedule: AssetToolSchedule | undefined;
+}) {
+  if (tool.manual_only || tool.manual_only_types.includes(assetType)) {
+    return (
+      <span
+        className={cn(BADGE, "text-muted-foreground")}
+        title="En este tipo de activo no tiene disparadores ni ejecución periódica: se lanza con «Ejecutar»."
+      >
+        <Hand className="size-3 shrink-0" />
+        <span className="truncate">Solo a mano</span>
+      </span>
+    );
+  }
+  if (!schedule || schedule.interval_hours === null) {
+    return (
+      <span
+        className={cn(BADGE, "text-muted-foreground")}
+        title={schedule ? describeSchedule(schedule) : undefined}
+      >
+        <Repeat className="size-3 shrink-0 opacity-40" />
+        <span className="truncate">
+          {schedule ? "Desactivada en este activo" : "Sin periódica en este activo"}
+        </span>
+      </span>
+    );
+  }
+  if (schedule.stopped_at) {
+    return (
+      <span className={cn(BADGE, "text-muted-foreground")} title={describeSchedule(schedule)}>
+        <TimerOff className="size-3 shrink-0" />
+        <span className="truncate">Periódica apagada</span>
+      </span>
+    );
+  }
+  const paused = assetStatus === "discarded" || blocked(schedule, tool);
   return (
-    <Link
-      to={`/tools?${new URLSearchParams({ q: tool.name }).toString()}`}
-      className={
-        hours
-          ? "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/25"
-          : "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground hover:text-foreground"
-      }
+    <span
+      className={cn(
+        BADGE,
+        "rounded-full px-1.5 py-0.5",
+        paused ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
+      )}
       title={
-        hours
-          ? `Se lanza sola sobre los activos no descartados que no la hayan ejecutado en las últimas ${hours} h. Cambiar en Herramientas.`
-          : "No se ejecuta periódicamente. Configurar en Herramientas."
+        paused
+          ? `${describeSchedule(schedule)}. En pausa: ${
+              assetStatus === "discarded"
+                ? "el activo está descartado"
+                : "la herramienta está inactiva o saldría por la IP del servidor sin permiso"
+            }.`
+          : describeSchedule(schedule)
       }
     >
       <Repeat className="size-3 shrink-0" />
       <span className="truncate">
-        {hours ? `Periódica · ${scheduleLabel(hours)}` : "Sin ejecución periódica"}
+        {paused ? "En pausa" : "Periódica"} · {scheduleLabel(schedule.interval_hours).toLowerCase()}
       </span>
-    </Link>
+    </span>
+  );
+}
+
+/**
+ * Periodicidad de la herramienta en este activo: según la configuración general (la arrancan los
+ * disparadores), cada N horas o desactivada (estas dos tienen prioridad), y apagar la que esté en
+ * marcha. Si la herramienta toca al objetivo sin VPS, fijar un intervalo pide permiso para salir
+ * por la IP del servidor.
+ */
+function SchedulePicker({
+  assetId,
+  assetValue,
+  tool,
+  schedule,
+  onAssetChanged,
+}: {
+  assetId: string;
+  assetValue: string;
+  tool: ToolRead;
+  schedule: AssetToolSchedule | undefined;
+  onAssetChanged: (asset: AssetRead) => void;
+}) {
+  const { confirm } = useContext(DirectEgressContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const value =
+    schedule?.source === "asset"
+      ? schedule.interval_hours === null
+        ? "off"
+        : String(schedule.interval_hours)
+      : "inherit";
+
+  async function apply(next: string) {
+    setError(null);
+    let allowDirect = false;
+    if (next !== "inherit" && next !== "off") {
+      const direct = tool.supports_vps && !tool.config.use_vps && !tool.config.allow_direct;
+      if (direct) {
+        allowDirect = await confirm({ toolName: `${tool.name} (periódica)`, target: assetValue });
+        if (!allowDirect) return;
+      }
+    }
+    setBusy(true);
+    try {
+      onAssetChanged(
+        await assetsApi.setSchedule(
+          assetId,
+          tool.key,
+          next === "inherit" || next === "off"
+            ? { mode: next }
+            : { mode: "interval", interval_hours: Number(next) },
+          allowDirect,
+        ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stop(resume = false) {
+    setBusy(true);
+    setError(null);
+    try {
+      onAssetChanged(
+        resume
+          ? await assetsApi.resumeSchedules(assetId, tool.key)
+          : await assetsApi.stopSchedules(assetId, "manual", tool.key),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-1.5 rounded-md bg-muted/30 p-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Periodicidad en este activo</span>
+        <Select value={value} onValueChange={(v) => void apply(v)} disabled={busy}>
+          <SelectTrigger className="h-7 w-52 text-xs" aria-label={`Periodicidad de ${tool.name}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="inherit" description="La arrancan los disparadores de la herramienta">
+              Según configuración general
+            </SelectItem>
+            {SCHEDULE_OPTIONS.filter((o) => o.hours).map((o) => (
+              <SelectItem key={o.label} value={String(o.hours)}>
+                {o.label} (en este activo)
+              </SelectItem>
+            ))}
+            <SelectItem value="off" description="Los disparadores no la arrancan en este activo">
+              Desactivada en este activo
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {schedule?.active && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            onClick={() => void stop()}
+            disabled={busy}
+            title="Apagar la periódica en marcha (se vuelve a arrancar eligiendo un intervalo)"
+          >
+            <TimerOff /> Apagar
+          </Button>
+        )}
+        {schedule?.stopped_at && schedule.interval_hours !== null && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            onClick={() => void stop(true)}
+            disabled={busy}
+            title="Volver a poner en marcha la periódica (la siguiente ejecución, dentro de su intervalo)"
+          >
+            <Repeat /> Reanudar
+          </Button>
+        )}
+        {busy && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+      </div>
+      {schedule && schedule.interval_hours !== null && (
+        <p className="text-muted-foreground">
+          {describeSchedule(schedule)}
+          {schedule.active && schedule.next_run_at && (
+            <>
+              {" "}
+              · próxima <span className="font-mono">{formatUtc(schedule.next_run_at)}</span>
+            </>
+          )}
+        </p>
+      )}
+      {error && <p className="text-destructive">{error}</p>}
+    </div>
   );
 }
 

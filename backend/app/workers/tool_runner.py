@@ -22,7 +22,7 @@ from app.models.asset_property_change import AssetPropertyChange
 from app.models.asset_status_change import AssetStatusChange
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.web_capture import WebCapture
-from app.services import tool_service, vps_service, web_capture_service
+from app.services import legit_domain_service, tool_service, vps_service, web_capture_service
 from app.tools import TOOLS, AssetSnapshot, ToolError, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -136,6 +136,8 @@ async def execute(run_id: uuid.UUID) -> None:
                 if tool is not None and tool.needs_wordlist:
                     wordlist = await db.get(ToolWordlist, tool_key)
                     tool_params["paths"] = wordlist.content.splitlines() if wordlist else []
+                if tool is not None and tool.needs_legit_domains:
+                    tool_params["legit_domains"] = await legit_domain_service.domains(db)
                 use_vps = bool(tool and tool.supports_vps and config and config.use_vps)
         except Exception as e:
             logger.exception("Error preparando la ejecución %s", run_id)

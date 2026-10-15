@@ -13,12 +13,17 @@ export interface ToolConfigUpdate {
   enabled: boolean;
   trigger_on_create: boolean;
   trigger_statuses: AssetStatus[];
-  /** Nulo = sin ejecución periódica. */
-  schedule_interval_hours: number | null;
+  /** Modo del disparador «al registrar»: nulo = una vez; N = arranca una periódica cada N h. */
+  create_interval_hours: number | null;
+  /** Estado (de `trigger_statuses`) → horas de la periódica que arranca; los que no están, una vez. */
+  status_intervals: Partial<Record<AssetStatus, number>>;
   /** Parámetros propios de la herramienta (ver ToolRead.settings_schema). */
   settings: Record<string, number>;
   /** Salir por el VPS (solo si ToolRead.supports_vps). Si el túnel cae, la ejecución falla. */
   use_vps: boolean;
+  /** Permiso expreso para que las ejecuciones automáticas salgan por la IP del servidor cuando no
+   * usa el VPS (solo si ToolRead.supports_vps). */
+  allow_direct: boolean;
 }
 
 /** schemas/tool.py → ToolSettingRead */
@@ -48,10 +53,15 @@ export interface ToolRead {
   config: ToolConfig;
   /** Solo se ejecuta a mano (la UI oculta disparadores y periodicidad). */
   manual_only: boolean;
+  /** Tipos de activo en los que solo se ejecuta a mano (p. ej. Subdominios en URLs). */
+  manual_only_types: AssetType[];
   /** Usa un diccionario editable (la UI muestra su subida); ver ToolWordlist. */
   needs_wordlist: boolean;
   /** Toca al objetivo: admite «Salir por el VPS» (config.use_vps). */
   supports_vps: boolean;
+  /** Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué. */
+  needs_legit_domains: boolean;
+  legit_domains_usage: string;
 }
 
 /** schemas/tool.py → ToolWordlistRead */

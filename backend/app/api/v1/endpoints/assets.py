@@ -5,8 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.asset import Asset, AssetStatus, AssetType
+from app.models.schedule import ScheduleStop
 from app.schemas.asset import (
     AssetCreate,
+    AssetDomainLink,
     AssetPage,
     AssetPatch,
     AssetRead,
@@ -16,6 +18,7 @@ from app.schemas.asset import (
 )
 from app.schemas.evidence import EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, EvidenceRead
 from app.schemas.ioc import IocSuggestion, IocSuggestionAccept, IocSuggestionAcceptResult
+from app.schemas.schedule import AssetSchedulesResume, AssetSchedulesStop, AssetScheduleUpdate
 from app.schemas.takedown import TakedownRoutes
 from app.schemas.tool import AssetPropertyChangeRead, ToolRunCreate, ToolRunPage, ToolRunRead
 from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
@@ -23,6 +26,8 @@ from app.services import (
     asset_service,
     evidence_service,
     ioc_suggestion_service,
+    legit_domain_service,
+    schedule_service,
     takedown_service,
     tool_service,
     web_capture_service,
@@ -30,6 +35,13 @@ from app.services import (
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
+
+
+def _capture_read(capture: object, legit: list[str]) -> WebCaptureRead:
+    """Captura para la API, con los dominios hermanos legítimos del certificado aparte."""
+    read = WebCaptureRead.model_validate(capture)
+    read.tls = legit_domain_service.filter_tls(read.tls, read.host, legit)
+    return read
 
 
 async def _get_asset_or_404(asset_id: uuid.UUID, db: AsyncSession) -> Asset:
@@ -52,6 +64,12 @@ async def list_assets(
         pattern="^(" + "|".join(asset_service.LIVENESS_FILTERS) + ")$",
         description="Estado de vida (online, offline, unknown) o «unchecked» (sin comprobar)",
     ),
+    sort: str = Query(
+        default="created_at",
+        pattern="^(" + "|".join(asset_service.SORT_COLUMNS) + ")$",
+        description="Columna por la que ordenar",
+    ),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
     limit: int = Query(default=500, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -64,16 +82,29 @@ async def list_assets(
         status=asset_status,
         q=q.strip() if q else None,
         liveness=liveness,
+        sort=sort,
+        order=order,
         limit=limit,
         offset=offset,
     )
     return AssetPage(total=total, items=[AssetRead.model_validate(t) for t in assets])
 
 
+# Permiso expreso del usuario para que las herramientas que lanza la acción y tocan al objetivo sin
+# VPS salgan por la IP del servidor. Sin él, esas herramientas no se lanzan.
+ALLOW_DIRECT = Query(
+    default=False,
+    description="Permitir que las herramientas automáticas que tocan al objetivo sin VPS salgan "
+    "por la IP del servidor",
+)
+
+
 @router.post("", response_model=AssetRead, status_code=status.HTTP_201_CREATED)
-async def create_asset(data: AssetCreate, db: AsyncSession = Depends(get_db)) -> AssetRead:
+async def create_asset(
+    data: AssetCreate, allow_direct: bool = ALLOW_DIRECT, db: AsyncSession = Depends(get_db)
+) -> AssetRead:
     try:
-        asset = await asset_service.create_asset(db, data)
+        asset = await asset_service.create_asset(db, data, allow_direct=allow_direct)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
@@ -101,14 +132,73 @@ async def patch_asset(
 
 @router.post("/{asset_id}/status", response_model=AssetRead)
 async def change_asset_status(
-    asset_id: uuid.UUID, data: AssetStatusUpdate, db: AsyncSession = Depends(get_db)
+    asset_id: uuid.UUID,
+    data: AssetStatusUpdate,
+    allow_direct: bool = ALLOW_DIRECT,
+    db: AsyncSession = Depends(get_db),
 ) -> AssetRead:
     asset = await _get_asset_or_404(asset_id, db)
     try:
-        asset = await asset_service.change_status(db, asset, data)
+        asset = await asset_service.change_status(db, asset, data, allow_direct=allow_direct)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
+
+
+@router.put("/{asset_id}/schedules/{tool_key}", response_model=AssetRead)
+async def set_asset_schedule(
+    asset_id: uuid.UUID,
+    tool_key: str,
+    data: AssetScheduleUpdate,
+    allow_direct: bool = ALLOW_DIRECT,
+    db: AsyncSession = Depends(get_db),
+) -> AssetRead:
+    """Periodicidad de una herramienta en este activo, con prioridad sobre los disparadores:
+    cada N horas, desactivada, o según la configuración general (quita el ajuste). Si la herramienta
+    toca al objetivo sin VPS, `allow_direct` es el permiso para salir por la IP del servidor."""
+    asset = await _get_asset_or_404(asset_id, db)
+    try:
+        tool = tool_service.get_tool(tool_key)
+    except tool_service.ToolNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Herramienta no encontrada") from e
+    if asset.type not in tool.asset_types or tool.manual_only_for(asset.type):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{tool.name} no admite ejecución periódica en este activo",
+        )
+    if data.mode == "inherit":
+        await schedule_service.inherit(db, asset.id, tool_key)
+    else:
+        config = (await tool_service.get_configs(db))[tool_key]
+        interval = data.interval_hours if data.mode == "interval" else None
+        direct = allow_direct and tool_service.goes_direct(tool, config)
+        await schedule_service.set_on_asset(db, asset.id, tool_key, interval, direct)
+    return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
+
+
+@router.post("/{asset_id}/schedules/stop", response_model=AssetRead)
+async def stop_asset_schedules(
+    asset_id: uuid.UUID, data: AssetSchedulesStop, db: AsyncSession = Depends(get_db)
+) -> AssetRead:
+    """Apaga las periódicas en marcha del activo (todas o las de una herramienta) y cancela sus
+    ejecuciones periódicas pendientes. `reason = closure` al pasar a un estado de cierre."""
+    asset = await _get_asset_or_404(asset_id, db)
+    await schedule_service.stop(db, [asset.id], ScheduleStop(data.reason), data.tool_key)
+    await schedule_service.cancel_pending_runs(db, [asset.id], data.tool_key)
+    await db.commit()
+    return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
+
+
+@router.post("/{asset_id}/schedules/resume", response_model=AssetRead)
+async def resume_asset_schedules(
+    asset_id: uuid.UUID, data: AssetSchedulesResume, db: AsyncSession = Depends(get_db)
+) -> AssetRead:
+    """Reanuda las periódicas apagadas del activo (todas o las de una herramienta): la siguiente
+    ejecución, dentro de su intervalo."""
+    asset = await _get_asset_or_404(asset_id, db)
+    await schedule_service.resume(db, [asset.id], tool_key=data.tool_key)
+    await db.commit()
+    return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
 
 
 @router.get("/{asset_id}/history", response_model=list[AssetStatusChangeRead])
@@ -128,6 +218,17 @@ async def get_asset_takedown_routes(
     return await takedown_service.routes_for(db, await _get_asset_or_404(asset_id, db))
 
 
+@router.get("/{asset_id}/domain", response_model=AssetDomainLink)
+async def get_asset_domain(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> AssetDomainLink:
+    """Dominios de una URL (host y dominio registrado) y si ya están registrados como activos."""
+    asset = await _get_asset_or_404(asset_id, db)
+    if asset.type != AssetType.URL:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Solo para activos de tipo URL")
+    return await asset_service.domain_link(db, asset)
+
+
 @router.get("/{asset_id}/web-hosts", response_model=list[WebHostSummary])
 async def list_asset_web_hosts(
     asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
@@ -135,7 +236,8 @@ async def list_asset_web_hosts(
     """Hosts visitados por la herramienta «web»: última captura, nº de capturas y último cambio."""
     await _get_asset_or_404(asset_id, db)
     rows = await web_capture_service.hosts_summary(db, asset_id)
-    return [WebHostSummary.from_row(r) for r in rows]
+    legit = await legit_domain_service.domains(db)
+    return [WebHostSummary.from_row(r, _capture_read(r["latest"], legit)) for r in rows]
 
 
 @router.get("/{asset_id}/discovered-routes", response_model=list[WebCaptureRead])
@@ -146,8 +248,9 @@ async def list_asset_discovered_routes(
     La UI las agrupa por host y las muestra anidadas bajo cada web del listado de Webs."""
     await _get_asset_or_404(asset_id, db)
     by_host = await web_capture_service.discovered_routes_by_host(db, asset_id)
+    legit = await legit_domain_service.domains(db)
     return [
-        WebCaptureRead.model_validate(cap)
+        _capture_read(cap, legit)
         for host in sorted(by_host)
         for cap in by_host[host]
     ]
@@ -166,7 +269,8 @@ async def list_asset_web_captures(
     total, items = await web_capture_service.list_captures(
         db, asset_id, host=host, limit=limit, offset=offset
     )
-    return WebCapturePage(total=total, items=[WebCaptureRead.model_validate(c) for c in items])
+    legit = await legit_domain_service.domains(db)
+    return WebCapturePage(total=total, items=[_capture_read(c, legit) for c in items])
 
 
 @router.get("/{asset_id}/subdomains", response_model=AssetSubdomains)

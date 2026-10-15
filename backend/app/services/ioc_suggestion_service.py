@@ -4,8 +4,9 @@ analista los acepta, uno a uno o todos (ver «IOCs» en CLAUDE.md).
 
 Fuentes, con el mismo contexto que los botones «IOC» del detalle del activo:
 - DNS: IPs de los registros A y AAAA.
-- Web: URL raíz del dominio, indicadores de kit y destinos de los datos del análisis de phishing,
-  y dominios hermanos del certificado TLS (de la última captura de cada web y ruta).
+- Web: URL raíz del dominio (en URLs, la URL final), indicadores de kit y destinos de los datos
+  del análisis de phishing, y dominios hermanos del certificado TLS (de la última captura de cada
+  web y ruta), salvo los dominios legítimos (legit_domain_service).
 - Dirbuster: archivos (posibles kits) y paneles encontrados.
 No se proponen los dominios de terceros a los que llama la página: casi siempre son CDNs y
 servicios legítimos (siguen pudiéndose marcar a mano).
@@ -17,12 +18,13 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.asset import Asset
+from app.models.asset import Asset, AssetType
 from app.models.ioc import Ioc, IocSighting, IocType
 from app.models.tool import ToolRun, ToolRunStatus
 from app.models.web_capture import WebCapture
 from app.schemas.ioc import IocCreate, IocSuggestion, normalize_ioc
-from app.services import ioc_service
+from app.services import ioc_service, legit_domain_service
+from app.tools.domains import target_host
 
 # Indicador de kit (clave del contenedor de captura) → tipo de IOC.
 INDICATOR_IOC = {
@@ -86,12 +88,16 @@ async def suggestions(db: AsyncSession, asset: Asset) -> list[IocSuggestion]:
             for ip in records.get(rtype, []):
                 add(IocType.IP, ip, f"DNS · {rtype}", "dns", dns_run)
 
+    # La web propia del activo: la raíz del dominio o, en URLs, la captura de la propia URL.
+    own_host = target_host(asset.type, asset.value)
+    own_label = "URL final de la URL" if asset.type == AssetType.URL else "URL raíz del dominio"
+    legit = await legit_domain_service.domains(db)
     for cap in await _latest_captures(db, asset.id):
         root = cap.path is None
         source = "web" if root else "dirbuster"
         place = cap.host if root else f"{cap.host}{cap.path}"
-        if root and cap.host == asset.value and cap.reachable and cap.final_url:
-            add(IocType.URL, cap.final_url, "URL raíz del dominio", source, cap.tool_run_id)
+        if root and cap.host == own_host and cap.reachable and cap.final_url:
+            add(IocType.URL, cap.final_url, own_label, source, cap.tool_run_id)
         analysis = cap.analysis or {}
         for ind in analysis.get("indicators") or []:
             add(
@@ -109,7 +115,8 @@ async def suggestions(db: AsyncSession, asset: Asset) -> list[IocSuggestion]:
                 source,
                 cap.tool_run_id,
             )
-        for san in (cap.tls or {}).get("foreign_sans") or []:
+        tls = legit_domain_service.filter_tls(cap.tls, cap.host, legit) or {}
+        for san in tls.get("foreign_sans") or []:
             add(IocType.DOMAIN, san, f"Certificado TLS de {cap.host}", source, cap.tool_run_id)
 
     runs = await db.execute(

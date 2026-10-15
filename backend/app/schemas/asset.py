@@ -15,6 +15,7 @@ from app.models.asset import (
 )
 from app.models.asset_status_change import AssetHistoryField
 from app.schemas.client import ClientRef
+from app.schemas.schedule import AssetToolScheduleRead
 
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
@@ -29,7 +30,7 @@ def refang(value: str) -> str:
     return value.replace("[:]", ":").replace("[://]", "://")
 
 
-def _normalize_domain(value: str) -> str:
+def normalize_domain(value: str) -> str:
     value = value.lower().rstrip(".")
     try:
         # Dominios internacionalizados (IDN) se guardan en punycode: xn--…
@@ -59,7 +60,7 @@ def _normalize_email(value: str) -> str:
     if not _EMAIL_RE.match(value):
         raise ValueError("Correo electrónico no válido")
     local, domain = value.rsplit("@", 1)
-    return f"{local}@{_normalize_domain(domain)}"
+    return f"{local}@{normalize_domain(domain)}"
 
 
 def _normalize_phone(value: str) -> str:
@@ -70,7 +71,7 @@ def _normalize_phone(value: str) -> str:
 
 
 _NORMALIZERS = {
-    AssetType.DOMAIN: _normalize_domain,
+    AssetType.DOMAIN: normalize_domain,
     AssetType.URL: _normalize_url,
     AssetType.IP: _normalize_ip,
     AssetType.EMAIL: _normalize_email,
@@ -203,6 +204,8 @@ class AssetRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    # ID visible e incremental; inmutable.
+    number: int
     type: AssetType
     value: str
     platform: str | None
@@ -227,6 +230,8 @@ class AssetRead(BaseModel):
     liveness_state: str | None = None
     liveness_reason: str | None = None
     liveness_checked_at: datetime | None = None
+    # Periódicas de herramientas en este activo (en marcha, apagadas o fijadas en el activo).
+    schedules: list[AssetToolScheduleRead] = []
     created_at: datetime
     updated_at: datetime
 
@@ -240,6 +245,24 @@ class AssetRead(BaseModel):
 class AssetSubdomains(BaseModel):
     count: int | None
     items: list[str]
+
+
+class DomainCandidate(BaseModel):
+    """Dominio de una URL (su host o uno de sus padres) y el activo de tipo dominio que lo
+    registra, si existe."""
+
+    value: str
+    registrable: bool
+    asset_id: uuid.UUID | None
+
+
+class AssetDomainLink(BaseModel):
+    """Dominios de una URL que se pueden registrar como activos: el host y su dominio registrado
+    (y los intermedios que ya estén registrados), del más específico al más general. Vacío si el
+    host es una IP."""
+
+    host: str | None
+    items: list[DomainCandidate]
 
 
 class AssetPage(BaseModel):

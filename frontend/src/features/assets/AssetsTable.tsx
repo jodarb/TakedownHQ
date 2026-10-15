@@ -1,19 +1,38 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Repeat, TimerOff } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn, defang, formatUtc, formatUtcDate } from "@/lib/utils";
-import type { AssetRead } from "@/types/assets";
+import type { AssetRead, AssetSort, AssetToolSchedule, SortOrder } from "@/types/assets";
+import type { ToolRead } from "@/types/tools";
 
+import { assetPeriodic, describeSchedule } from "../tools/periodic";
+
+import { assetColumns } from "./assetColumns";
 import { AssetStatusMenu } from "./AssetStatusMenu";
 import { CopyButton } from "./CopyButton";
 import { LivenessDot } from "./liveness";
 import { ASSET_TYPE_META } from "./assetTypes";
 
 const ROW_HEIGHT = 40;
-const COLUMNS =
-  "grid grid-cols-[150px_minmax(220px,1fr)_110px_100px_130px_80px_80px_80px] items-center gap-2 px-3";
+// Selección, tipo, valor, estado, plataforma, cliente y las tres fechas. Los anchos se calculan
+// según el contenido cargado (assetColumns) y son fijos: si sobra espacio, queda a la derecha.
+const COLUMNS = "grid items-center gap-2 px-3";
+
+/** Primer orden al pulsar una columna: las fechas, de la más reciente a la más antigua. */
+const FIRST_ORDER: Record<AssetSort, SortOrder> = {
+  number: "desc",
+  type: "asc",
+  value: "asc",
+  status: "asc",
+  platform: "asc",
+  client: "asc",
+  detected_at: "desc",
+  whois_created_at: "desc",
+  created_at: "desc",
+};
 
 interface AssetsTableProps {
   items: AssetRead[];
@@ -21,6 +40,16 @@ interface AssetsTableProps {
   loading: boolean;
   onLoadMore: () => void;
   onStatusChanged: () => void;
+  sort: AssetSort;
+  order: SortOrder;
+  onSort: (sort: AssetSort, order: SortOrder) => void;
+  /** Activos seleccionados para las acciones en masa (por id). */
+  selected: ReadonlySet<string>;
+  onToggle: (asset: AssetRead, checked: boolean) => void;
+  /** Marca o desmarca todos los cargados. */
+  onToggleAll: (checked: boolean) => void;
+  /** Catálogo de herramientas con su configuración: para la marca de herramientas periódicas. */
+  tools: ToolRead[];
 }
 
 export function AssetsTable({
@@ -29,6 +58,13 @@ export function AssetsTable({
   loading,
   onLoadMore,
   onStatusChanged,
+  sort,
+  order,
+  onSort,
+  selected,
+  onToggle,
+  onToggleAll,
+  tools,
 }: AssetsTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { search } = useLocation();
@@ -41,6 +77,22 @@ export function AssetsTable({
   });
 
   const virtualItems = virtualizer.getVirtualItems();
+  // Se mide con las fuentes de la tabla: se recalcula cuando terminan de cargar.
+  const [fontsReady, setFontsReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void document.fonts.ready.then(() => !cancelled && setFontsReady(true));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const columns = useMemo(() => {
+    void fontsReady; // Dependencia: con las fuentes cargadas cambian las medidas.
+    return { gridTemplateColumns: assetColumns(items) };
+  }, [items, fontsReady]);
+  const checkedCount = items.filter((a) => selected.has(a.id)).length;
+  const allChecked = items.length > 0 && checkedCount === items.length;
+  const someChecked = checkedCount > 0;
   const lastIndex = virtualItems.at(-1)?.index ?? -1;
 
   useEffect(() => {
@@ -48,7 +100,7 @@ export function AssetsTable({
   }, [lastIndex, items.length, hasMore, loading, onLoadMore]);
 
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+    <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto">
       <div className="min-w-fit">
         <div
           role="row"
@@ -56,15 +108,48 @@ export function AssetsTable({
             COLUMNS,
             "sticky top-0 z-10 border-b bg-background py-2 text-xs font-medium text-muted-foreground",
           )}
+          style={columns}
         >
-          <span>Tipo</span>
-          <span>Valor</span>
-          <span>Estado</span>
-          <span>Plataforma</span>
-          <span>Cliente</span>
-          <span title="Fecha de detección (UTC)">Detección</span>
-          <span title="Fecha de creación del dominio según WHOIS (UTC)">WHOIS</span>
-          <span title="Fecha de alta en TakedownHQ (UTC)">Alta</span>
+          <Checkbox
+            checked={allChecked ? true : someChecked ? "indeterminate" : false}
+            onCheckedChange={(v) => onToggleAll(v === true)}
+            disabled={items.length === 0}
+            aria-label="Seleccionar todos los activos cargados"
+            title="Seleccionar todos los cargados"
+          />
+          <SortHeader
+            label="ID"
+            title="ID del activo, incremental (no cambia nunca)"
+            active={sort === "number"}
+            order={order}
+            onClick={() =>
+              onSort(
+                "number",
+                sort === "number" ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER.number,
+              )
+            }
+          />
+          <span
+            className="flex justify-center"
+            title="Herramientas periódicas: se ejecutan solas sobre el activo cada cierto tiempo"
+          >
+            <Repeat className="size-3.5" aria-label="Herramientas periódicas" />
+          </span>
+          {HEADERS.map((h) => (
+            <SortHeader
+              key={h.sort}
+              label={h.label}
+              title={h.title}
+              active={sort === h.sort}
+              order={order}
+              onClick={() =>
+                onSort(
+                  h.sort,
+                  sort === h.sort ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER[h.sort],
+                )
+              }
+            />
+          ))}
         </div>
 
         {!loading && items.length === 0 && (
@@ -81,11 +166,23 @@ export function AssetsTable({
                 className={cn(
                   COLUMNS,
                   "group absolute inset-x-0 cursor-pointer border-b border-border/50 hover:bg-accent/50",
+                  asset && selected.has(asset.id) && "bg-primary/5",
                 )}
-                style={{ height: row.size, transform: `translateY(${row.start}px)` }}
+                style={{
+                  ...columns,
+                  height: row.size,
+                  transform: `translateY(${row.start}px)`,
+                }}
               >
                 {asset ? (
-                  <AssetRow asset={asset} backSearch={search} onStatusChanged={onStatusChanged} />
+                  <AssetRow
+                    asset={asset}
+                    backSearch={search}
+                    onStatusChanged={onStatusChanged}
+                    checked={selected.has(asset.id)}
+                    onToggle={(checked) => onToggle(asset, checked)}
+                    tools={tools}
+                  />
                 ) : (
                   <span className="col-span-full flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="size-3 animate-spin" /> Cargando…
@@ -100,14 +197,74 @@ export function AssetsTable({
   );
 }
 
+const HEADERS: { sort: AssetSort; label: string; title?: string }[] = [
+  { sort: "type", label: "Tipo" },
+  { sort: "value", label: "Valor" },
+  { sort: "status", label: "Estado", title: "Por el orden del ciclo de vida" },
+  { sort: "platform", label: "Plataforma" },
+  { sort: "client", label: "Cliente" },
+  { sort: "detected_at", label: "Detección", title: "Fecha de detección (UTC)" },
+  { sort: "whois_created_at", label: "WHOIS", title: "Fecha de creación del dominio según WHOIS (UTC)" },
+  { sort: "created_at", label: "Alta", title: "Fecha de alta en TakedownHQ (UTC)" },
+];
+
+/**
+ * Cabecera ordenable: las dos flechas se ven siempre (apagadas), para que se note que se puede
+ * ordenar; en la columna activa se ilumina la del sentido actual (arriba = ascendente).
+ */
+function SortHeader({
+  label,
+  title,
+  active,
+  order,
+  onClick,
+}: {
+  label: ReactNode;
+  title?: string;
+  active: boolean;
+  order: SortOrder;
+  onClick: () => void;
+}) {
+  const lit = "text-primary";
+  const dim = "text-muted-foreground/35";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title ? `${title}. Pulsa para ordenar` : "Pulsa para ordenar"}
+      aria-sort={active ? (order === "asc" ? "ascending" : "descending") : "none"}
+      className={cn(
+        "flex min-w-0 items-center gap-1 text-left hover:text-foreground",
+        active && "text-foreground",
+      )}
+    >
+      <span className="truncate">{label}</span>
+      <span className="flex shrink-0 flex-col -space-y-1.5" aria-hidden>
+        <ChevronUp className={cn("size-3", active && order === "asc" ? lit : dim)} />
+        <ChevronDown className={cn("size-3", active && order === "desc" ? lit : dim)} />
+      </span>
+    </button>
+  );
+}
+
 interface AssetRowProps {
   asset: AssetRead;
   /** Filtros de la lista, para volver a ellos desde el detalle. */
   backSearch: string;
   onStatusChanged: () => void;
+  checked: boolean;
+  onToggle: (checked: boolean) => void;
+  tools: ToolRead[];
 }
 
-function AssetRow({ asset, backSearch, onStatusChanged }: AssetRowProps) {
+function AssetRow({
+  asset,
+  backSearch,
+  onStatusChanged,
+  checked,
+  onToggle,
+  tools,
+}: AssetRowProps) {
   const meta = ASSET_TYPE_META[asset.type];
   const Icon = meta.icon;
   const shown = meta.defang ? defang(asset.value) : asset.value;
@@ -121,6 +278,16 @@ function AssetRow({ asset, backSearch, onStatusChanged }: AssetRowProps) {
         className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         aria-label={`Ver detalle de ${shown}`}
       />
+      <Checkbox
+        checked={checked}
+        onCheckedChange={(v) => onToggle(v === true)}
+        className="relative z-10"
+        aria-label={`Seleccionar ${shown}`}
+      />
+      <span className="font-mono text-xs text-muted-foreground" title="ID del activo">
+        #{asset.number}
+      </span>
+      <PeriodicMark tools={tools} asset={asset} />
       <span className="flex min-w-0 items-center gap-2 text-xs">
         <Icon className="size-4 shrink-0 text-primary" />
         <span className="truncate">{meta.label}</span>
@@ -147,6 +314,44 @@ function AssetRow({ asset, backSearch, onStatusChanged }: AssetRowProps) {
       <DateCell iso={asset.whois_created_at} />
       <DateCell iso={asset.created_at} />
     </>
+  );
+}
+
+/**
+ * Marca de periódicas del activo, siempre visible: apagada si no tiene ninguna en marcha, verde si
+ * alguna se ejecuta sola, amarilla si las que tiene en marcha están en pausa (herramienta inactiva,
+ * activo descartado o saldrían por la IP del servidor sin permiso) y reloj tachado si solo tiene
+ * periódicas apagadas. Detalle en el tooltip.
+ */
+function PeriodicMark({ tools, asset }: { tools: ToolRead[]; asset: AssetRead }) {
+  const { active, paused, stopped } = assetPeriodic(tools, asset);
+  const name = (key: string) => tools.find((t) => t.key === key)?.name ?? key;
+  const section = (title: string, list: AssetToolSchedule[]) =>
+    list.length > 0
+      ? [title, ...list.map((s) => `· ${name(s.tool_key)}: ${describeSchedule(s).toLowerCase()}`)].join("\n")
+      : null;
+  const title =
+    [
+      section("Periódicas en marcha:", active),
+      section("En pausa (herramienta inactiva, activo descartado o sin permiso para salir):", paused),
+      section("Apagadas:", stopped),
+    ]
+      .filter(Boolean)
+      .join("\n\n") || "Sin herramientas periódicas";
+  const icon =
+    active.length > 0 ? (
+      <Repeat className="size-3.5 text-success" aria-label="Con periódicas en marcha" />
+    ) : paused.length > 0 ? (
+      <Repeat className="size-3.5 text-warning" aria-label="Periódicas en pausa" />
+    ) : stopped.length > 0 ? (
+      <TimerOff className="size-3.5 text-muted-foreground" aria-label="Periódicas apagadas" />
+    ) : (
+      <Repeat className="size-3.5 text-muted-foreground/30" aria-label="Sin periódicas" />
+    );
+  return (
+    <span className="relative z-10 flex justify-center" title={title}>
+      {icon}
+    </span>
   );
 }
 

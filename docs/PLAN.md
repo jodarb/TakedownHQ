@@ -25,6 +25,8 @@ Tamaños orientativos: **S** (≤1 día), **M** (2–4 días), **L** (≥1 seman
 ### 1.1 Comprobación de vida periódica · M · ✅ Hecho (2026-10-08)
 Implementado como la herramienta `liveness` («¿Sigue en línea?»): ver CLAUDE.md. Filtro por estado de vida en la lista ✅ (2026-10-14, `?liveness=`). Pendiente de este bloque: reutilizar la detección de cambios de `web`.
 
+> **Cambio (2026-10-15):** la periodicidad ya no es global por herramienta (`schedule_interval_hours`, eliminado). Las periódicas son **por activo** (`asset_tool_schedules`): las arranca un disparador en modo periódico o se fijan en el activo. `liveness` trae por defecto «al pasar a Solicitado → cada 6 h». Lo que sigue describe el diseño original. Ver «Periódicas por activo» en CLAUDE.md.
+
 **Problema:** la programación periódica existe (`tool_configs.schedule_interval_hours` + Celery Beat), pero ninguna herramienta la tiene configurada, y ningún resultado se traduce en un cambio de estado.
 
 - **Herramienta nueva `liveness` («¿Sigue en línea?»):** comprobación ligera, sin captura.
@@ -203,6 +205,8 @@ Diseño original (para referencia):
 | 8 | 4.1 Reputación | M | claves de API |
 | 9 | 6 Dominios parecidos | M | dominios de marca en Clientes |
 | 10 | 7 Infraestructura relacionada | M–L | claves de API (de pago) |
+
+**Herramientas para URLs:** la hoja de ruta propia (contenido descargable, detección de plataforma, reputación, Wayback Machine, acortadores y urlscan.io) está en CLAUDE.md → Pendiente.
 
 **Pendientes previos que siguen vigentes** (CLAUDE.md → Pendiente):
 - casos y solicitudes por vía;

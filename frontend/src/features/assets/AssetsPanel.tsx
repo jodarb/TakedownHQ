@@ -12,14 +12,17 @@ import {
 } from "@/components/ui/select";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { ClientRead } from "@/types/clients";
-import type { AssetStatus, AssetType } from "@/types/assets";
+import { toolsApi } from "@/services/tools";
+import type { AssetRead, AssetStatus, AssetType } from "@/types/assets";
+import type { ToolRead } from "@/types/tools";
 
 import { AssetFormDialog } from "./AssetFormDialog";
+import { BulkActionsBar } from "./BulkActions";
 import { AssetsTable } from "./AssetsTable";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
 import { LIVENESS_FILTERS } from "./livenessFilters";
-import { useAssetFilters } from "./useAssetFilters";
+import { DEFAULT_ORDER, DEFAULT_SORT, useAssetFilters } from "./useAssetFilters";
 import { useAssets } from "./useAssets";
 
 const ALL = "all";
@@ -31,9 +34,29 @@ interface AssetsPanelProps {
 }
 
 export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
-  const { client: clientFilter, type, status, liveness, q: urlQuery, update } = useAssetFilters();
+  const {
+    client: clientFilter,
+    type,
+    status,
+    liveness,
+    q: urlQuery,
+    sort = DEFAULT_SORT,
+    order = DEFAULT_ORDER,
+    update,
+  } = useAssetFilters();
+  // Seleccionados para las acciones en masa (se conservan al cargar más páginas o reordenar; se
+  // vacían al cambiar los filtros).
+  const [selected, setSelected] = useState<Map<string, AssetRead>>(() => new Map());
   const [query, setQuery] = useState(urlQuery);
   const [version, setVersion] = useState(0);
+  // Configuración de herramientas, para la marca de periódicas de cada fila.
+  const [tools, setTools] = useState<ToolRead[]>([]);
+  useEffect(() => {
+    toolsApi
+      .list()
+      .then(setTools)
+      .catch(() => setTools([]));
+  }, [version]);
   const [creating, setCreating] = useState(false);
   const q = useDebouncedValue(query.trim());
 
@@ -52,9 +75,35 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
       status,
       liveness,
       q,
+      sort,
+      order,
     },
     version,
   );
+
+  useEffect(() => {
+    setSelected(new Map());
+  }, [clientFilter, type, status, liveness, q]);
+
+  function toggle(asset: AssetRead, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (checked) next.set(asset.id, asset);
+      else next.delete(asset.id);
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const a of assets.items) {
+        if (checked) next.set(a.id, a);
+        else next.delete(a.id);
+      }
+      return next;
+    });
+  }
 
   function onSaved() {
     setVersion((v) => v + 1);
@@ -69,7 +118,7 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por valor, plataforma o notas"
+            placeholder="Buscar por ID (#12), valor, plataforma o notas"
             className="pl-8 font-mono text-xs"
             aria-label="Buscar activos"
           />
@@ -130,6 +179,18 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
         </Button>
       </div>
 
+      {selected.size > 0 && (
+        <BulkActionsBar
+          selected={[...selected.values()]}
+          clients={clients}
+          onDone={() => {
+            setSelected(new Map());
+            onSaved();
+          }}
+          onClear={() => setSelected(new Map())}
+        />
+      )}
+
       {assets.error ? (
         <p className="p-3 text-sm text-destructive">
           Error al cargar activos: {assets.error.message}
@@ -141,6 +202,20 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
           loading={assets.loading}
           onLoadMore={assets.loadMore}
           onStatusChanged={onSaved}
+          sort={sort}
+          order={order}
+          onSort={(s, o) =>
+            // El orden por defecto no se escribe en la URL.
+            update(
+              s === DEFAULT_SORT && o === DEFAULT_ORDER
+                ? { sort: undefined, order: undefined }
+                : { sort: s, order: o },
+            )
+          }
+          selected={new Set(selected.keys())}
+          onToggle={toggle}
+          onToggleAll={toggleAll}
+          tools={tools}
         />
       )}
 

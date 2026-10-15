@@ -38,13 +38,22 @@ class ToolConfig(TimestampMixin, Base):
     trigger_on_create: Mapped[bool] = mapped_column(default=False)
     # Estados (AssetStatus) que disparan la herramienta al cambiar a ellos.
     trigger_statuses: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
-    # Intervalo de la ejecución periódica; nulo = sin ejecución periódica.
-    schedule_interval_hours: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Modo de cada disparador: nulo = ejecuta la herramienta una vez; N = la ejecuta y arranca una
+    # periódica cada N horas sobre el activo (asset_tool_schedules).
+    create_interval_hours: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Estado (de trigger_statuses) → intervalo; los que no están, una vez.
+    status_intervals: Mapped[dict[str, int]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
     # Parámetros propios de la herramienta (Tool.settings_schema), p. ej. {"max_hosts": 50}.
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     # Salir por el VPS (solo herramientas con Tool.supports_vps). Si el túnel no está disponible,
     # la ejecución falla: nunca sale por la IP del servidor.
     use_vps: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Permiso expreso para que sus ejecuciones automáticas (disparadores y periódicas) salgan por
+    # la IP del servidor cuando no usa el VPS. Sin él, solo se ejecuta a mano (con aviso) o cuando
+    # el usuario lo acepta al dar de alta o cambiar de estado (`allow_direct`).
+    allow_direct: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class ToolRun(Base):

@@ -76,7 +76,7 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
         {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
       </div>
 
-      <ul className="min-h-0 flex-1 overflow-y-auto py-1">
+      <ul className="relative min-h-0 flex-1 overflow-y-auto py-1">
         <FilterItem active={selected === "all"} onClick={() => onSelect("all")} icon={<Layers />}>
           Todos los activos
         </FilterItem>

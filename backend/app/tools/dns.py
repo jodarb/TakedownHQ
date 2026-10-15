@@ -14,6 +14,7 @@ import dns.resolver
 from app.core.config import settings as app_settings
 from app.models.asset import AssetType
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
+from app.tools.domains import is_ip, target_host
 
 RECORD_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA")
 LIFETIME = 10.0
@@ -42,15 +43,19 @@ class DnsTool(Tool):
     name = "Registros DNS"
     description = (
         "Consulta los registros A, AAAA, CNAME, MX, NS, TXT, SOA y CAA del dominio en resolvers "
-        "públicos. Si el dominio deja de resolver, lo refleja como sin registros."
+        "públicos. Si el dominio deja de resolver, lo refleja como sin registros. En URLs, "
+        "consulta el host de la URL."
     )
-    asset_types = frozenset({AssetType.DOMAIN})
+    asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = ("dns_records",)
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
     def run(
         self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
     ) -> ToolResult:
+        name = target_host(asset.type, asset.value)
+        if not name or is_ip(name):
+            return ToolResult(output={"note": "El host de la URL es una IP: DNS no aplica"})
         resolver = dns.resolver.Resolver(configure=False)
         resolver.nameservers = app_settings.dns_resolvers
         resolver.lifetime = LIFETIME
@@ -59,7 +64,7 @@ class DnsTool(Tool):
         errors: dict[str, str] = {}
         for rtype in RECORD_TYPES:
             try:
-                answer = resolver.resolve(asset.value, rtype, raise_on_no_answer=False)
+                answer = resolver.resolve(name, rtype, raise_on_no_answer=False)
             except dns.resolver.NXDOMAIN:
                 return ToolResult(
                     changes={"dns_records": {}},
@@ -69,7 +74,7 @@ class DnsTool(Tool):
                     },
                 )
             except dns.resolver.NoNameservers as e:
-                errors[rtype] = f"SERVFAIL ({e.kwargs.get('qname', asset.value)})"
+                errors[rtype] = f"SERVFAIL ({e.kwargs.get('qname', name)})"
                 continue
             except dns.exception.Timeout:
                 errors[rtype] = "Tiempo de espera agotado"

@@ -4,7 +4,6 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
-  CornerDownRight,
   FolderSearch,
   ImageOff,
   Loader2,
@@ -25,6 +24,7 @@ import { assetsApi } from "@/services/assets";
 import type { AssetType } from "@/types/assets";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
+import { DirectEgressContext } from "../tools/directEgress";
 import { VpsMark } from "../tools/VpsMark";
 import {
   DirbusterVpsContext,
@@ -34,6 +34,7 @@ import {
 } from "../tools/vpsStatus";
 
 import { PhishingAnalysis } from "./PhishingAnalysis";
+import { RedirectChain } from "./RedirectChain";
 import { TlsCertificate } from "./TlsCertificate";
 
 const HISTORY_PAGE = 5;
@@ -62,6 +63,9 @@ interface WebsCardProps {
   dirbusterVps?: VpsStatus;
 }
 
+/** Nombre de «dirbuster» en los avisos (marca de salida y confirmación de salida directa). */
+const DIRBUSTER_NAME = "Descubrimiento de rutas";
+
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();
@@ -73,7 +77,8 @@ function hostOf(url: string): string {
 /**
  * Webs del activo: los host del dominio y sus subdominios (herramienta «web») con su última
  * captura, redirecciones, cambios e historial; y, anidadas bajo cada host, las rutas descubiertas
- * por «dirbuster». En URLs no hay captura de raíz, así que el host sale solo con sus rutas.
+ * por «dirbuster». En URLs, la web es la captura de la propia URL (guardada como la del host de la
+ * URL); hasta que se captura, el host sale solo con sus rutas.
  */
 export function WebsCard({
   assetId,
@@ -94,8 +99,11 @@ export function WebsCard({
   const isUrl = assetType === "url";
   const urlHost = isUrl ? hostOf(assetValue) : null;
 
-  const withWeb = hosts?.filter((h) => h.latest.reachable) ?? [];
-  const withoutWeb = hosts?.filter((h) => !h.latest.reachable) ?? [];
+  // En URLs, la captura de la propia URL va aparte (siempre la primera, aunque no responda).
+  const urlSummary = isUrl ? hosts?.find((h) => h.host === urlHost) : undefined;
+  const others = hosts?.filter((h) => !isUrl || h.host !== urlHost) ?? [];
+  const withWeb = others.filter((h) => h.latest.reachable);
+  const withoutWeb = others.filter((h) => !h.latest.reachable);
 
   // Rutas descubiertas agrupadas por host.
   const routesByHost = new Map<string, WebCapture[]>();
@@ -116,6 +124,7 @@ export function WebsCard({
       <LaunchRoutes
         assetId={assetId}
         params={params}
+        target={(params?.targets as string[] | undefined)?.[0] ?? assetValue}
         running={dirbusterRunning}
         onRunStarted={onRunStarted}
       />
@@ -141,7 +150,20 @@ export function WebsCard({
 
           {(withWeb.length > 0 || routeOnlyHosts.length > 0 || isUrl) && (
             <ul className="grid gap-3">
-              {isUrl && (
+              {isUrl && urlSummary && (
+                <HostItem
+                  assetId={assetId}
+                  clientId={clientId}
+                  summary={urlSummary}
+                  label={defang(assetValue)}
+                  routes={routesByHost.get(urlHost ?? "") ?? []}
+                  refreshKey={refreshKey}
+                  launcher={launcher()}
+                  onPreview={setPreview}
+                  onRunStarted={onRunStarted}
+                />
+              )}
+              {isUrl && !urlSummary && (
                 <RouteOnlyHost
                   assetId={assetId}
                   clientId={clientId}
@@ -215,6 +237,7 @@ function HostItem({
   assetId,
   clientId,
   summary,
+  label,
   routes,
   refreshKey,
   launcher,
@@ -224,6 +247,8 @@ function HostItem({
   assetId: string;
   clientId: string | null;
   summary: WebHostSummary;
+  /** Texto de la cabecera (por defecto, el host defanged). */
+  label?: string;
   routes: WebCapture[];
   refreshKey: unknown;
   launcher: ReactNode;
@@ -239,7 +264,9 @@ function HostItem({
         <Thumbnail capture={c} onClick={() => onPreview(c)} />
         <div className="grid min-w-0 flex-1 content-start gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-medium">{defang(summary.host)}</span>
+            <span className="font-mono text-sm font-medium break-all">
+              {label ?? defang(summary.host)}
+            </span>
             <StatusBadge code={c.status_code} />
             {c.changed && (
               <Badge variant="outline" className="border-transparent bg-warning/15 text-warning">
@@ -252,6 +279,9 @@ function HostItem({
           <p className="font-mono text-xs break-all text-muted-foreground">
             {c.final_url ? defang(c.final_url) : "—"}
           </p>
+          {!c.reachable && c.error && (
+            <p className="text-xs text-muted-foreground">No responde: {defangText(c.error)}</p>
+          )}
           <RedirectChain capture={c} />
           {c.analysis && <PhishingAnalysis analysis={c.analysis} host={summary.host} />}
           {c.tls && <TlsCertificate tls={c.tls} host={summary.host} clientId={clientId} />}
@@ -354,20 +384,25 @@ function RouteOnlyHost({
 function LaunchRoutes({
   assetId,
   params,
+  target,
   running,
   onRunStarted,
 }: {
   assetId: string;
   params?: Record<string, unknown>;
+  /** Web que se va a recorrer (host o URL), para el aviso de salida directa. */
+  target: string;
   running: boolean;
   onRunStarted: () => void;
 }) {
   const vps = useContext(DirbusterVpsContext);
+  const { confirm: confirmDirect } = useContext(DirectEgressContext);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = starting || running;
 
   async function launch() {
+    if (vps === "direct" && !(await confirmDirect({ toolName: DIRBUSTER_NAME, target }))) return;
     setStarting(true);
     setError(null);
     try {
@@ -383,7 +418,7 @@ function LaunchRoutes({
   return (
     <span className="inline-flex items-center gap-2">
       {error && <span className="text-xs text-destructive">{error}</span>}
-      {vps && <VpsMark status={vps} toolName="Descubrimiento de rutas" />}
+      {vps && <VpsMark status={vps} toolName={DIRBUSTER_NAME} />}
       <Button
         type="button"
         size="sm"
@@ -463,6 +498,7 @@ function RouteItem({
   onRunStarted: () => void;
 }) {
   const vps = useContext(DirbusterVpsContext);
+  const { confirm: confirmDirect } = useContext(DirectEgressContext);
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const captured = Boolean(route.screenshot_url || route.analysis || route.tls);
@@ -470,6 +506,9 @@ function RouteItem({
   async function capture() {
     const url = route.final_url || route.requested_url;
     if (!url) return;
+    if (vps === "direct" && !(await confirmDirect({ toolName: DIRBUSTER_NAME, target: url }))) {
+      return;
+    }
     setCapturing(true);
     setError(null);
     try {
@@ -617,44 +656,6 @@ function History({
 }
 
 /** Cadena de redirecciones desde la URL pedida hasta la final (si hubo más de un salto). */
-function RedirectChain({ capture }: { capture: WebCapture }) {
-  const [open, setOpen] = useState(false);
-  if (capture.redirect_chain.length < 2) return null;
-  return (
-    <div className="grid gap-1">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-fit items-center gap-1 text-xs text-primary hover:underline"
-      >
-        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-        {capture.redirect_chain.length - 1}{" "}
-        {capture.redirect_chain.length === 2 ? "redirección" : "redirecciones"}
-      </button>
-      {open && (
-        <ol className="grid gap-0.5 font-mono text-xs">
-          {capture.redirect_chain.map((hop, i) => (
-            <li
-              key={`${i}-${hop.url}`}
-              className="flex items-start gap-1.5"
-              style={{ paddingLeft: `${i * 12}px` }}
-            >
-              {i > 0 && (
-                <CornerDownRight className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
-              )}
-              <span className="break-all">{defang(hop.url)}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {hop.status ?? (hop.via === "browser" ? "JS/meta" : "")}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
-}
-
 function Thumbnail({
   capture,
   small = false,

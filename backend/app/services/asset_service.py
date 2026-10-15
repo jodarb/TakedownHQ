@@ -1,4 +1,6 @@
+import ipaddress
 import uuid
+from urllib.parse import urlsplit
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
@@ -9,9 +11,32 @@ from app.models.asset import Asset, AssetStatus, AssetType, Liveness
 from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
 from app.models.client import Client
 from app.models.tool import ToolTrigger
-from app.schemas.asset import AssetCreate, AssetPatch, AssetStatusUpdate, AssetUpdate
+from app.schemas.asset import (
+    AssetCreate,
+    AssetDomainLink,
+    AssetPatch,
+    AssetStatusUpdate,
+    AssetUpdate,
+    DomainCandidate,
+    normalize_domain,
+)
 from app.services import tool_service
 from app.services.exceptions import ConflictError
+from app.tools.domains import registrable_domain
+
+# Columnas por las que se puede ordenar la lista (clave de la API → columna). El tipo y el estado
+# se ordenan por el orden de su enum (el estado, por el ciclo de vida).
+SORT_COLUMNS = {
+    "number": Asset.number,
+    "type": Asset.type,
+    "value": Asset.value,
+    "status": Asset.status,
+    "platform": Asset.platform,
+    "client": Client.name,
+    "detected_at": Asset.detected_at,
+    "whois_created_at": Asset.whois_created_at,
+    "created_at": Asset.created_at,
+}
 
 # Filtro de estado de vida: los valores de Liveness y «sin comprobar» (nunca se ha ejecutado).
 LIVENESS_UNCHECKED = "unchecked"
@@ -42,12 +67,17 @@ def _filtered(
         stmt = stmt.where(Asset.liveness_state == liveness)
     if q:
         pattern = f"%{q}%"
-        stmt = stmt.where(
+        condition = (
             Asset.value.ilike(pattern)
             | Asset.platform.ilike(pattern)
             | Asset.registrar.ilike(pattern)
             | Asset.notes.ilike(pattern)
         )
+        # «12» o «#12»: también el activo con ese ID.
+        digits = q.removeprefix("#")
+        if digits.isdigit() and len(digits) < 10:
+            condition = condition | (Asset.number == int(digits))
+        stmt = stmt.where(condition)
     return stmt
 
 
@@ -60,9 +90,13 @@ async def list_assets(
     status: AssetStatus | None = None,
     q: str | None = None,
     liveness: str | None = None,
+    sort: str = "created_at",
+    order: str = "desc",
     limit: int = 500,
     offset: int = 0,
 ) -> tuple[int, list[Asset]]:
+    """Página de activos filtrados y ordenados por `sort` (SORT_COLUMNS) en `order` (asc|desc).
+    Los valores vacíos van siempre al final; a igualdad, los más recientes primero."""
     filters = {
         "client_id": client_id,
         "unassigned": unassigned,
@@ -72,9 +106,13 @@ async def list_assets(
         "liveness": liveness,
     }
     total = await db.scalar(_filtered(select(func.count()).select_from(Asset), **filters)) or 0
+    column = SORT_COLUMNS[sort]
+    key = column.asc() if order == "asc" else column.desc()
+    stmt = _filtered(select(Asset).options(joinedload(Asset.client)), **filters)
+    if sort == "client":
+        stmt = stmt.outerjoin(Client, Asset.client_id == Client.id)
     result = await db.execute(
-        _filtered(select(Asset).options(joinedload(Asset.client)), **filters)
-        .order_by(Asset.created_at.desc(), Asset.id)
+        stmt.order_by(key.nulls_last(), Asset.created_at.desc(), Asset.id)
         .limit(limit)
         .offset(offset)
     )
@@ -91,13 +129,55 @@ async def get_asset(db: AsyncSession, asset_id: uuid.UUID) -> Asset | None:
     return result.scalar_one_or_none()
 
 
-async def create_asset(db: AsyncSession, data: AssetCreate) -> Asset:
+async def domain_link(db: AsyncSession, asset: Asset) -> AssetDomainLink:
+    """Dominios de una URL para darlos de alta como activos: el host, su dominio registrado y los
+    intermedios ya registrados, cada uno con el activo que lo registra (si hay varios, el del mismo
+    cliente que la URL)."""
+    host = urlsplit(asset.value).hostname
+    if not host:
+        return AssetDomainLink(host=None, items=[])
+    try:
+        ipaddress.ip_address(host)
+        return AssetDomainLink(host=host, items=[])
+    except ValueError:
+        pass
+    try:
+        host = normalize_domain(host)
+    except ValueError:
+        return AssetDomainLink(host=host, items=[])
+
+    base = registrable_domain(host)
+    labels = host.split(".")
+    depth = len(base.split("."))
+    candidates = [".".join(labels[i:]) for i in range(len(labels) - depth + 1)]
+    result = await db.execute(
+        select(Asset).where(Asset.type == AssetType.DOMAIN, Asset.value.in_(candidates))
+    )
+    found: dict[str, Asset] = {}
+    for a in result.scalars().all():
+        if a.value not in found or a.client_id == asset.client_id:
+            found[a.value] = a
+    items = [
+        DomainCandidate(
+            value=c,
+            registrable=c == base,
+            asset_id=found[c].id if c in found else None,
+        )
+        for c in candidates
+        if c in (host, base) or c in found
+    ]
+    return AssetDomainLink(host=host, items=items)
+
+
+async def create_asset(db: AsyncSession, data: AssetCreate, allow_direct: bool = False) -> Asset:
+    """Alta del activo y sus herramientas de alta. `allow_direct`: el usuario acepta que las que
+    tocan al objetivo sin VPS salgan por la IP del servidor (si no, esas no se lanzan)."""
     await _check_client(db, data.client_id)
     asset = Asset(**data.model_dump())
     asset.status_changes.append(AssetStatusChange(from_status=None, to_status=data.status))
     db.add(asset)
     await _commit(db, data)
-    await tool_service.dispatch(db, asset, ToolTrigger.ON_CREATE)
+    await tool_service.dispatch(db, asset, ToolTrigger.ON_CREATE, allow_direct=allow_direct)
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 
@@ -126,16 +206,21 @@ async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset
         )
     for field in fields:
         setattr(asset, field, getattr(data, field))
+    # Antes del commit: tras un rollback el objeto queda expirado y no se puede leer.
+    asset_id, value = asset.id, asset.value
     try:
         await db.commit()
     except IntegrityError as e:
         await db.rollback()
-        raise ConflictError(f"El activo {asset.value} ya está registrado para ese cliente") from e
-    return await get_asset(db, asset.id)  # type: ignore[return-value]
+        raise ConflictError(f"El activo {value} ya está registrado para ese cliente") from e
+    return await get_asset(db, asset_id)  # type: ignore[return-value]
 
 
-async def change_status(db: AsyncSession, asset: Asset, data: AssetStatusUpdate) -> Asset:
-    """Cambia el estado (cualquier transición es válida) y lo anota en el historial."""
+async def change_status(
+    db: AsyncSession, asset: Asset, data: AssetStatusUpdate, allow_direct: bool = False
+) -> Asset:
+    """Cambia el estado (cualquier transición es válida) y lo anota en el historial. `allow_direct`
+    como en `create_asset`, para las herramientas que dispara el nuevo estado."""
     if data.status == asset.status:
         raise ConflictError("El activo ya está en ese estado")
     change = AssetStatusChange(
@@ -150,7 +235,9 @@ async def change_status(db: AsyncSession, asset: Asset, data: AssetStatusUpdate)
     asset.status = data.status
     asset.status_changed_at = change.changed_at
     await db.commit()
-    await tool_service.dispatch(db, asset, ToolTrigger.ON_STATUS_CHANGE, data.status)
+    await tool_service.dispatch(
+        db, asset, ToolTrigger.ON_STATUS_CHANGE, data.status, allow_direct=allow_direct
+    )
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 

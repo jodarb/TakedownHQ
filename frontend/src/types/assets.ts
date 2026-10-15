@@ -91,8 +91,38 @@ export interface AssetValueChange extends AssetHistoryBase {
 export type AssetHistoryEntry = AssetStatusChange | AssetValueChange;
 
 /** schemas/asset.py → AssetRead. Timestamps en ISO 8601 (UTC). */
+/** models/schedule.py → ScheduleSource / ScheduleStop */
+export type ScheduleSource = "trigger" | "asset";
+export type ScheduleStop = "manual" | "closure" | "inactivity";
+
+/** schemas/schedule.py → AssetToolScheduleRead */
+export interface AssetToolSchedule {
+  tool_key: string;
+  /** trigger: la arrancó un disparador · asset: fijada en el activo (prioridad). */
+  source: ScheduleSource;
+  /** Disparador que la arrancó: "create" o el estado (p. ej. "requested"). */
+  trigger: string | null;
+  /** Nulo con `source = asset`: desactivada en este activo. */
+  interval_hours: number | null;
+  next_run_at: string | null;
+  started_at: string | null;
+  /** Permiso dado al arrancarla para salir por la IP del servidor. */
+  allow_direct: boolean;
+  stopped_at: string | null;
+  stopped_reason: ScheduleStop | null;
+  active: boolean;
+}
+
+/** schemas/schedule.py → AssetScheduleUpdate */
+export interface AssetScheduleUpdate {
+  mode: "inherit" | "interval" | "off";
+  interval_hours?: number | null;
+}
+
 export interface AssetRead {
   id: string;
+  /** ID visible e incremental (#1, #2…). Lo genera la BD y no cambia nunca. */
+  number: number;
   type: AssetType;
   value: string;
   platform: string | null;
@@ -122,6 +152,8 @@ export interface AssetRead {
   liveness_state: LivenessState | null;
   liveness_reason: string | null;
   liveness_checked_at: string | null;
+  /** Periódicas de herramientas en este activo (en marcha, apagadas o fijadas en el activo). */
+  schedules: AssetToolSchedule[];
   /** Cambio de estado que sugiere la comprobación de vida (el analista lo confirma). */
   status_suggestion: AssetStatus | null;
   created_at: string;
@@ -149,6 +181,22 @@ export interface HostingEntry {
   label: string | null;
 }
 
+/** schemas/asset.py → DomainCandidate */
+export interface DomainCandidate {
+  value: string;
+  /** Es el dominio registrado (google.com), no un subdominio (drive.google.com). */
+  registrable: boolean;
+  /** Activo de tipo dominio que ya lo registra, si existe. */
+  asset_id: string | null;
+}
+
+/** schemas/asset.py → AssetDomainLink */
+export interface AssetDomainLink {
+  host: string | null;
+  /** Del más específico al más general; vacío si el host es una IP. */
+  items: DomainCandidate[];
+}
+
 /** schemas/asset.py → AssetSubdomains */
 export interface AssetSubdomains {
   count: number | null;
@@ -162,6 +210,19 @@ export interface AssetPage {
 }
 
 /** Parámetros de GET /assets */
+/** Columnas por las que se puede ordenar la lista (asset_service.SORT_COLUMNS). */
+export type AssetSort =
+  | "number"
+  | "type"
+  | "value"
+  | "status"
+  | "platform"
+  | "client"
+  | "detected_at"
+  | "whois_created_at"
+  | "created_at";
+export type SortOrder = "asc" | "desc";
+
 export interface AssetQuery {
   client_id?: string;
   /** Solo activos sin cliente (ignora `client_id`). */
@@ -170,6 +231,9 @@ export interface AssetQuery {
   status?: AssetStatus;
   q?: string;
   liveness?: LivenessFilter;
+  /** Por defecto, `created_at` descendente (los más recientes primero). */
+  sort?: AssetSort;
+  order?: SortOrder;
   limit?: number;
   offset?: number;
 }

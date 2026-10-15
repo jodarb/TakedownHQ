@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   AlertTriangle,
   BookPlus,
@@ -33,6 +33,7 @@ import type {
 } from "@/types/takedown";
 
 import { ProviderFormDialog } from "../providers/ProviderFormDialog";
+import { DirectEgressContext } from "../tools/directEgress";
 import { ToolIcon } from "../tools/ToolIcon";
 
 import { ASSET_NATURE_META } from "./assetNatures";
@@ -96,11 +97,13 @@ export function TakedownRoutesCard({
     }
   }
 
+  const egress = useContext(DirectEgressContext);
+
   /** Registra como activo el dominio sugerido (con el mismo cliente) y abre su detalle. */
   async function registerDomain(domain: string) {
     setError(null);
     try {
-      const created = await assetsApi.create({
+      const created = await egress.createAsset({
         type: "domain",
         value: domain,
         status: "detected",
@@ -112,7 +115,7 @@ export function TakedownRoutesCard({
         registrar: null,
         nature: null,
       });
-      navigate(`/assets/${created.id}`);
+      if (created) navigate(`/assets/${created.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }

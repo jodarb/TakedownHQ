@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useContext, useId, useState, type FormEvent } from "react";
 import { Loader2, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { assetsApi } from "@/services/assets";
 import type { AssetRead, AssetType } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
+
+import { DirectEgressContext } from "../tools/directEgress";
 
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
 
@@ -34,6 +35,7 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const egress = useContext(DirectEgressContext);
   const client = clientId ? clients?.find((c) => c.id === clientId) : undefined;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -43,7 +45,7 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
     setSubmitting(true);
     setError(null);
     try {
-      const asset = await assetsApi.create({
+      const asset = await egress.createAsset({
         type,
         value: trimmed,
         platform: null,
@@ -55,6 +57,7 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
         registrar: null,
         nature: null,
       });
+      if (!asset) return;
       setValue("");
       onCreated(asset);
     } catch (err) {

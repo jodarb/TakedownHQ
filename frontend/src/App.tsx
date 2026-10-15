@@ -22,7 +22,9 @@ import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSid
 import { useClients } from "@/features/clients/useClients";
 import { IocsPage } from "@/features/iocs/IocsPage";
 import { ProvidersPage } from "@/features/providers/ProvidersPage";
+import { DirectEgressProvider } from "@/features/tools/DirectEgressProvider";
 import { ToolsPage } from "@/features/tools/ToolsPage";
+import { VpsDownBanner } from "@/features/tools/VpsDownBanner";
 import { cn } from "@/lib/utils";
 
 export default function App() {
@@ -45,6 +47,9 @@ export default function App() {
   }
 
   return (
+    // Permiso expreso antes de tocar al objetivo por la IP del servidor (acciones manuales, altas y
+    // cambios de estado que lanzan herramientas solas).
+    <DirectEgressProvider>
     <div className="flex h-dvh flex-col">
       <header className="flex h-32 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
         <Link to="/" className="flex min-w-0 items-center gap-4">
@@ -84,6 +89,9 @@ export default function App() {
           <ThemeToggle />
         </div>
       </header>
+
+      {/* Herramientas que salen por el VPS mientras este no está configurado o disponible. */}
+      <VpsDownBanner />
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {showClients && (
@@ -132,6 +140,7 @@ export default function App() {
         </Routes>
       </div>
     </div>
+    </DirectEgressProvider>
   );
 }
 

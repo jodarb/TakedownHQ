@@ -14,6 +14,7 @@ from app.core.config import settings as app_settings
 from app.models.asset import AssetType
 from app.tools import rdap
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
+from app.tools.domains import is_ip, target_host
 from app.tools.providers import CDN_BY_ASN
 
 MAX_IPS = 8
@@ -127,10 +128,10 @@ class HostingTool(Tool):
     name = "Hosting (IP/ASN)"
     description = (
         "Obtiene el ASN, la red, la organización, el país y el contacto de abuso (RDAP del RIR) "
-        "de la IP o de las IPs del dominio. Detecta si pertenecen a un CDN que oculta el hosting "
-        "real."
+        "de la IP o de las IPs del dominio (en URLs, del host de la URL). Detecta si pertenecen a "
+        "un CDN que oculta el hosting real."
     )
-    asset_types = frozenset({AssetType.DOMAIN, AssetType.IP})
+    asset_types = frozenset({AssetType.DOMAIN, AssetType.URL, AssetType.IP})
     writes = ("hosting",)
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
 
@@ -138,10 +139,13 @@ class HostingTool(Tool):
         self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
     ) -> ToolResult:
         resolver = _resolver()
-        ips: list[str] = [asset.value] if asset.type == AssetType.IP else []
-        for rtype in ("A", "AAAA") if asset.type == AssetType.DOMAIN else ():
+        name = asset.value if asset.type == AssetType.IP else target_host(asset.type, asset.value)
+        if not name:
+            raise ToolError("El activo no tiene un host que analizar")
+        ips: list[str] = [name] if is_ip(name) else []
+        for rtype in () if ips else ("A", "AAAA"):
             try:
-                answer = resolver.resolve(asset.value, rtype)
+                answer = resolver.resolve(name, rtype)
                 ips += sorted(r.to_text() for r in answer)
             except dns.resolver.NXDOMAIN:
                 return ToolResult(

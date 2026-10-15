@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import {
@@ -10,8 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { assetsApi } from "@/services/assets";
 import type { AssetRead, AssetStatus } from "@/types/assets";
+
+import { DirectEgressContext } from "../tools/directEgress";
 
 import { AssetStatusBadge } from "./AssetStatusBadge";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
@@ -24,13 +25,13 @@ interface AssetStatusMenuProps {
 /** Badge de estado que abre un menú para cambiarlo rápido (sin nota). */
 export function AssetStatusMenu({ asset, onChanged }: AssetStatusMenuProps) {
   const [busy, setBusy] = useState(false);
+  const egress = useContext(DirectEgressContext);
 
   async function onSelect(status: AssetStatus) {
     if (status === asset.status) return;
     setBusy(true);
     try {
-      await assetsApi.changeStatus(asset.id, { status, note: null });
-      onChanged();
+      if (await egress.changeStatus(asset, { status, note: null })) onChanged();
     } catch (err) {
       window.alert(err instanceof Error ? err.message : String(err));
     } finally {

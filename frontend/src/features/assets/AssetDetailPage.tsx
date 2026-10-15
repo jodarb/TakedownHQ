@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Building2, Fingerprint, Loader2 } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
@@ -37,6 +37,7 @@ import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
 import { IocSuggestionsCard } from "../iocs/IocSuggestionsCard";
 import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
+import { DirectEgressContext } from "../tools/directEgress";
 import { isActiveRun } from "../tools/toolMeta";
 import { ToolMarker } from "../tools/ToolMarker";
 import type { VpsStatus } from "../tools/vpsStatus";
@@ -49,6 +50,7 @@ import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { InlineDateTime } from "./InlineDateTime";
 import { LivenessField } from "./liveness";
 import { InlineNotes } from "./InlineNotes";
+import { RedirectChain } from "./RedirectChain";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
 import { EvidenceCard } from "./EvidenceCard";
@@ -56,6 +58,7 @@ import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
 import { TakedownRoutesCard } from "./TakedownRoutesCard";
+import { UrlDomainField } from "./UrlDomainField";
 import { WebsCard } from "./WebsCard";
 import { backSearch } from "./useAssetFilters";
 
@@ -86,6 +89,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const [webHosts, setWebHosts] = useState<WebHostSummary[] | null>(null);
   const [discoveredRoutes, setDiscoveredRoutes] = useState<WebCapture[] | null>(null);
   const [webHostsError, setWebHostsError] = useState<string | null>(null);
+  // Dominios dados de alta desde una URL: cambian sus vías de takedown (las del dominio).
+  const [domainsVersion, setDomainsVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -194,6 +199,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     asset !== null &&
     tools.some((t) => t.supports_vps && t.config.use_vps && t.asset_types.includes(asset.type));
   const [vpsStatus, setVpsStatus] = useState<VpsStatus>("checking");
+
   useEffect(() => {
     if (!usesVps) return;
     let cancelled = false;
@@ -278,6 +284,14 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const dirbusterEnabled = tools.some((t) => t.key === "dirbuster" && t.config.enabled);
   const toolNames = Object.fromEntries(tools.map((t) => [t.key, t.name]));
   const shown = meta.defang ? defang(asset.value) : asset.value;
+  // Las URLs tienen los mismos datos que un dominio: las herramientas de dominio consultan su host
+  // (WHOIS, DNS, Hosting) o su dominio registrado (Subdominios), y «Webs» captura la propia URL.
+  const isUrl = asset.type === "url";
+  const domainLike = asset.type === "domain" || isUrl;
+  const ownHost = isUrl ? hostOf(asset.value) : asset.value;
+  // Última captura de la propia URL (herramienta «web»): de ella salen «Redirección» y «URL final».
+  const ownCapture = webHosts?.find((h) => h.host === ownHost)?.latest;
+  const redirected = (ownCapture?.reachable ?? false) && (ownCapture?.redirect_chain.length ?? 0) > 1;
 
   return (
     <IocMarksProvider
@@ -285,7 +299,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
       iocs={iocs ?? []}
       onChange={() => setIocsVersion((v) => v + 1)}
     >
-      <section className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6">
           {backLink}
 
@@ -294,6 +308,12 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
           <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
             <header className="grid min-w-0 content-center gap-4 py-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span
+                  className="font-mono font-medium text-foreground"
+                  title="ID del activo (no cambia nunca)"
+                >
+                  #{asset.number}
+                </span>
                 <Icon className="size-4 text-primary" />
                 {meta.label}
                 {asset.platform && <> · {asset.platform}</>}
@@ -371,9 +391,22 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             </Card>
           </div>
 
-          {/* 2. Detalles + ciclo de vida, con el historial de estados a la derecha */}
+          {/* 2. Ciclo de vida + detalles, con el historial de estados a la derecha */}
           <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
             <div className="grid min-w-0 content-start gap-4">
+              {/* Ciclo de vida justo debajo de «Cambiar estado»: se ve al decidir el cambio. */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Ciclo de vida</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <AssetStatusDiagram
+                    status={asset.status}
+                    changes={changes.filter((c) => c.field === "status")}
+                  />
+                </CardContent>
+              </Card>
+
               <Card>
                 <CardHeader>
                   <CardTitle className="text-sm">Detalles</CardTitle>
@@ -386,6 +419,16 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       <Field label="Valor">
                         <span className="font-mono text-sm break-all">{shown}</span>
                       </Field>
+                      {asset.type === "url" && (
+                        <Field label="Dominio">
+                          <UrlDomainField
+                            assetId={asset.id}
+                            url={asset.value}
+                            clientId={asset.client?.id ?? null}
+                            onRegistered={() => setDomainsVersion((v) => v + 1)}
+                          />
+                        </Field>
+                      )}
                       <Field label="En línea">
                         <span className="flex flex-wrap items-start gap-2">
                           <LivenessField asset={asset} />
@@ -397,7 +440,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           />
                         </span>
                       </Field>
-                      {asset.type === "domain" && (
+                      {domainLike && (
                         <>
                           <Field label="IPv4">
                             <ResolvedIps
@@ -425,15 +468,28 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                               }
                             />
                           </Field>
-                          <Field label="URL raíz">
-                            <RootUrl
-                              domain={asset.value}
-                              hosts={webHosts ?? (webHostsError ? [] : null)}
-                            />
-                          </Field>
+                          {isUrl && (
+                            <Field label="Redirección">
+                              <Redirection
+                                capture={ownCapture}
+                                loading={webHosts === null && !webHostsError}
+                              />
+                            </Field>
+                          )}
+                          {/* En URLs, «URL final» solo si redirige (si no, es la propia URL). */}
+                          {(!isUrl || redirected) && (
+                            <Field label={isUrl ? "URL final" : "URL raíz"}>
+                              <RootUrl
+                                host={ownHost}
+                                isUrl={isUrl}
+                                hosts={webHosts ?? (webHostsError ? [] : null)}
+                              />
+                            </Field>
+                          )}
                         </>
                       )}
-                      {asset.type === "domain" ? (
+                      {isUrl && <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>}
+                      {domainLike ? (
                         <Field label="Registrador">
                           <span className="grid gap-0.5">
                             <span className="flex flex-wrap items-center gap-2">
@@ -463,7 +519,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       ) : (
                         <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
                       )}
-                      {asset.type === "domain" && (
+                      {domainLike && (
                         <Field label="Registro del TLD">
                           <span className="flex flex-wrap items-center gap-2">
                             {asset.registry_name ?? <Empty />}
@@ -476,7 +532,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           </span>
                         </Field>
                       )}
-                      {(asset.type === "domain" || asset.type === "ip") && (
+                      {(domainLike || asset.type === "ip") && (
                         <Field label="Hosting">
                           <HostingField
                             hosting={asset.hosting}
@@ -491,7 +547,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           />
                         </Field>
                       )}
-                      {asset.type === "domain" && (
+                      {domainLike && (
                         <Field label="Registros DNS">
                           <DnsRecordsField
                             records={asset.dns_records}
@@ -505,8 +561,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           />
                         </Field>
                       )}
-                      {asset.type === "domain" && (
-                        <Field label="Subdominios">
+                      {domainLike && (
+                        <Field label={isUrl ? "Subdominios del dominio" : "Subdominios"}>
                           <SubdomainsField
                             assetId={asset.id}
                             count={asset.subdomain_count}
@@ -523,6 +579,11 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                               />
                             }
                           />
+                        </Field>
+                      )}
+                      {isUrl && (
+                        <Field label="Indicios de phishing">
+                          <PhishingCount hosts={webHosts} single />
                         </Field>
                       )}
                       {asset.type === "domain" && (
@@ -548,7 +609,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           ariaLabel="Editar fecha de detección"
                         />
                       </Field>
-                      {asset.type === "domain" && (
+                      {domainLike && (
                         <DateField
                           label="Creación WHOIS (UTC)"
                           iso={asset.whois_created_at}
@@ -567,40 +628,10 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                   </div>
                 </CardContent>
               </Card>
-
-              {/* 3. Diagrama del ciclo de vida */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Ciclo de vida</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <AssetStatusDiagram
-                    status={asset.status}
-                    changes={changes.filter((c) => c.field === "status")}
-                  />
-                </CardContent>
-              </Card>
-
-              {/* Evidencias subidas por el analista (ficheros con título y nota) */}
-              <EvidenceCard assetId={asset.id} />
-
-              {/* IOCs marcados en el activo */}
-              <AssetIocsCard
-                assetId={asset.id}
-                iocs={iocs}
-                onChange={() => setIocsVersion((v) => v + 1)}
-              />
-
-              {/* IOCs propuestos por las herramientas (se aceptan a mano) */}
-              <IocSuggestionsCard
-                assetId={asset.id}
-                reloadKey={`${version}-${iocsVersion}`}
-                toolNames={toolNames}
-                onAccepted={() => setIocsVersion((v) => v + 1)}
-              />
             </div>
 
-            {/* En escritorio ocupa el alto de la columna izquierda y hace scroll por dentro. */}
+            {/* En escritorio ocupa el alto de «Ciclo de vida» + «Detalles» y, si no cabe, hace
+                scroll por dentro. */}
             <div className="relative min-h-0">
               <Card className="max-h-[28rem] lg:absolute lg:inset-0 lg:max-h-none">
                 <CardHeader>
@@ -613,11 +644,29 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             </div>
           </div>
 
+          {/* Evidencias subidas por el analista (ficheros con título y nota) */}
+          <EvidenceCard assetId={asset.id} />
+
+          {/* IOCs marcados en el activo */}
+          <AssetIocsCard
+            assetId={asset.id}
+            iocs={iocs}
+            onChange={() => setIocsVersion((v) => v + 1)}
+          />
+
+          {/* IOCs propuestos por las herramientas (se aceptan a mano) */}
+          <IocSuggestionsCard
+            assetId={asset.id}
+            reloadKey={`${version}-${iocsVersion}`}
+            toolNames={toolNames}
+            onAccepted={() => setIocsVersion((v) => v + 1)}
+          />
+
           {/* Vías de takedown sugeridas a partir de los datos de las herramientas */}
           <TakedownRoutesCard
             assetId={asset.id}
             clientId={asset.client?.id ?? null}
-            refreshKey={asset.updated_at}
+            refreshKey={`${asset.updated_at}-${domainsVersion}`}
             toolNames={toolNames}
           />
 
@@ -657,6 +706,11 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                   <AssetToolTile
                     key={tool.key}
                     assetId={asset.id}
+                    assetType={asset.type}
+                    assetValue={asset.value}
+                    schedule={asset.schedules.find((s) => s.tool_key === tool.key)}
+                    assetStatus={asset.status}
+                    onAssetChanged={onUpdated}
                     tool={tool}
                     activeRun={runs.some((r) => r.tool_key === tool.key && isActiveRun(r.status))}
                     refreshKey={version}
@@ -698,6 +752,7 @@ function StatusSuggestion({
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const egress = useContext(DirectEgressContext);
   const to = asset.status_suggestion;
   if (!to) return null;
   const reactivated = to === "reactivated";
@@ -708,12 +763,15 @@ function StatusSuggestion({
     setError(null);
     try {
       const note = `Sugerido por «¿Sigue en línea?»: ${asset.liveness_reason ?? ""}`;
-      onChanged(
-        await assetsApi.changeStatus(asset.id, {
-          status: to,
-          note: note.slice(0, STATUS_NOTE_MAX),
-        }),
-      );
+      const updated = await egress.changeStatus(asset, {
+        status: to,
+        note: note.slice(0, STATUS_NOTE_MAX),
+      });
+      if (!updated) {
+        setSubmitting(false);
+        return;
+      }
+      onChanged(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setSubmitting(false);
@@ -765,6 +823,7 @@ function StatusChangeForm({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const egress = useContext(DirectEgressContext);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -772,12 +831,13 @@ function StatusChangeForm({
     setSubmitting(true);
     setError(null);
     try {
-      onChanged(
-        await assetsApi.changeStatus(asset.id, {
-          status,
-          note: note.trim() || null,
-        }),
-      );
+      // Pregunta antes si el nuevo estado lanzaría herramientas por la IP del servidor.
+      const updated = await egress.changeStatus(asset, { status, note: note.trim() || null });
+      if (!updated) {
+        setSubmitting(false);
+        return;
+      }
+      onChanged(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setSubmitting(false);
@@ -854,7 +914,14 @@ function WebCount({ hosts, count }: { hosts: WebHostSummary[] | null; count: num
  * Webs cuya última captura pide datos críticos (contraseña, tarjeta, OTP…) o tiene indicadores
  * de kit, según el análisis de phishing de «Webs y capturas». En rojo si hay alguna.
  */
-function PhishingCount({ hosts }: { hosts: WebHostSummary[] | null }) {
+function PhishingCount({
+  hosts,
+  single = false,
+}: {
+  hosts: WebHostSummary[] | null;
+  /** Una sola web (la de una URL): «Sí» / «No» en lugar del recuento. */
+  single?: boolean;
+}) {
   if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   const analyzed = hosts.filter((h) => h.latest.reachable && h.latest.analysis);
   if (analyzed.length === 0) {
@@ -889,27 +956,76 @@ function PhishingCount({ hosts }: { hosts: WebHostSummary[] | null }) {
           : "Ninguna web pide datos críticos ni tiene indicadores de kit"
       }
     >
-      {flagged.length.toLocaleString("es-ES")}
+      {single ? (flagged.length > 0 ? "Sí" : "No") : flagged.length.toLocaleString("es-ES")}
     </span>
   );
 }
 
 /**
- * Web en la raíz del dominio según la última captura de «Webs y capturas» para ese host: la URL
- * final (tras redirecciones) y su código HTTP, con su botón IOC.
+ * ¿La URL redirige? Según su última captura de «Webs y capturas»: «Sí» con la cadena de URLs por
+ * las que pasa (desplegable) o «No» con su código HTTP.
  */
-function RootUrl({ domain, hosts }: { domain: string; hosts: WebHostSummary[] | null }) {
+function Redirection({ capture, loading }: { capture: WebCapture | undefined; loading: boolean }) {
+  if (loading) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  if (!capture) {
+    return (
+      <span className="text-muted-foreground" title="Ejecuta «Webs y capturas»">
+        Sin analizar
+      </span>
+    );
+  }
+  if (!capture.reachable) return <span className="text-muted-foreground">La URL no responde</span>;
+  if (capture.redirect_chain.length < 2) {
+    return (
+      <span>
+        No{" "}
+        <span className="text-xs text-muted-foreground">
+          · HTTP {capture.status_code ?? "—"} · captura{" "}
+          <span className="font-mono">{formatUtc(capture.captured_at)}</span>
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className="grid gap-1">
+      <span className="font-medium">Sí</span>
+      <RedirectChain capture={capture} />
+    </span>
+  );
+}
+
+/**
+ * Web propia del activo según la última captura de «Webs y capturas»: la raíz del dominio o, en
+ * URLs, la propia URL. Muestra la URL final (tras redirecciones) y su código HTTP, con su botón IOC.
+ */
+function RootUrl({
+  host,
+  isUrl,
+  hosts,
+}: {
+  host: string;
+  isUrl: boolean;
+  hosts: WebHostSummary[] | null;
+}) {
   if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
-  const root = hosts.find((h) => h.host === domain)?.latest;
+  const root = hosts.find((h) => h.host === host)?.latest;
   if (!root) return <span className="text-muted-foreground">Sin analizar</span>;
   if (!root.reachable || !root.final_url) {
-    return <span className="text-muted-foreground">Sin web en la raíz del dominio</span>;
+    return (
+      <span className="text-muted-foreground">
+        {isUrl ? "La URL no responde" : "Sin web en la raíz del dominio"}
+      </span>
+    );
   }
   return (
     <span className="grid gap-0.5">
       <span className="flex items-start gap-1.5 font-mono text-xs break-all">
         {defang(root.final_url)}
-        <IocToggle type="url" value={root.final_url} context="URL raíz del dominio" />
+        <IocToggle
+          type="url"
+          value={root.final_url}
+          context={isUrl ? "URL final de la URL" : "URL raíz del dominio"}
+        />
       </span>
       <span className="text-xs text-muted-foreground">
         HTTP {root.status_code ?? "—"} · captura {formatUtc(root.captured_at)}
@@ -959,6 +1075,15 @@ function ResolvedIps({
       {marker}
     </span>
   );
+}
+
+/** Host de una URL (en minúsculas y punycode, como lo guarda el backend). */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

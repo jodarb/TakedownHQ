@@ -4,6 +4,10 @@ Fuente principal: crt.sh (todos los certificados emitidos para *.dominio). Si fa
 que responda 502/503), se usa la API pública de Cert Spotter (SSLMate), limitada sin clave a
 unas pocas peticiones por hora, por lo que solo se leen unas pocas páginas.
 Es pasivo: no se consulta la infraestructura del dominio.
+
+En URLs se consulta el dominio registrado de la URL y solo se lanza a mano: suele ser una
+plataforma legítima con miles de subdominios. Los dominios legítimos (lista compartida, en
+`params["legit_domains"]`) nunca se consultan.
 """
 
 import time
@@ -12,14 +16,16 @@ from typing import Any
 import httpx
 
 from app.models.asset import AssetType
-from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
+from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+from app.tools.domains import in_domains, is_ip, registrable_domain, target_host
 
 HEADERS = {"User-Agent": "TakedownHQ/0.1"}
 CRTSH_TIMEOUT = httpx.Timeout(90.0, connect=15.0)
 CRTSH_ATTEMPTS = 3
 CERTSPOTTER_URL = "https://api.certspotter.com/v1/issuances"
 CERTSPOTTER_MAX_PAGES = 5
-# Tope del listado que se guarda en el activo (el recuento sí es el total).
+# Tope absoluto del listado que se guarda en el activo (el recuento sí es el total); el límite
+# efectivo es el parámetro `max_subdomains`.
 MAX_STORED = 5000
 
 
@@ -87,16 +93,41 @@ class SubdomainsTool(Tool):
     description = (
         "Descubre subdominios de forma pasiva a partir de los certificados TLS publicados en "
         "Certificate Transparency (crt.sh, con Cert Spotter como respaldo). Actualiza el número "
-        "de subdominios y su listado."
+        "de subdominios y su listado. En URLs consulta el dominio registrado de la URL y solo se "
+        "lanza a mano. Nunca consulta los dominios legítimos."
     )
-    asset_types = frozenset({AssetType.DOMAIN})
+    asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
+    manual_only_types = frozenset({AssetType.URL})
+    needs_legit_domains = True
+    legit_domains_usage = "Nunca descubre subdominios de los dominios legítimos ni de los suyos."
     writes = ("subdomain_count", "subdomains")
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
+    settings_schema = (
+        ToolSetting(
+            key="max_subdomains",
+            label="Máximo de subdominios que se guardan",
+            default=500,
+            minimum=10,
+            maximum=MAX_STORED,
+            help="Se cuentan todos los encontrados, pero solo se guardan los primeros.",
+        ),
+    )
 
     def run(
         self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
     ) -> ToolResult:
-        domain = asset.value
+        host = target_host(asset.type, asset.value)
+        if not host or is_ip(host):
+            return ToolResult(output={"note": "El host de la URL es una IP: no tiene subdominios"})
+        domain = registrable_domain(host) if asset.type == AssetType.URL else host
+        legit = in_domains(domain, params.get("legit_domains") or [])
+        if legit:
+            return ToolResult(
+                output={
+                    "domain": domain,
+                    "skipped": f"{legit} está en la lista de dominios legítimos: no se consulta",
+                }
+            )
         partial = False
         with httpx.Client(headers=HEADERS, follow_redirects=True) as client:
             try:
@@ -109,7 +140,9 @@ class SubdomainsTool(Tool):
                 source = "Cert Spotter"
 
         subdomains = sorted(found)
+        limit = settings["max_subdomains"]
         output: dict[str, Any] = {
+            "domain": domain,
             "source": source,
             "count": len(subdomains),
             "certificates": certs,
@@ -120,7 +153,11 @@ class SubdomainsTool(Tool):
             output["partial"] = (
                 f"Resultado parcial: solo se leyeron {CERTSPOTTER_MAX_PAGES} páginas de Cert Spotter"
             )
+        if len(subdomains) > limit:
+            output["truncated"] = (
+                f"Se guardan {limit} de {len(subdomains)} subdominios (límite configurable)"
+            )
         return ToolResult(
-            changes={"subdomain_count": len(subdomains), "subdomains": subdomains[:MAX_STORED]},
+            changes={"subdomain_count": len(subdomains), "subdomains": subdomains[:limit]},
             output=output,
         )

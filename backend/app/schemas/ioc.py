@@ -8,11 +8,11 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.models.asset import AssetType
 from app.models.ioc import Confidence, IocType, Tlp
 from app.schemas.asset import (
-    _normalize_domain,
     _normalize_email,
     _normalize_ip,
     _normalize_phone,
     _normalize_url,
+    normalize_domain,
     refang,
 )
 
@@ -27,7 +27,7 @@ def _normalize_sha256(value: str) -> str:
 
 
 _NORMALIZERS = {
-    IocType.DOMAIN: _normalize_domain,
+    IocType.DOMAIN: normalize_domain,
     IocType.URL: _normalize_url,
     IocType.IP: _normalize_ip,
     IocType.EMAIL: _normalize_email,

@@ -16,6 +16,9 @@ from app.models.base import Base
 
 TEST_DB = f"{settings.postgres_db}_test"
 TEST_DB_URL = settings.database_url.rsplit("/", 1)[0] + f"/{TEST_DB}"
+# El esquema se rehace desde los modelos una vez por sesión de tests: `create_all` no añade las
+# columnas nuevas a tablas que ya existen en una BD de pruebas de una sesión anterior.
+_schema_rebuilt = False
 
 
 async def _ensure_test_database() -> None:
@@ -36,10 +39,14 @@ async def _ensure_test_database() -> None:
 
 @pytest.fixture
 async def db() -> AsyncIterator[AsyncSession]:
+    global _schema_rebuilt
     assert TEST_DB.endswith("_test"), "Los tests solo pueden usar una BD de pruebas"
     await _ensure_test_database()
     engine = create_async_engine(TEST_DB_URL, poolclass=NullPool)
     async with engine.begin() as conn:
+        if not _schema_rebuilt:
+            await conn.run_sync(Base.metadata.drop_all)
+            _schema_rebuilt = True
         await conn.run_sync(Base.metadata.create_all)
     try:
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:

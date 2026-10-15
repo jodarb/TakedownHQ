@@ -2,11 +2,14 @@
 # NullPool dentro de asyncio.run() (ver workers/tool_runner.py).
 import ast
 import asyncio
+import shutil
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 from celery.signals import worker_ready
 
+from app.core.config import settings
 from app.workers import tool_runner
 from app.workers.celery_app import celery_app
 
@@ -51,6 +54,22 @@ def reap_orphaned() -> int:
     # Antes de preguntar a los workers: lo que empiece después no se toca.
     checked_at = datetime.now(UTC)
     return asyncio.run(tool_runner.reap_orphaned(_active_run_ids(), checked_at))
+
+
+@celery_app.task(name="assets.purge_captures")
+def purge_captures(asset_ids: list[str]) -> int:
+    """Borra del disco las capturas de activos eliminados (el backend las monta en solo lectura)."""
+    root = Path(settings.captures_dir).resolve()
+    removed = 0
+    for raw in asset_ids:
+        try:
+            folder = root / str(uuid.UUID(raw))
+        except ValueError:
+            continue
+        if folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+            removed += 1
+    return removed
 
 
 @worker_ready.connect

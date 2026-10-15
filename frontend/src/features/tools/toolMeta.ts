@@ -76,8 +76,9 @@ export function fieldLabel(field: string): string {
   return key ? `${label} · ${key}` : label;
 }
 
-export function formatFieldValue(field: string, value: string | null): string {
-  if (value === null) return "—";
+/** Valor de una propiedad en el registro de cambios. Los vacíos (`null`) los pinta la UI aparte
+ * como «VACÍO» (ver AssetChangeLog), así que aquí solo llegan valores. */
+export function formatFieldValue(field: string, value: string): string {
   // Los valores pueden contener dominios, subdominios o URLs del activo: siempre defanged.
   return FIELD_META[field]?.datetime ? formatUtc(value) : defangText(value);
 }
@@ -142,6 +143,13 @@ const OUTPUT_LABELS: Record<string, string> = {
   admin_panels: "Posibles paneles",
   archives: "Archivos (.zip, .sql…)",
   captured_route: "Ruta capturada",
+  // Webs y capturas en URLs
+  url: "URL capturada",
+  reachable: "Responde",
+  final_url: "URL final",
+  // Subdominios
+  skipped: "Omitido",
+  truncated: "Aviso",
 };
 
 export function outputLabel(key: string): string {

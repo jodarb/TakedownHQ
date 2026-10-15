@@ -6,7 +6,9 @@ from app.models.base import Base, TimestampMixin
 from app.models.client import Client
 from app.models.evidence import Evidence
 from app.models.ioc import Ioc, IocSighting
+from app.models.legit_domain import LegitDomain
 from app.models.provider import Provider, ProviderKind
+from app.models.schedule import AssetToolSchedule, ScheduleSource, ScheduleStop
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.vps import VpsConnection
 from app.models.web_capture import WebCapture
@@ -16,14 +18,18 @@ __all__ = [
     "AssetPropertyChange",
     "AssetStatus",
     "AssetStatusChange",
+    "AssetToolSchedule",
     "AssetType",
     "Base",
     "Client",
     "Evidence",
     "Ioc",
     "IocSighting",
+    "LegitDomain",
     "Provider",
     "ProviderKind",
+    "ScheduleSource",
+    "ScheduleStop",
     "TimestampMixin",
     "ToolConfig",
     "ToolRun",

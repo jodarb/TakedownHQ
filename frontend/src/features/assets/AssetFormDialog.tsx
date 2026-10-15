@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useContext, useId, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,9 +21,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { fromUtcInput, toUtcInput } from "@/lib/utils";
-import { assetsApi } from "@/services/assets";
 import type { AssetCreate, AssetNature, AssetStatus, AssetType } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
+
+import { DirectEgressContext } from "../tools/directEgress";
 
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
@@ -79,6 +80,7 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const egress = useContext(DirectEgressContext);
   const meta = ASSET_TYPE_META[form.type];
   const isDomain = form.type === "domain";
   const set = <K extends keyof AssetCreate>(key: K, value: AssetCreate[K]) =>
@@ -95,7 +97,8 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
       registrar: isDomain ? form.registrar : null,
     };
     try {
-      await assetsApi.create(data);
+      // Pregunta antes si el alta lanzaría herramientas por la IP del servidor; null = cancelado.
+      if (!(await egress.createAsset(data))) return;
       onSaved();
       onClose();
     } catch (err) {

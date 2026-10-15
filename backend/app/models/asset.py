@@ -3,7 +3,19 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    DDL,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Identity,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    event,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +24,7 @@ from app.models.client import Client
 
 if TYPE_CHECKING:
     from app.models.asset_status_change import AssetStatusChange
+    from app.models.schedule import AssetToolSchedule
 
 
 class AssetType(str, enum.Enum):
@@ -81,6 +94,10 @@ class Asset(TimestampMixin, Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # ID visible e incremental (#1, #2…). Lo genera la BD (identidad GENERATED ALWAYS: no admite
+    # valores manuales), nunca se reutiliza y no se puede cambiar: el trigger
+    # `assets_number_immutable` (migración 0023) rechaza cualquier UPDATE de la columna.
+    number: Mapped[int] = mapped_column(Integer, Identity(always=True), unique=True)
     type: Mapped[AssetType] = mapped_column(
         Enum(AssetType, name="asset_type", values_callable=lambda e: [m.value for m in e]),
         index=True,
@@ -141,6 +158,10 @@ class Asset(TimestampMixin, Base):
     )
 
     client: Mapped[Client | None] = relationship(back_populates="assets")
+    # Periódicas del activo (se cargan siempre: van en AssetRead).
+    schedules: Mapped[list["AssetToolSchedule"]] = relationship(
+        lazy="selectin", passive_deletes=True, order_by="AssetToolSchedule.tool_key"
+    )
     status_changes: Mapped[list["AssetStatusChange"]] = relationship(
         back_populates="asset",
         cascade="all, delete-orphan",
@@ -161,3 +182,24 @@ def liveness_suggestion(status: AssetStatus, liveness: str | None) -> AssetStatu
     if liveness == Liveness.ONLINE and status == AssetStatus.TAKEN_DOWN:
         return AssetStatus.REACTIVATED
     return None
+
+
+# Inmutabilidad del ID visible (`number`): la misma función y trigger que crea la migración 0023,
+# también para las BD creadas con `create_all` (tests).
+for _statement in (
+    """
+    CREATE OR REPLACE FUNCTION assets_number_immutable() RETURNS trigger AS $$
+    BEGIN
+        IF NEW.number IS DISTINCT FROM OLD.number THEN
+            RAISE EXCEPTION 'El ID de un activo (number) no se puede cambiar';
+        END IF;
+        RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql
+    """,
+    """
+    CREATE TRIGGER assets_number_immutable BEFORE UPDATE OF number ON assets
+    FOR EACH ROW EXECUTE FUNCTION assets_number_immutable()
+    """,
+):
+    event.listen(Asset.__table__, "after_create", DDL(_statement))

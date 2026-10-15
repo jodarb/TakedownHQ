@@ -8,6 +8,8 @@ import { assetsApi } from "@/services/assets";
 
 /** A partir de este tamaño se muestra un buscador sobre el listado. */
 const FILTER_FROM = 15;
+/** Subdominios que se muestran de inicio y que añade cada «Ver más». */
+const PAGE = 10;
 
 interface SubdomainsFieldProps {
   assetId: string;
@@ -16,17 +18,19 @@ interface SubdomainsFieldProps {
   marker?: ReactNode;
 }
 
-/** Número de subdominios; al pulsarlo se despliega el listado (cargado bajo demanda). */
+/** Número de subdominios; al pulsarlo se despliega el listado (cargado bajo demanda), de 10 en 10. */
 export function SubdomainsField({ assetId, count, marker }: SubdomainsFieldProps) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  const [visible, setVisible] = useState(PAGE);
   const [copied, setCopied] = useState(false);
 
   // Recargar el listado si cambia el recuento (nueva ejecución de la herramienta).
   useEffect(() => {
     setItems(null);
+    setVisible(PAGE);
   }, [count]);
 
   useEffect(() => {
@@ -55,7 +59,9 @@ export function SubdomainsField({ assetId, count, marker }: SubdomainsFieldProps
   }
 
   const q = filter.trim().toLowerCase();
-  const shown = items?.filter((s) => s.includes(q)) ?? [];
+  const matching = items?.filter((s) => s.includes(q)) ?? [];
+  const shown = matching.slice(0, visible);
+  const remaining = matching.length - shown.length;
 
   async function copyAll() {
     if (!items) return;
@@ -95,7 +101,10 @@ export function SubdomainsField({ assetId, count, marker }: SubdomainsFieldProps
                     <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
+                      onChange={(e) => {
+                        setFilter(e.target.value);
+                        setVisible(PAGE);
+                      }}
                       placeholder="Filtrar subdominios"
                       aria-label="Filtrar subdominios"
                       className="h-7 pl-7 font-mono text-xs"
@@ -115,8 +124,8 @@ export function SubdomainsField({ assetId, count, marker }: SubdomainsFieldProps
               </div>
               {items.length < count && (
                 <p className="text-xs text-muted-foreground">
-                  Se muestran los primeros {items.length.toLocaleString("es-ES")} de{" "}
-                  {count.toLocaleString("es-ES")}.
+                  Se guardaron {items.length.toLocaleString("es-ES")} de{" "}
+                  {count.toLocaleString("es-ES")} (límite configurable en Herramientas).
                 </p>
               )}
               <ul className="max-h-64 overflow-y-auto font-mono text-xs">
@@ -129,6 +138,22 @@ export function SubdomainsField({ assetId, count, marker }: SubdomainsFieldProps
                   <li className="px-1 py-0.5 text-muted-foreground">Sin coincidencias.</li>
                 )}
               </ul>
+              {matching.length > 0 && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  Mostrando {shown.length.toLocaleString("es-ES")} de{" "}
+                  {matching.length.toLocaleString("es-ES")}
+                  {remaining > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="ml-auto h-6 px-2 text-[11px]"
+                      onClick={() => setVisible((v) => v + PAGE)}
+                    >
+                      Ver {Math.min(PAGE, remaining)} más
+                    </Button>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

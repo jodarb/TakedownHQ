@@ -56,8 +56,14 @@ export interface TlsCertificate {
   expired: boolean;
   sans: string[];
   san_count: number;
-  /** SAN de otros dominios registrados: posibles dominios hermanos del mismo kit. */
+  /** SAN de otros dominios registrados: posibles dominios hermanos del mismo kit (sin los
+   * legítimos, que van en `legit_sans`). */
   foreign_sans: string[];
+  /** Dominios hermanos que están en la lista de dominios legítimos (se ocultan). */
+  legit_sans?: string[];
+  /** Dominio legítimo que cubre al propio host: el certificado es de la plataforma y todos sus
+   * hermanos se ocultan. */
+  legit_host?: string | null;
 }
 
 /** schemas/web_capture.py → WebCaptureRead. Timestamps en ISO 8601 (UTC). */

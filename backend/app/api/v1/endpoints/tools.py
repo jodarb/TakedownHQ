@@ -26,8 +26,11 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         asset_types=sorted(tool.asset_types, key=lambda t: t.value),
         writes=list(tool.writes),
         manual_only=tool.manual_only,
+        manual_only_types=sorted(tool.manual_only_types, key=lambda t: t.value),
         needs_wordlist=tool.needs_wordlist,
         supports_vps=tool.supports_vps,
+        needs_legit_domains=tool.needs_legit_domains,
+        legit_domains_usage=tool.legit_domains_usage,
         settings_schema=[
             ToolSettingRead(
                 key=s.key,

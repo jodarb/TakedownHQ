@@ -35,7 +35,8 @@ class WebCaptureRead(BaseModel):
     change_summary: str | None
     # Formularios y campos sensibles, destinos de los datos e indicadores de kit.
     analysis: dict[str, Any] | None = None
-    # Certificado TLS: emisor, fechas, SAN y `foreign_sans` (dominios hermanos).
+    # Certificado TLS: emisor, fechas, SAN y `foreign_sans` (dominios hermanos). Al leerlo, los
+    # hermanos legítimos van aparte en `legit_sans` (legit_domain_service.filter_tls).
     tls: dict[str, Any] | None = None
     screenshot_path: str | None = None
 
@@ -61,10 +62,10 @@ class WebHostSummary(BaseModel):
     latest: WebCaptureRead
 
     @classmethod
-    def from_row(cls, row: dict[str, Any]) -> "WebHostSummary":
+    def from_row(cls, row: dict[str, Any], latest: WebCaptureRead) -> "WebHostSummary":
         return cls(
             host=row["latest"].host,
             captures=row["captures"],
             last_change_at=row["last_change_at"],
-            latest=WebCaptureRead.model_validate(row["latest"]),
+            latest=latest,
         )

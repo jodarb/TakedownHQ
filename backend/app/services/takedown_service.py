@@ -27,7 +27,7 @@ from app.models.provider import Provider, ProviderKind
 from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchRules
 from app.schemas.takedown import TakedownChannel, TakedownContext, TakedownRoute, TakedownRoutes
 from app.services import provider_service
-from app.tools.domains import registrable_domain
+from app.tools.domains import is_ip, registrable_domain
 from app.tools.providers import IANA_TLD_PREFIX, ICANN_COMPLAINT, Channel, iana_tld_page
 
 # Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden.
@@ -130,7 +130,7 @@ def _proposed(route: TakedownRoute, asset_type: AssetType) -> bool:
     if route.suggest_domain or _has_report_channel(route):
         return True
     core = {route.kind, *route.also_kinds} & _DOMAIN_CORE_KINDS
-    return asset_type == AssetType.DOMAIN and bool(core) and bool(route.provider)
+    return asset_type in (AssetType.DOMAIN, AssetType.URL) and bool(core) and bool(route.provider)
 
 
 def _fixed(channel: Channel) -> TakedownChannel:
@@ -428,20 +428,27 @@ def _hosting_routes(
     return routes, cdns
 
 
+def _missing_tools(asset: Asset, host: str | None = None) -> list[str]:
+    """Herramientas de dominio que aún no han dejado datos (en una URL con IP, solo Hosting)."""
+    checks = [("whois", asset.registrar), ("dns", asset.dns_records), ("hosting", asset.hosting)]
+    if host and is_ip(host):
+        checks = checks[2:]
+    return [key for key, value in checks if value is None]
+
+
+def _has_domain_data(asset: Asset) -> bool:
+    """La URL tiene datos propios de las herramientas de dominio (WHOIS, DNS u Hosting)."""
+    return any(v is not None for v in (asset.registrar, asset.dns_records, asset.hosting))
+
+
 def _domain_routes(
-    asset: Asset, catalog: Catalog, nature: AssetNature | None
+    asset: Asset, catalog: Catalog, nature: AssetNature | None, domain: str | None = None
 ) -> tuple[list[TakedownRoute], TakedownContext, list[str]]:
-    domain = asset.value
+    """Vías de un dominio a partir de los datos de las herramientas. `domain` es el host cuando el
+    activo es una URL (con sus propios datos de WHOIS, DNS y Hosting)."""
+    domain = domain or asset.value
     tld = domain.rsplit(".", 1)[-1]
-    missing = [
-        key
-        for key, value in (
-            ("whois", asset.registrar),
-            ("dns", asset.dns_records),
-            ("hosting", asset.hosting),
-        )
-        if value is None
-    ]
+    missing = _missing_tools(asset, domain)
     age_days = (datetime.now(UTC) - asset.whois_created_at).days if asset.whois_created_at else None
     recent = age_days <= RECENT_DAYS if age_days is not None else None
     resolves = None if asset.dns_records is None else bool(asset.dns_records)
@@ -631,7 +638,7 @@ async def _linked_domain(db: AsyncSession, host: str) -> Asset | None:
 
 async def _dependent_routes(
     db: AsyncSession, asset: Asset, catalog: Catalog
-) -> tuple[list[TakedownRoute], TakedownContext]:
+) -> tuple[list[TakedownRoute], TakedownContext, list[str]]:
     host = _host_of(asset.value)
     platform = catalog.by_platform(asset.platform) or catalog.by_host(host)
     routes: list[TakedownRoute] = []
@@ -671,8 +678,15 @@ async def _dependent_routes(
                 )
             )
 
-    # URLs y correos: vías del dominio (si es un activo registrado) o sugerencia de registrarlo.
+    # URLs y correos: vías del dominio (con los datos propios de la URL, del dominio si es un activo
+    # registrado) o sugerencia de registrarlo.
+    missing: list[str] = []
     if host and asset.type in (AssetType.URL, AssetType.EMAIL) and not platform:
+        if asset.type == AssetType.URL and _has_domain_data(asset):
+            domain_routes, context, missing = _domain_routes(asset, catalog, asset.nature, host)
+            return routes + domain_routes, context, missing
+        if asset.type == AssetType.URL:
+            missing = _missing_tools(asset, host)
         domain_asset = await _linked_domain(db, host)
         if domain_asset:
             nature = asset.nature or domain_asset.nature
@@ -697,7 +711,7 @@ async def _dependent_routes(
                     suggest_domain=base,
                 )
             )
-    return routes, TakedownContext(nature=asset.nature)
+    return routes, TakedownContext(nature=asset.nature), missing
 
 
 # --- Entrada ------------------------------------------------------------------------------
@@ -713,7 +727,7 @@ async def routes_for(db: AsyncSession, asset: Asset) -> TakedownRoutes:
         context = TakedownContext(nature=asset.nature, behind_cdn=cdns)
         missing = ["hosting"] if asset.hosting is None else []
     else:
-        routes, context = await _dependent_routes(db, asset, catalog)
+        routes, context, missing = await _dependent_routes(db, asset, catalog)
 
     routes += _blocklist_route(catalog, asset.type)
     for r in routes:

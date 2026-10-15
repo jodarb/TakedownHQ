@@ -315,3 +315,28 @@ async def test_url_en_una_plataforma_del_catalogo(catalog, linked_domain):
     result = await routes_for(None, asset)
     assert kinds(result.routes) == ["platform"]
     assert result.routes[0].provider_id == sites.id
+
+
+async def test_url_con_datos_propios_usa_sus_vias_de_dominio(catalog, linked_domain):
+    # Aunque el dominio esté registrado como activo, mandan los datos de las herramientas de la URL.
+    linked_domain["phish-banco.com"] = domain(registrar="Otro registrador")
+    data = {k: v for k, v in vars(domain()).items() if not k.startswith("_") and k not in ("id", "type", "value")}
+    asset = Asset(id=uuid.uuid4(), type=AssetType.URL, value="https://login.phish-banco.com/a", **data)
+    result = await routes_for(None, asset)
+    registrar = by_kind(result.routes, "registrar")
+    assert registrar.provider == "Registrador Ejemplo SL"
+    assert registrar.via_asset_id is None
+    assert "hosting" in kinds(result.routes)
+    assert result.missing_tools == []
+
+
+async def test_url_sin_datos_indica_las_herramientas_que_faltan(catalog, linked_domain):
+    asset = Asset(id=uuid.uuid4(), type=AssetType.URL, value="https://login.phish-banco.com/a")
+    result = await routes_for(None, asset)
+    assert result.missing_tools == ["whois", "dns", "hosting"]
+
+
+async def test_url_con_ip_solo_necesita_hosting(catalog, linked_domain):
+    asset = Asset(id=uuid.uuid4(), type=AssetType.URL, value="http://203.0.113.5/login")
+    result = await routes_for(None, asset)
+    assert result.missing_tools == ["hosting"]

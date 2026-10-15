@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, FileUp, Loader2, Search, Server, Wrench } from "lucide-react";
+import { Check, FileUp, Loader2, Search, Server, ShieldCheck, Wrench } from "lucide-react";
 import { useSearchParams } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn, formatUtc } from "@/lib/utils";
+import { legitDomainsApi } from "@/services/legitDomains";
 import { toolsApi } from "@/services/tools";
 import { vpsApi } from "@/services/vps";
 import type { AssetStatus } from "@/types/assets";
@@ -27,6 +28,7 @@ import { ASSET_STATUSES, ASSET_STATUS_META } from "../assets/assetStatuses";
 import { ASSET_TYPE_META } from "../assets/assetTypes";
 import { ToolIcon } from "./ToolIcon";
 import { fieldLabel, SCHEDULE_OPTIONS } from "./toolMeta";
+import { LegitDomainsSection } from "./LegitDomainsSection";
 import { VpsSection } from "./VpsSection";
 
 const NO_VPS: VpsRead = {
@@ -40,7 +42,8 @@ const NO_VPS: VpsRead = {
   updated_at: null,
 };
 
-type Section = "tools" | "vps";
+type Section = "tools" | "vps" | "legitimos";
+const SECTIONS: Section[] = ["tools", "vps", "legitimos"];
 
 /** Texto comparable: minúsculas y sin tildes. */
 function fold(text: string): string {
@@ -63,17 +66,20 @@ function matches(tool: ToolRead, query: string): boolean {
 }
 
 /**
- * Configuración de herramientas, en dos subsecciones (en la URL: `?seccion=vps`): el catálogo de
- * herramientas con un buscador (`?q=`) y el VPS de salida.
+ * Configuración de herramientas, en tres subsecciones (en la URL: `?seccion=vps|legitimos`): el
+ * catálogo de herramientas con un buscador (`?q=`), el VPS de salida y la lista de dominios
+ * legítimos que usan varias herramientas.
  */
 export function ToolsPage() {
   const [params, setParams] = useSearchParams();
-  const section: Section = params.get("seccion") === "vps" ? "vps" : "tools";
+  const requested = params.get("seccion") as Section | null;
+  const section: Section = requested && SECTIONS.includes(requested) ? requested : "tools";
   const query = params.get("q") ?? "";
 
   const [tools, setTools] = useState<ToolRead[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [vps, setVps] = useState<VpsRead | null>(null);
+  const [legitCount, setLegitCount] = useState<number | null>(null);
 
   useEffect(() => {
     toolsApi
@@ -84,6 +90,10 @@ export function ToolsPage() {
       .get()
       .then(setVps)
       .catch(() => setVps(NO_VPS));
+    legitDomainsApi
+      .list()
+      .then((list) => setLegitCount(list.length))
+      .catch(() => setLegitCount(null));
   }, []);
 
   function setParam(key: string, value: string | null) {
@@ -97,7 +107,7 @@ export function ToolsPage() {
   const usingVps = tools?.filter((t) => t.supports_vps && t.config.use_vps).length ?? 0;
 
   return (
-    <section className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+    <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-4xl gap-4 p-4 sm:p-6">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Herramientas</h2>
@@ -133,9 +143,21 @@ export function ToolsPage() {
               />
             )}
           </SectionTab>
+          <SectionTab
+            active={section === "legitimos"}
+            onClick={() => setParam("seccion", "legitimos")}
+            icon={<ShieldCheck className="size-4" />}
+          >
+            Dominios legítimos
+            {legitCount !== null && (
+              <span className="text-xs text-muted-foreground">{legitCount}</span>
+            )}
+          </SectionTab>
         </div>
 
-        {section === "vps" ? (
+        {section === "legitimos" ? (
+          <LegitDomainsSection tools={tools} onCountChange={setLegitCount} />
+        ) : section === "vps" ? (
           <>
             <VpsSection vps={vps} onChange={setVps} />
             {tools && (
@@ -178,6 +200,7 @@ export function ToolsPage() {
                 tool={tool}
                 vpsConfigured={vps?.configured ?? true}
                 onShowVps={() => setParam("seccion", "vps")}
+                onShowLegit={() => setParam("seccion", "legitimos")}
                 onSaved={(updated) =>
                   setTools((ts) => ts?.map((t) => (t.key === updated.key ? updated : t)) ?? null)
                 }
@@ -320,11 +343,13 @@ function ToolCard({
   tool,
   vpsConfigured,
   onShowVps,
+  onShowLegit,
   onSaved,
 }: {
   tool: ToolRead;
   vpsConfigured: boolean;
   onShowVps: () => void;
+  onShowLegit: () => void;
   onSaved: (tool: ToolRead) => void;
 }) {
   const id = useId();
@@ -332,9 +357,11 @@ function ToolCard({
     enabled: tool.config.enabled,
     trigger_on_create: tool.config.trigger_on_create,
     trigger_statuses: tool.config.trigger_statuses,
-    schedule_interval_hours: tool.config.schedule_interval_hours,
+    create_interval_hours: tool.config.create_interval_hours,
+    status_intervals: tool.config.status_intervals,
     settings: tool.config.settings,
     use_vps: tool.config.use_vps,
+    allow_direct: tool.config.allow_direct,
   }));
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -410,6 +437,14 @@ function ToolCard({
 
       <CardContent>
         <form onSubmit={onSubmit} className="grid gap-5">
+          {!tool.manual_only && tool.manual_only_types.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              En{" "}
+              {tool.manual_only_types.map((t) => ASSET_TYPE_META[t].label).join(", ")} solo se
+              ejecuta a mano: los disparadores y la ejecución periódica no se aplican a ese tipo de
+              activo.
+            </p>
+          )}
           {tool.manual_only ? (
             <p className="text-sm text-muted-foreground">
               Esta herramienta solo se ejecuta a mano, desde el detalle del activo. No tiene
@@ -419,53 +454,39 @@ function ToolCard({
             <fieldset disabled={!form.enabled} className="grid gap-5 disabled:opacity-50">
               <div className="grid gap-2">
                 <h3 className="text-sm font-medium">Disparadores</h3>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={form.trigger_on_create}
-                    onCheckedChange={(v) => set("trigger_on_create", v === true)}
-                  />
-                  Al registrar un activo
-                </label>
+                <p className="text-xs text-muted-foreground">
+                  Cada disparador ejecuta la herramienta una vez o, en modo periódico, la ejecuta y
+                  arranca una periódica en el activo, que sigue hasta que se apague (a mano, al
+                  cerrar el activo o tras 30 días sin cambio de estado). El disparador más reciente
+                  sustituye a la periódica anterior. En el detalle de cada activo se puede fijar
+                  otra periodicidad, que tiene prioridad.
+                </p>
+                <TriggerRow
+                  label="Al registrar un activo"
+                  checked={form.trigger_on_create}
+                  onCheckedChange={(v) => set("trigger_on_create", v)}
+                  interval={form.create_interval_hours}
+                  onIntervalChange={(h) => set("create_interval_hours", h)}
+                />
               </div>
 
               <div className="grid gap-2">
                 <h3 className="text-sm font-medium">Al cambiar a estos estados</h3>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {ASSET_STATUSES.map((s) => (
-                    <label key={s} className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={form.trigger_statuses.includes(s)}
-                        onCheckedChange={(v) => toggleStatus(s, v === true)}
-                      />
-                      {ASSET_STATUS_META[s].label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid gap-2 sm:max-w-64">
-                <Label htmlFor={`${id}-schedule`}>Ejecución periódica</Label>
-                <Select
-                  value={String(form.schedule_interval_hours ?? "never")}
-                  onValueChange={(v) =>
-                    set("schedule_interval_hours", v === "never" ? null : Number(v))
-                  }
-                >
-                  <SelectTrigger id={`${id}-schedule`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SCHEDULE_OPTIONS.map((o) => (
-                      <SelectItem key={o.label} value={String(o.hours ?? "never")}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Sobre los activos aplicables que no estén descartados. La ejecución manual está
-                  siempre disponible en el detalle del activo.
-                </p>
+                {ASSET_STATUSES.map((s) => (
+                  <TriggerRow
+                    key={s}
+                    label={ASSET_STATUS_META[s].label}
+                    checked={form.trigger_statuses.includes(s)}
+                    onCheckedChange={(v) => toggleStatus(s, v)}
+                    interval={form.status_intervals[s] ?? null}
+                    onIntervalChange={(h) => {
+                      const next = { ...form.status_intervals };
+                      if (h) next[s] = h;
+                      else delete next[s];
+                      set("status_intervals", next);
+                    }}
+                  />
+                ))}
               </div>
             </fieldset>
           )}
@@ -490,6 +511,31 @@ function ToolCard({
                   </span>
                 </span>
               </label>
+              {!form.use_vps && (
+                <label className="flex items-start gap-3 text-sm">
+                  <Switch
+                    checked={form.allow_direct}
+                    onCheckedChange={(v) => set("allow_direct", v)}
+                    aria-label="Permitir ejecuciones automáticas por la IP del servidor"
+                  />
+                  <span className="grid gap-0.5">
+                    <span className="font-medium">
+                      Permitir ejecuciones automáticas por la IP del servidor
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Sin este permiso, los disparadores y la ejecución periódica no la lanzan
+                      mientras no salga por el VPS. Al dar de alta un activo o cambiar su estado se
+                      te preguntará cada vez, y la ejecución manual siempre pide confirmación.
+                    </span>
+                    {form.allow_direct && (
+                      <span className="text-xs text-warning">
+                        Sus ejecuciones automáticas se conectarán al objetivo desde la IP del
+                        servidor sin preguntar.
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )}
               {form.use_vps && !vpsConfigured && (
                 <p className="text-xs text-warning">
                   No hay ningún VPS configurado: las ejecuciones fallarán hasta que lo configures
@@ -504,6 +550,25 @@ function ToolCard({
           )}
 
           {tool.needs_wordlist && <WordlistSection toolKey={tool.key} />}
+
+          {tool.needs_legit_domains && (
+            <div className="grid gap-1">
+              <h3 className="flex items-center gap-1.5 text-sm font-medium">
+                <ShieldCheck className="size-3.5" /> Dominios legítimos
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {tool.legit_domains_usage} La lista es común a varias herramientas y se edita en{" "}
+                <button
+                  type="button"
+                  onClick={onShowLegit}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Dominios legítimos
+                </button>
+                .
+              </p>
+            </div>
+          )}
 
           {tool.settings_schema.length > 0 && (
             <div className="grid gap-3">
@@ -549,5 +614,48 @@ function ToolCard({
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+
+/** Disparador con su modo: una vez o periódica cada N horas (solo si el disparador está activo). */
+function TriggerRow({
+  label,
+  checked,
+  onCheckedChange,
+  interval,
+  onIntervalChange,
+}: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  interval: number | null;
+  onIntervalChange: (hours: number | null) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <label className="flex w-48 items-center gap-2 text-sm">
+        <Checkbox checked={checked} onCheckedChange={(v) => onCheckedChange(v === true)} />
+        {label}
+      </label>
+      {checked && (
+        <Select
+          value={String(interval ?? "once")}
+          onValueChange={(v) => onIntervalChange(v === "once" ? null : Number(v))}
+        >
+          <SelectTrigger className="h-8 w-52" aria-label={`Modo del disparador ${label}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="once">Una vez</SelectItem>
+            {SCHEDULE_OPTIONS.filter((o) => o.hours).map((o) => (
+              <SelectItem key={o.label} value={String(o.hours)}>
+                Periódica · {o.label.toLowerCase()}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </div>
   );
 }

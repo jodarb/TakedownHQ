@@ -4,6 +4,9 @@ falla, http, siguiendo redirecciones) y la captura. No recorre directorios.
 Cada visita la hace un contenedor efímero y aislado que crea el lanzador (capture/launcher); el
 worker nunca se conecta a los sitios. Los hosts son el dominio más los subdominios que ya tenga
 el activo (no se lanza la herramienta de subdominios).
+
+En URLs se captura la propia URL (no la raíz de su host) y se guarda como la web del host de la
+URL (`path` nulo), con su análisis de phishing y su certificado.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +18,7 @@ from app.core.config import settings as app_settings
 from app.models.asset import AssetType
 from app.tools import phishing
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
-from app.tools.domains import registrable_domain
+from app.tools.domains import in_domains, registrable_domain, target_host
 
 # Capturas en paralelo (cada una es un contenedor con Chromium: ~1 GB de RAM como máximo).
 CONCURRENCY = 2
@@ -23,8 +26,15 @@ CONCURRENCY = 2
 LAUNCHER_TIMEOUT = httpx.Timeout(150.0, connect=10.0)
 
 
-def _capture(client: httpx.Client, host: str, egress: dict[str, Any]) -> dict[str, Any]:
-    body = {"host": host, "proxy": egress.get("proxy"), "net": egress.get("net")}
+def _capture(
+    client: httpx.Client, host: str, egress: dict[str, Any], target: str | None = None
+) -> dict[str, Any]:
+    """Visita el host (https y, si falla, http) o, con `target`, una URL concreta."""
+    body = {
+        **({"target": target} if target else {"host": host}),
+        "proxy": egress.get("proxy"),
+        "net": egress.get("net"),
+    }
     try:
         res = client.post(f"{app_settings.capture_launcher_url}/capture", json=body)
     except httpx.HTTPError as e:
@@ -71,11 +81,17 @@ class WebTool(Tool):
     description = (
         "Comprueba si hay una web detrás del dominio y de sus subdominios conocidos (sin recorrer "
         "directorios), registra las redirecciones y hace una captura en un contenedor aislado que "
-        "se destruye tras cada visita. Señala qué webs han cambiado desde la captura anterior."
+        "se destruye tras cada visita. Señala qué webs han cambiado desde la captura anterior. "
+        "En URLs, captura la propia URL."
     )
-    asset_types = frozenset({AssetType.DOMAIN})
+    asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = ("websites",)
     supports_vps = True
+    needs_legit_domains = True
+    legit_domains_usage = (
+        "No muestra como dominios hermanos del certificado TLS los dominios legítimos, ni los "
+        "propone como IOC. Si la web es de un dominio legítimo, oculta todos sus hermanos."
+    )
     default_config = DefaultConfig(enabled=True)
     settings_schema = (
         ToolSetting(
@@ -91,10 +107,13 @@ class WebTool(Tool):
     def run(
         self, asset: AssetSnapshot, settings: dict[str, Any], params: dict[str, Any]
     ) -> ToolResult:
+        egress = params.get("egress") or {}
+        legit = params.get("legit_domains") or []
+        if asset.type == AssetType.URL:
+            return self._capture_url(asset, egress, legit)
         subdomains = sorted(s for s in (asset.subdomains or []) if s != asset.value)
         hosts = [asset.value, *subdomains]
         selected = hosts[: settings["max_hosts"]]
-        egress = params.get("egress") or {}
 
         with (
             httpx.Client(timeout=LAUNCHER_TIMEOUT) as client,
@@ -123,7 +142,13 @@ class WebTool(Tool):
         if flagged:
             output["sensitive_forms"] = flagged
         siblings = sorted(
-            {s for r in results if r.get("tls") for s in r["tls"].get("foreign_sans", [])}
+            {
+                s
+                for r in results
+                if r.get("tls") and not in_domains(r["host"], legit)
+                for s in r["tls"].get("foreign_sans", [])
+                if not in_domains(s, legit)
+            }
         )
         if siblings:
             output["tls_sibling_domains"] = siblings[:50]
@@ -142,4 +167,43 @@ class WebTool(Tool):
             changes={"websites": websites},
             output=output,
             captures=[r for r in results if not r.get("launcher_error")],
+        )
+
+    def _capture_url(
+        self, asset: AssetSnapshot, egress: dict[str, Any], legit: list[str]
+    ) -> ToolResult:
+        """Captura de la propia URL, guardada como la web de su host."""
+        host = target_host(asset.type, asset.value)
+        if not host:
+            raise ToolError("La URL no tiene host")
+        with httpx.Client(timeout=LAUNCHER_TIMEOUT) as client:
+            r = _capture(client, host, egress, target=asset.value)
+        if r.get("launcher_error"):
+            raise ToolError(r.get("error") or "El lanzador de capturas no responde")
+        r["host"] = host
+        r["analysis"] = phishing.analyze(r.get("analysis"), r.get("final_url"), host)
+        r["tls"] = _tls_summary(r.get("tls"), host)
+        reachable = bool(r.get("reachable"))
+        output: dict[str, Any] = {
+            "url": asset.value,
+            "reachable": reachable,
+            "http": r.get("status"),
+            "final_url": r.get("final_url"),
+        }
+        if not reachable and r.get("error"):
+            output["error"] = r["error"]
+        analysis = r.get("analysis") or {}
+        if analysis.get("critical"):
+            output["sensitive_forms"] = analysis["critical"]
+        if analysis.get("indicators"):
+            output["kit_indicators"] = len(analysis["indicators"])
+        siblings = [
+            s
+            for s in (r.get("tls") or {}).get("foreign_sans") or []
+            if not in_domains(host, legit) and not in_domains(s, legit)
+        ]
+        if siblings:
+            output["tls_sibling_domains"] = siblings[:50]
+        return ToolResult(
+            changes={"websites": [host] if reachable else []}, output=output, captures=[r]
         )

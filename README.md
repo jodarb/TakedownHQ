@@ -26,16 +26,20 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
 
 ## Qué hace
 
-- **Activos:** de momento, **dominios y URLs**; el resto de tipos (IPs, perfiles de RRSS, apps, correos, teléfonos, anuncios…) se habilitarán poco a poco. Alta rápida desde la barra lateral, normalización (admite valores *defanged*), clientes, naturaleza y ciclo de vida (detectado → confirmado → solicitado → retirado, con rechazado, reactivado y descartado). Todo cambio de estado, cliente o naturaleza queda en el historial con su timestamp UTC.
-- **Herramientas automáticas** (Celery, al registrar, al cambiar de estado, periódicas o a mano):
+- **Activos:** de momento, **dominios y URLs**; el resto de tipos (IPs, perfiles de RRSS, apps, correos, teléfonos, anuncios…) se habilitarán poco a poco. Alta rápida desde la barra lateral, normalización (admite valores *defanged*), clientes, naturaleza y ciclo de vida (detectado → confirmado → solicitado → retirado, con rechazado, reactivado y descartado). Todo cambio de estado, cliente o naturaleza queda en el historial con su timestamp UTC. Cada activo tiene un **ID visible incremental** (`#12`) que la base de datos genera y no deja cambiar.
+- **URLs con datos de dominio:** las herramientas de dominio se ejecutan también sobre las URLs (WHOIS, DNS y hosting sobre su host; subdominios sobre su dominio registrado; la captura, sobre la propia URL), así que el detalle de una URL muestra casi lo mismo que el de un dominio, además de si redirige y por dónde. Desde la URL se puede dar de alta su dominio como activo.
+- **Lista de activos:** filtros y orden por cualquier columna (en la URL, para compartirlos), anchos ajustados al contenido, marca de herramientas periódicas por activo y **acciones en masa**: cambiar estado, asignar cliente, cambiar naturaleza, añadir una nota, adjuntar una evidencia, apagar o reanudar periódicas y eliminar.
+- **Herramientas automáticas** (Celery). Cada disparador (al registrar, al cambiar a un estado) las ejecuta **una vez** o **arranca una periódica en el activo**; en cada activo se puede fijar otra periodicidad, que manda. Una periódica no se apaga sola: se apaga a mano, al cerrar el activo (pregunta) o tras 30 días sin cambio de estado (medida de seguridad). Siempre se pueden lanzar a mano:
   - WHOIS (RDAP), con el operador del registro del TLD
   - Subdominios (Certificate Transparency)
   - Registros DNS
   - Hosting (IP, ASN y abuso por RDAP)
   - Webs y capturas: cada visita se hace en un contenedor efímero y aislado, y detecta cambios en la web. Analiza el phishing (qué datos pide, adónde los envía, indicadores de kit) y el certificado TLS (con los dominios hermanos del certificado).
-  - ¿Sigue en línea?: comprobación periódica (DNS, suspensión en el registro y HTTP) que sugiere «Retirado» o «Reactivado».
+  - ¿Sigue en línea?: comprobación (DNS, suspensión en el registro y HTTP) que sugiere «Retirado» o «Reactivado»; por defecto, periódica cada 6 h desde que el activo pasa a «Solicitado».
   - Descubrimiento de rutas (estilo dirbuster): solo a mano, sobre una web ya identificada, con un diccionario editable. Las rutas que responden aparecen como webs nuevas, con captura bajo demanda.
 - **Salida por VPS:** las herramientas que tocan al objetivo (webs, comprobación de vida y descubrimiento de rutas) pueden salir por un VPS propio con WireGuard, para no revelar la IP del servidor. Se pega el `.conf` del cliente en **Herramientas → VPS de salida** y se activa «Salir por el VPS» en cada herramienta. Si el túnel no está disponible, la ejecución falla: nunca sale por la IP del servidor. En el detalle del activo cada herramienta indica por dónde sale y si el VPS está disponible.
+- **Nada toca al objetivo por la IP del servidor sin permiso expreso:** cada acción manual que saldría por ella pide confirmación; al dar de alta o cambiar de estado se pregunta si lanzar las herramientas automáticas que saldrían por ella (o hacerlo sin ellas); y las automáticas sin VPS solo se lanzan con ese permiso o con el de la herramienta. Si el VPS cae o deja de estar configurado, un aviso deja desactivar las herramientas que salen por él.
+- **Dominios legítimos:** lista común (Google, Microsoft, GitHub, Netlify…) que las herramientas no tratan como sospechosos: Subdominios no los consulta y el análisis TLS no los muestra como dominios hermanos ni los propone como IOC.
 - **Vías de takedown:** a partir de lo que encuentran las herramientas y de la naturaleza del activo, propone a quién denunciar y en qué orden:
   - Registrador, hosting/CDN, DNS, registro del TLD y listas de bloqueo, con sus canales de abuso.
   - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.

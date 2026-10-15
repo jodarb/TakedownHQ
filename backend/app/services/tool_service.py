@@ -3,20 +3,21 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_property_change import AssetPropertyChange
+from app.models.schedule import ScheduleStop
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.schemas.tool import ToolConfigUpdate
-from app.services import web_capture_service
+from app.services import schedule_service, web_capture_service
 from app.tools import TOOLS, Tool
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 
-# Máximo de ejecuciones periódicas que se encolan por herramienta en cada pasada del planificador.
+# Máximo de ejecuciones periódicas que se encolan en cada pasada del planificador.
 SCHEDULE_BATCH = 500
 # Ejecuciones pendientes que, pasado este tiempo, se dan por perdidas. Holgado: con muchos activos,
 # la cola de periódicas puede tardar horas en vaciarse.
@@ -51,7 +52,8 @@ async def get_configs(db: AsyncSession) -> dict[str, ToolConfig]:
             enabled=d.enabled,
             trigger_on_create=d.trigger_on_create,
             trigger_statuses=[s.value for s in d.trigger_statuses],
-            schedule_interval_hours=d.schedule_interval_hours,
+            create_interval_hours=d.create_interval_hours,
+            status_intervals={s.value: h for s, h in d.status_intervals},
         )
         db.add(config)
         configs[tool.key] = config
@@ -73,14 +75,32 @@ async def update_config(db: AsyncSession, key: str, data: ToolConfigUpdate) -> T
     config.enabled = data.enabled
     config.trigger_on_create = data.trigger_on_create
     config.trigger_statuses = [s.value for s in data.trigger_statuses]
-    config.schedule_interval_hours = data.schedule_interval_hours
+    # Modo de cada disparador: solo cuenta si el disparador está activo.
+    config.create_interval_hours = data.create_interval_hours if data.trigger_on_create else None
+    config.status_intervals = {
+        s.value: h for s, h in data.status_intervals.items() if s in data.trigger_statuses
+    }
     config.settings = _validated_settings(get_tool(key), data.settings)
     if data.use_vps and not get_tool(key).supports_vps:
         raise ToolSettingsError("Esta herramienta no toca al objetivo: no puede salir por el VPS")
     config.use_vps = data.use_vps
+    # El permiso solo tiene sentido en las que tocan al objetivo.
+    config.allow_direct = data.allow_direct and get_tool(key).supports_vps
     await db.commit()
     await db.refresh(config)
     return config
+
+
+def goes_direct(tool: Tool, config: ToolConfig) -> bool:
+    """Toca al objetivo y sale por la IP del servidor (no usa el VPS)."""
+    return tool.supports_vps and not config.use_vps
+
+
+def auto_allowed(tool: Tool, config: ToolConfig, allow_direct: bool = False) -> bool:
+    """Puede lanzarse sin que nadie pulse «Ejecutar»: no toca al objetivo, sale por el VPS (si este
+    cae, la ejecución falla) o hay permiso expreso para salir por la IP del servidor, de la
+    herramienta (`config.allow_direct`) o de esta acción del usuario (`allow_direct`)."""
+    return not goes_direct(tool, config) or config.allow_direct or allow_direct
 
 
 def _validated_settings(tool: Tool, values: dict[str, int]) -> dict[str, int]:
@@ -137,21 +157,49 @@ async def set_wordlist(
 
 
 async def dispatch(
-    db: AsyncSession, asset: Asset, trigger: ToolTrigger, status: AssetStatus | None = None
+    db: AsyncSession,
+    asset: Asset,
+    trigger: ToolTrigger,
+    status: AssetStatus | None = None,
+    allow_direct: bool = False,
 ) -> list[ToolRun]:
-    """Lanza las herramientas activas cuyo disparador coincide (alta o cambio a `status`)."""
+    """Lanza las herramientas activas cuyo disparador coincide (alta o cambio a `status`) y, si el
+    disparador está en modo periódico, arranca (o sustituye) su periódica en el activo, salvo que el
+    usuario haya fijado la periodicidad en el activo. Las que tocan al objetivo sin VPS solo con
+    permiso expreso (`auto_allowed`): `allow_direct` es el del usuario para esta acción (lo pide la
+    UI al dar de alta o cambiar de estado) y queda guardado en la periódica.
+
+    Un cambio de estado reanuda además las periódicas que apagó la medida de 30 días sin cambios."""
     configs = await get_configs(db)
+    if trigger == ToolTrigger.ON_STATUS_CHANGE:
+        await schedule_service.resume(db, [asset.id], [ScheduleStop.INACTIVITY])
     keys = []
     for key, tool in TOOLS.items():
         config = configs[key]
-        if not config.enabled or tool.manual_only or asset.type not in tool.asset_types:
+        if (
+            not config.enabled
+            or asset.type not in tool.asset_types
+            or tool.manual_only_for(asset.type)
+            or not auto_allowed(tool, config, allow_direct)
+        ):
             continue
-        if (trigger == ToolTrigger.ON_CREATE and config.trigger_on_create) or (
+        if trigger == ToolTrigger.ON_CREATE and config.trigger_on_create:
+            label, interval = schedule_service.TRIGGER_CREATE, config.create_interval_hours
+        elif (
             trigger == ToolTrigger.ON_STATUS_CHANGE
             and status is not None
             and status.value in config.trigger_statuses
         ):
-            keys.append(key)
+            label, interval = status.value, (config.status_intervals or {}).get(status.value)
+        else:
+            continue
+        keys.append(key)
+        if interval:
+            await schedule_service.start_from_trigger(
+                db, asset.id, key, interval, label, allow_direct and goes_direct(tool, config)
+            )
+    if not keys:
+        await db.commit()  # Periódicas reanudadas (si las hubo).
     return await _create_runs(db, [(key, asset.id) for key in keys], trigger)
 
 
@@ -204,38 +252,43 @@ async def _resolve_run_params(
 
 
 async def schedule_due(db: AsyncSession) -> int:
-    """Encola las ejecuciones periódicas vencidas. Lo llama Celery Beat cada pocos minutos."""
+    """Encola las periódicas vencidas (asset_tool_schedules). Lo llama Celery Beat cada pocos
+    minutos. Antes aplica la medida de seguridad: apaga las de activos sin cambio de estado en 30
+    días. No lanza una periódica si la herramienta está inactiva o ya no aplica, si el activo está
+    descartado, si hay una ejecución suya en cola o en curso o si saldría por la IP del servidor sin
+    permiso (de la herramienta o el que se dio al arrancarla)."""
+    now = datetime.now(UTC)
+    await schedule_service.stop_inactive(db, now)
     configs = await get_configs(db)
-    total = 0
-    for key, tool in TOOLS.items():
-        config = configs[key]
-        if tool.manual_only or not config.enabled or not config.schedule_interval_hours:
-            continue
-        since = datetime.now(UTC) - timedelta(hours=config.schedule_interval_hours)
-        # Sin ejecución en curso ni reciente (de cualquier disparador) para esta herramienta.
-        busy_or_recent = exists().where(
-            ToolRun.asset_id == Asset.id,
-            ToolRun.tool_key == key,
-            or_(
-                ToolRun.status.in_([ToolRunStatus.PENDING, ToolRunStatus.RUNNING]),
-                ToolRun.created_at > since,
-            ),
-        )
-        result = await db.execute(
-            select(Asset.id)
-            .where(
-                and_(
-                    Asset.type.in_(tool.asset_types),
-                    Asset.status != AssetStatus.DISCARDED,
-                    ~busy_or_recent,
+    rows = await schedule_service.due(db, now, SCHEDULE_BATCH)
+    busy = set(
+        (
+            await db.execute(
+                select(ToolRun.asset_id, ToolRun.tool_key).where(
+                    ToolRun.asset_id.in_({asset.id for _, asset in rows}),
+                    ToolRun.status.in_([ToolRunStatus.PENDING, ToolRunStatus.RUNNING]),
                 )
             )
-            .limit(SCHEDULE_BATCH)
-        )
-        asset_ids = list(result.scalars().all())
-        runs = await _create_runs(db, [(key, a) for a in asset_ids], ToolTrigger.SCHEDULED)
-        total += len(runs)
-    return total
+        ).all()
+    )
+    targets: list[tuple[str, uuid.UUID]] = []
+    for row, asset in rows:
+        tool, config = TOOLS.get(row.tool_key), configs.get(row.tool_key)
+        if (
+            tool is None
+            or config is None
+            or not config.enabled
+            or asset.type not in tool.asset_types
+            or tool.manual_only_for(asset.type)
+            or not auto_allowed(tool, config, row.allow_direct)
+            or (asset.id, row.tool_key) in busy
+        ):
+            continue
+        row.next_run_at = now + timedelta(hours=row.interval_hours or 0)
+        targets.append((row.tool_key, asset.id))
+    await db.commit()
+    runs = await _create_runs(db, targets, ToolTrigger.SCHEDULED)
+    return len(runs)
 
 
 async def reap_orphaned_runs(

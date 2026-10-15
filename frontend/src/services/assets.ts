@@ -7,7 +7,10 @@ import type {
   AssetStatusUpdate,
   AssetPatch,
   AssetSubdomains,
+  AssetDomainLink,
+  AssetScheduleUpdate,
 } from "@/types/assets";
+import type { BulkPatch, BulkResult, BulkStatus } from "@/types/bulk";
 import type { Evidence } from "@/types/evidence";
 import type { TakedownRoutes } from "@/types/takedown";
 import type { WebCapture, WebCapturePage, WebHostSummary } from "@/types/webCaptures";
@@ -22,19 +25,48 @@ export const assetsApi = {
       { signal },
     ),
   get: (id: string) => request<AssetRead>(`/assets/${id}`),
-  create: (data: AssetCreate) =>
-    request<AssetRead>("/assets", { method: "POST", body: JSON.stringify(data) }),
+  /** `allowDirect`: el usuario acepta que las herramientas de alta que tocan al objetivo sin VPS
+   * salgan por la IP del servidor (si no, no se lanzan). Usar DirectEgressContext.createAsset,
+   * que lo pregunta. */
+  create: (data: AssetCreate, allowDirect = false) =>
+    request<AssetRead>(`/assets${allowDirect ? "?allow_direct=true" : ""}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   /** Solo cliente, naturaleza y notas; se aplican únicamente los campos enviados. */
   patch: (id: string, data: AssetPatch) =>
     request<AssetRead>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-  changeStatus: (id: string, data: AssetStatusUpdate) =>
-    request<AssetRead>(`/assets/${id}/status`, { method: "POST", body: JSON.stringify(data) }),
+  /** `allowDirect` como en `create`, para las herramientas que dispara el nuevo estado. */
+  changeStatus: (id: string, data: AssetStatusUpdate, allowDirect = false) =>
+    request<AssetRead>(`/assets/${id}/status${allowDirect ? "?allow_direct=true" : ""}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   webHosts: (id: string) => request<WebHostSummary[]>(`/assets/${id}/web-hosts`),
   /** Rutas descubiertas por «dirbuster» (última por host+ruta), ordenadas por host y ruta. */
   discoveredRoutes: (id: string) => request<WebCapture[]>(`/assets/${id}/discovered-routes`),
   webCaptures: (id: string, query: { host?: string; limit?: number; offset?: number } = {}) =>
     request<WebCapturePage>(`/assets/${id}/web-captures${toSearchParams({ ...query })}`),
   takedownRoutes: (id: string) => request<TakedownRoutes>(`/assets/${id}/takedown-routes`),
+  /** Periodicidad de una herramienta en el activo (prioridad sobre los disparadores). */
+  setSchedule: (id: string, toolKey: string, data: AssetScheduleUpdate, allowDirect = false) =>
+    request<AssetRead>(
+      `/assets/${id}/schedules/${toolKey}${allowDirect ? "?allow_direct=true" : ""}`,
+      { method: "PUT", body: JSON.stringify(data) },
+    ),
+  /** Apaga las periódicas en marcha del activo (todas o las de una herramienta). */
+  stopSchedules: (id: string, reason: "manual" | "closure", toolKey?: string) =>
+    request<AssetRead>(`/assets/${id}/schedules/stop`, {
+      method: "POST",
+      body: JSON.stringify({ reason, tool_key: toolKey ?? null }),
+    }),
+  /** Reanuda las periódicas apagadas del activo (todas o las de una herramienta). */
+  resumeSchedules: (id: string, toolKey?: string) =>
+    request<AssetRead>(`/assets/${id}/schedules/resume`, {
+      method: "POST",
+      body: JSON.stringify({ tool_key: toolKey ?? null }),
+    }),
+  domain: (id: string) => request<AssetDomainLink>(`/assets/${id}/domain`),
   subdomains: (id: string) => request<AssetSubdomains>(`/assets/${id}/subdomains`),
   evidence: (id: string) => request<Evidence[]>(`/assets/${id}/evidence`),
   uploadEvidence: (id: string, file: File, title: string, note: string | null) => {
@@ -53,4 +85,30 @@ export const assetsApi = {
   toolRuns: (id: string, query: ToolRunQuery = {}) =>
     request<ToolRunPage>(`/assets/${id}/tool-runs${toSearchParams({ ...query })}`),
   propertyChanges: (id: string) => request<AssetPropertyChange[]>(`/assets/${id}/property-changes`),
+  /** Acciones en masa (`/assets/bulk/...`). `allowDirect` como en `changeStatus`. */
+  bulk: {
+    status: (data: BulkStatus, allowDirect = false) =>
+      request<BulkResult>(`/assets/bulk/status${allowDirect ? "?allow_direct=true" : ""}`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    /** Desactiva (`enabled = false`, cancela las pendientes) o reactiva las periódicas. */
+    periodic: (ids: string[], enabled: boolean) =>
+      request<BulkResult>("/assets/bulk/periodic", {
+        method: "POST",
+        body: JSON.stringify({ ids, enabled }),
+      }),
+    patch: (data: BulkPatch) =>
+      request<BulkResult>("/assets/bulk/patch", { method: "POST", body: JSON.stringify(data) }),
+    evidence: (ids: string[], file: File, title: string, note: string | null) => {
+      const body = new FormData();
+      for (const id of ids) body.append("asset_ids", id);
+      body.append("file", file);
+      body.append("title", title);
+      if (note) body.append("note", note);
+      return request<BulkResult>("/assets/bulk/evidence", { method: "POST", body });
+    },
+    remove: (ids: string[]) =>
+      request<BulkResult>("/assets/bulk/delete", { method: "POST", body: JSON.stringify({ ids }) }),
+  },
 };

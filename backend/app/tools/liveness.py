@@ -104,7 +104,8 @@ class LivenessTool(Tool):
         enabled=True,
         trigger_on_create=True,
         trigger_statuses=(AssetStatus.REQUESTED,),
-        schedule_interval_hours=6,
+        # Mientras está solicitado se comprueba cada 6 h si sigue en línea.
+        status_intervals=((AssetStatus.REQUESTED, 6),),
     )
     settings_schema = (
         ToolSetting(

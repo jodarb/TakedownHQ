@@ -55,7 +55,9 @@ class DefaultConfig:
     enabled: bool = True
     trigger_on_create: bool = False
     trigger_statuses: tuple[AssetStatus, ...] = ()
-    schedule_interval_hours: int | None = None
+    # Disparadores en modo periódico: el alta (horas) y los estados que arrancan una periódica.
+    create_interval_hours: int | None = None
+    status_intervals: tuple[tuple[AssetStatus, int], ...] = ()
 
 
 class ToolError(Exception):
@@ -77,12 +79,19 @@ class Tool(ABC):
     # Solo se ejecuta a mano (nunca por disparadores ni de forma periódica): la UI oculta su
     # configuración de disparadores y el planificador la ignora.
     manual_only: ClassVar[bool] = False
+    # Tipos de activo en los que solo se ejecuta a mano (p. ej. Subdominios en URLs: el dominio de
+    # una URL suele ser una plataforma legítima con miles de subdominios).
+    manual_only_types: ClassVar[frozenset[AssetType]] = frozenset()
     # Necesita el diccionario editable (tool_wordlists): el worker se lo pasa en `params["paths"]`.
     needs_wordlist: ClassVar[bool] = False
     # Toca al objetivo (lo visita o lo sondea): admite «Salir por el VPS» (ToolConfig.use_vps). Si
     # está activado, el worker levanta el túnel y le pasa la salida en `params["egress"]` =
     # {mode: "vps", name, proxy, net}; si no, `params["egress"]` = {} (salida directa).
     supports_vps: ClassVar[bool] = False
+    # Usa la lista de dominios legítimos (tabla legit_domains): el worker se la pasa en
+    # `params["legit_domains"]`. `legit_domains_usage` explica en la UI para qué la usa.
+    needs_legit_domains: ClassVar[bool] = False
+    legit_domains_usage: ClassVar[str] = ""
 
     @abstractmethod
     def run(
@@ -103,3 +112,7 @@ class Tool(ABC):
                 value if isinstance(value, int) and s.minimum <= value <= s.maximum else s.default
             )
         return result
+
+    def manual_only_for(self, asset_type: AssetType) -> bool:
+        """Solo se ejecuta a mano en activos de este tipo (sin disparadores ni periódica)."""
+        return self.manual_only or asset_type in self.manual_only_types
