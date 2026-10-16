@@ -84,7 +84,7 @@ const COLUMNS: Column[] = [
 
 /** Casilla de selección y marca de herramientas periódicas. */
 const SELECT_WIDTH = 28;
-const PERIODIC_WIDTH = 20;
+const PERIODIC_WIDTH = 24;
 
 /** Plantilla `grid-template-columns` para la cabecera y las filas. */
 export function assetColumns(items: AssetRead[]): string {

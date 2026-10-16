@@ -318,10 +318,10 @@ function AssetRow({
 }
 
 /**
- * Marca de periódicas del activo, siempre visible: apagada si no tiene ninguna en marcha, verde si
- * alguna se ejecuta sola, amarilla si las que tiene en marcha están en pausa (herramienta inactiva,
- * activo descartado o saldrían por la IP del servidor sin permiso) y reloj tachado si solo tiene
- * periódicas apagadas. Detalle en el tooltip.
+ * Marca de periódicas del activo, siempre visible: muy tenue si no tiene ninguna, círculo verde si
+ * alguna se ejecuta sola, círculo amarillo si las que tiene en marcha están en pausa (herramienta
+ * inactiva, activo descartado o saldrían por la IP del servidor sin permiso) y reloj tachado si
+ * solo tiene periódicas apagadas. Detalle en el tooltip.
  */
 function PeriodicMark({ tools, asset }: { tools: ToolRead[]; asset: AssetRead }) {
   const { active, paused, stopped } = assetPeriodic(tools, asset);
@@ -338,18 +338,24 @@ function PeriodicMark({ tools, asset }: { tools: ToolRead[]; asset: AssetRead })
     ]
       .filter(Boolean)
       .join("\n\n") || "Sin herramientas periódicas";
+  // En marcha o en pausa: círculo relleno de color, para que destaque a simple vista frente a los
+  // activos sin periódicas (solo el contorno del icono, muy apagado).
   const icon =
     active.length > 0 ? (
-      <Repeat className="size-3.5 text-success" aria-label="Con periódicas en marcha" />
+      <span className="flex size-[18px] items-center justify-center rounded-full bg-success text-background">
+        <Repeat className="size-3" strokeWidth={2.75} aria-label="Con periódicas en marcha" />
+      </span>
     ) : paused.length > 0 ? (
-      <Repeat className="size-3.5 text-warning" aria-label="Periódicas en pausa" />
+      <span className="flex size-[18px] items-center justify-center rounded-full bg-warning text-background">
+        <Repeat className="size-3" strokeWidth={2.75} aria-label="Periódicas en pausa" />
+      </span>
     ) : stopped.length > 0 ? (
       <TimerOff className="size-3.5 text-muted-foreground" aria-label="Periódicas apagadas" />
     ) : (
-      <Repeat className="size-3.5 text-muted-foreground/30" aria-label="Sin periódicas" />
+      <Repeat className="size-3 text-muted-foreground/25" aria-label="Sin periódicas" />
     );
   return (
-    <span className="relative z-10 flex justify-center" title={title}>
+    <span className="relative z-10 flex items-center justify-center" title={title}>
       {icon}
     </span>
   );
