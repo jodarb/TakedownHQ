@@ -8,12 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.evidence import Evidence
+from app.services import settings_service
 
 _CHUNK = 1024 * 1024
 
 
 class EvidenceTooLargeError(Exception):
-    """El fichero supera settings.evidence_max_bytes. Se traduce a 413."""
+    """El fichero supera el máximo de la configuración general (`evidence_max_mb`). Se traduce a
+    413."""
 
 
 class EmptyEvidenceError(Exception):
@@ -35,6 +37,7 @@ async def create_evidence(
     db: AsyncSession, asset_id: uuid.UUID, file: UploadFile, title: str, note: str | None
 ) -> Evidence:
     """Guarda el fichero en disco (calculando SHA-256 y tamaño) y registra la evidencia."""
+    max_bytes = await settings_service.evidence_max_bytes(db)
     evidence_id = uuid.uuid4()
     relative = f"{asset_id}/{evidence_id}"
     path = evidence_root() / relative
@@ -46,9 +49,9 @@ async def create_evidence(
         with path.open("wb") as out:
             while chunk := await file.read(_CHUNK):
                 size += len(chunk)
-                if size > settings.evidence_max_bytes:
+                if size > max_bytes:
                     raise EvidenceTooLargeError(
-                        f"El fichero supera el máximo de {settings.evidence_max_bytes // 2**20} MB"
+                        f"El fichero supera el máximo de {max_bytes // 2**20} MB"
                     )
                 digest.update(chunk)
                 out.write(chunk)

@@ -125,7 +125,7 @@ export function SubdomainsField({ assetId, count, marker }: SubdomainsFieldProps
               {items.length < count && (
                 <p className="text-xs text-muted-foreground">
                   Se guardaron {items.length.toLocaleString("es-ES")} de{" "}
-                  {count.toLocaleString("es-ES")} (límite configurable en Herramientas).
+                  {count.toLocaleString("es-ES")} (límite configurable en Configuración → Herramientas).
                 </p>
               )}
               <ul className="max-h-64 overflow-y-auto font-mono text-xs">

@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.models.asset import Asset
 from app.models.ioc import Ioc, IocSighting
 from app.schemas.ioc import IocCreate, IocRead, IocSightingRead, IocUpdate
+from app.services import settings_service
 
 
 def _with_sightings() -> Select:
@@ -79,7 +80,7 @@ async def mark(
         ioc = Ioc(
             type=data.type.value,
             value=data.value,
-            tlp=data.tlp.value,
+            tlp=(data.tlp or await settings_service.ioc_default_tlp(db)).value,
             confidence=data.confidence.value,
             tags=data.tags,
             notes=data.notes,

@@ -6,7 +6,7 @@ de la herramienta «web»); el analista elige cuáles. En URLs se recorre el hos
 El sondeo lo hace un contenedor efímero y aislado que crea el lanzador (capture/launcher); el
 worker nunca se conecta a los sitios. Las rutas que responden se guardan como «webs nuevas» del
 activo (filas de web_captures con `path`): aparecen anidadas bajo su host en el listado de Webs.
-El diccionario se edita en la página de Herramientas (tool_wordlists); el worker lo pasa en
+El diccionario se edita en Configuración → Herramientas (tool_wordlists); el worker lo pasa en
 `params["paths"]`.
 """
 
@@ -144,7 +144,7 @@ class DirbusterTool(Tool):
     ) -> ToolResult:
         paths: list[str] = params.get("paths") or []
         if not paths:
-            raise ToolError("El diccionario está vacío: súbelo en la página de Herramientas")
+            raise ToolError("El diccionario está vacío: súbelo en Configuración → Herramientas")
         targets: list[str] = [t for t in (params.get("targets") or []) if t]
         if not targets:
             raise ToolError("No se indicó ninguna web sobre la que buscar rutas")

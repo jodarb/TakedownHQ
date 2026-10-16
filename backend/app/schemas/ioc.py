@@ -59,7 +59,8 @@ class IocCreate(BaseModel):
 
     type: IocType
     value: str = Field(min_length=1, max_length=4096)
-    tlp: Tlp = Tlp.AMBER
+    # Sin TLP, el de la configuración general (`AppSettings.ioc_default_tlp`, AMBER por defecto).
+    tlp: Tlp | None = None
     confidence: Confidence = Confidence.MEDIUM
     tags: list[str] = Field(default_factory=list)
     notes: str | None = Field(default=None, max_length=10_000)

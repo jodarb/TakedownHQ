@@ -1,4 +1,5 @@
 # Importar aquí todos los modelos para que Alembic los detecte (autogenerate).
+from app.models.app_settings import AppSettings
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_property_change import AssetPropertyChange
 from app.models.asset_status_change import AssetStatusChange
@@ -14,6 +15,7 @@ from app.models.vps import VpsConnection
 from app.models.web_capture import WebCapture
 
 __all__ = [
+    "AppSettings",
     "Asset",
     "AssetPropertyChange",
     "AssetStatus",

@@ -8,6 +8,7 @@ import { cn, defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import type { TlsCertificate as Cert } from "@/types/webCaptures";
 
+import { settingsPath } from "../settings/settingsLinks";
 import { IocToggle } from "../iocs/IocMarks";
 import { DirectEgressContext } from "../tools/directEgress";
 
@@ -100,7 +101,7 @@ export function TlsCertificate({
             {tls.legit_host
               ? "El certificado es de una plataforma legítima: sus otros dominios no apuntan a la campaña."
               : "Están en la lista de dominios legítimos: no se proponen como IOC."}{" "}
-            <Link to="/tools?seccion=legitimos" className="text-primary hover:underline">
+            <Link to={settingsPath("legitimos")} className="text-primary hover:underline">
               Editar la lista
             </Link>
           </p>

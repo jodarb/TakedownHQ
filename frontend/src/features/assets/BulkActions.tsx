@@ -39,6 +39,7 @@ import type { AssetNature, AssetRead, AssetStatus } from "@/types/assets";
 import { BULK_NOTE_MAX, type BulkResult } from "@/types/bulk";
 import type { ClientRead } from "@/types/clients";
 
+import { useAppSettings } from "../settings/useAppSettings";
 import { CLOSURE_STATUSES, DirectEgressContext } from "../tools/directEgress";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
@@ -178,6 +179,8 @@ function ActionForm({
   onResult: (result: BulkResult) => void;
 }) {
   const egress = useContext(DirectEgressContext);
+  // Tamaño máximo de las evidencias: Configuración → General.
+  const maxMb = useAppSettings()?.evidence_max_mb ?? null;
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
   const [nature, setNature] = useState<string | null>(null);
@@ -387,7 +390,7 @@ function ActionForm({
             />
           </Field>
           <p className="text-xs text-muted-foreground">
-            Se guarda una copia como evidencia de cada activo (máx. 50 MB).
+            Se guarda una copia como evidencia de cada activo{maxMb !== null && ` (máx. ${maxMb} MB)`}.
           </p>
         </>
       )}

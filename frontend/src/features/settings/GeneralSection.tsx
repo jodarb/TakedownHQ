@@ -1,0 +1,276 @@
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { Check, Loader2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { formatUtc } from "@/lib/utils";
+import { settingsApi } from "@/services/settings";
+import type { Tlp } from "@/types/iocs";
+import type { AppSettingsRead, AppSettingsUpdate } from "@/types/settings";
+
+import { TLP_META, TLPS } from "../iocs/iocMeta";
+
+type NumberField = Exclude<keyof AppSettingsUpdate, "ioc_default_tlp">;
+
+/** Límites de cada valor: los mismos que backend/app/schemas/app_settings.py. */
+const LIMITS: Record<NumberField, [number, number]> = {
+  schedule_inactivity_days: [1, 365],
+  recent_registration_days: [1, 3650],
+  evidence_max_mb: [1, 500],
+};
+
+/**
+ * Configuración general de la aplicación (no de una herramienta concreta): medida de seguridad de
+ * las periódicas, aviso de registro reciente, tamaño máximo de las evidencias y TLP de los IOCs
+ * nuevos. Se guarda todo junto.
+ */
+export function GeneralSection() {
+  const [saved, setSaved] = useState<AppSettingsRead | null>(null);
+  const [form, setForm] = useState<Record<NumberField, string> & { ioc_default_tlp: Tlp }>();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+
+  function load(data: AppSettingsRead) {
+    setSaved(data);
+    setForm({
+      schedule_inactivity_days: String(data.schedule_inactivity_days),
+      recent_registration_days: String(data.recent_registration_days),
+      evidence_max_mb: String(data.evidence_max_mb),
+      ioc_default_tlp: data.ioc_default_tlp,
+    });
+  }
+
+  useEffect(() => {
+    settingsApi
+      .get()
+      .then(load)
+      .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : String(err)));
+  }, []);
+
+  if (loadError) return <p className="text-sm text-destructive">{loadError}</p>;
+  if (!saved || !form) return <Loader2 className="size-5 animate-spin text-muted-foreground" />;
+
+  const invalid = (Object.keys(LIMITS) as NumberField[]).filter((key) => {
+    const n = Number(form[key]);
+    const [min, max] = LIMITS[key];
+    return form[key].trim() === "" || !Number.isInteger(n) || n < min || n > max;
+  });
+  const dirty =
+    form.ioc_default_tlp !== saved.ioc_default_tlp ||
+    (Object.keys(LIMITS) as NumberField[]).some((key) => Number(form[key]) !== saved[key]);
+
+  function set(key: NumberField, value: string) {
+    setForm((f) => f && { ...f, [key]: value });
+    setJustSaved(false);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!form || invalid.length > 0) return;
+    setSaving(true);
+    setError(null);
+    try {
+      load(
+        await settingsApi.save({
+          schedule_inactivity_days: Number(form.schedule_inactivity_days),
+          recent_registration_days: Number(form.recent_registration_days),
+          evidence_max_mb: Number(form.evidence_max_mb),
+          ioc_default_tlp: form.ioc_default_tlp,
+        }),
+      );
+      setJustSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Herramientas periódicas</CardTitle>
+          <CardDescription>
+            Medida de seguridad: una periódica olvidada no debe seguir tocando al objetivo para
+            siempre.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <NumberSetting
+            field="schedule_inactivity_days"
+            label="Apagar las periódicas tras"
+            unit="días sin cambio de estado"
+            help="Cuenta desde el último cambio de estado del activo o desde que arrancó la periódica, lo más reciente. El siguiente cambio de estado las reanuda."
+            value={form.schedule_inactivity_days}
+            invalid={invalid.includes("schedule_inactivity_days")}
+            onChange={set}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Vías de takedown</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <NumberSetting
+            field="recent_registration_days"
+            label="Avisar de «registro reciente» hasta"
+            unit="días desde el alta del dominio (WHOIS)"
+            help="Solo es un aviso: no cambia la naturaleza del activo ni el orden de las vías."
+            value={form.recent_registration_days}
+            invalid={invalid.includes("recent_registration_days")}
+            onChange={set}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Evidencias</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <NumberSetting
+            field="evidence_max_mb"
+            label="Tamaño máximo por fichero"
+            unit="MB"
+            help="Vale para la subida en el detalle del activo y para «Adjuntar evidencia» en masa."
+            value={form.evidence_max_mb}
+            invalid={invalid.includes("evidence_max_mb")}
+            onChange={set}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">IOCs</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Setting
+            label="TLP de los IOCs nuevos"
+            help="Al marcar un valor como IOC o aceptar las propuestas de las herramientas. No cambia los IOCs que ya existen; cada uno se edita en la página IOCs."
+          >
+            {(id) => (
+              <Select
+                value={form.ioc_default_tlp}
+                onValueChange={(v) => {
+                  setForm((f) => f && { ...f, ioc_default_tlp: v as Tlp });
+                  setJustSaved(false);
+                }}
+              >
+                <SelectTrigger id={id} className="w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TLPS.map((tlp) => (
+                    <SelectItem key={tlp} value={tlp}>
+                      {TLP_META[tlp].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Setting>
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={!dirty || invalid.length > 0 || saving}>
+          {saving && <Loader2 className="animate-spin" />}
+          Guardar
+        </Button>
+        {justSaved && !dirty && (
+          <span className="flex items-center gap-1 text-sm text-success">
+            <Check className="size-4" /> Guardado
+          </span>
+        )}
+        {saved.updated_at && (
+          <span className="text-xs text-muted-foreground">
+            Última modificación: {formatUtc(saved.updated_at)}
+          </span>
+        )}
+        {error && <p className="w-full text-sm text-destructive">{error}</p>}
+      </div>
+    </form>
+  );
+}
+
+function Setting({
+  label,
+  help,
+  children,
+}: {
+  label: string;
+  help: string;
+  children: (id: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children(id)}
+      <p className="text-xs text-muted-foreground">{help}</p>
+    </div>
+  );
+}
+
+function NumberSetting({
+  field,
+  label,
+  unit,
+  help,
+  value,
+  invalid,
+  onChange,
+}: {
+  field: NumberField;
+  label: string;
+  unit: string;
+  help: string;
+  value: string;
+  invalid: boolean;
+  onChange: (field: NumberField, value: string) => void;
+}) {
+  const [min, max] = LIMITS[field];
+  return (
+    <Setting label={label} help={help}>
+      {(id) => (
+        <>
+          <div className="flex items-center gap-2">
+            <Input
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={min}
+              max={max}
+              step={1}
+              value={value}
+              onChange={(e) => onChange(field, e.target.value)}
+              aria-invalid={invalid}
+              className="w-28 font-mono"
+            />
+            <span className="text-sm text-muted-foreground">{unit}</span>
+          </div>
+          {invalid && (
+            <p className="text-xs text-destructive">
+              Un número entero entre {min} y {max}.
+            </p>
+          )}
+        </>
+      )}
+    </Setting>
+  );
+}

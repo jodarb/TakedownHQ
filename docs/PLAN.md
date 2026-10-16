@@ -147,7 +147,7 @@ Ver «Certificado TLS» en «Capturas web» de CLAUDE.md. Los dominios hermanos 
 ## Fase 5 · Descubrimiento de rutas («dirbuster») · M ✅ Implementado
 
 Herramienta `dirbuster` (ver CLAUDE.md → «Herramientas»). Resumen de lo construido: herramienta
-**solo manual** para dominios y URLs; diccionario editable en `/tools` (tabla `tool_wordlists`,
+**solo manual** para dominios y URLs; diccionario editable en Configuración → Herramientas (tabla `tool_wordlists`,
 subida de `.txt` que reemplaza, con uno básico sembrado en la migración `0017`); sondeo en el
 contenedor aislado (lanzador `POST /dirb`, runner `--dirb`) con detección de 404 blando, límites de
 ritmo y anti-SSRF; las rutas que responden se guardan como «webs nuevas» (`web_captures.path`),

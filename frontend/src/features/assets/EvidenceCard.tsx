@@ -10,6 +10,8 @@ import { cn, formatBytes, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, type Evidence } from "@/types/evidence";
 
+import { useAppSettings } from "../settings/useAppSettings";
+
 /**
  * Campos a rellenar: fondo blanco (también en oscuro) para distinguirlos de la caja, y el texto
  * de ejemplo en cursiva.
@@ -24,6 +26,8 @@ const FIELD =
 export function EvidenceCard({ assetId }: { assetId: string }) {
   const id = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Tamaño máximo por fichero: Configuración → General.
+  const maxMb = useAppSettings()?.evidence_max_mb ?? null;
   const [items, setItems] = useState<Evidence[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -202,7 +206,9 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
               {submitting ? <Loader2 className="animate-spin" /> : <Upload />}
               Subir evidencia
             </Button>
-            <span className="text-xs text-muted-foreground">Máximo 50 MB por fichero.</span>
+            {maxMb !== null && (
+              <span className="text-xs text-muted-foreground">Máximo {maxMb} MB por fichero.</span>
+            )}
           </div>
         </form>
 

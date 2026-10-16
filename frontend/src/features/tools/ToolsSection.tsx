@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, FileUp, Loader2, Search, Server, ShieldCheck, Wrench } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Check, FileUp, Loader2, Search, Server, ShieldCheck } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,10 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { cn, formatUtc } from "@/lib/utils";
-import { legitDomainsApi } from "@/services/legitDomains";
+import { formatUtc } from "@/lib/utils";
 import { toolsApi } from "@/services/tools";
-import { vpsApi } from "@/services/vps";
 import type { AssetStatus } from "@/types/assets";
 import type { ToolConfigUpdate, ToolRead, ToolWordlist } from "@/types/tools";
 import type { VpsRead } from "@/types/vps";
@@ -28,22 +25,6 @@ import { ASSET_STATUSES, ASSET_STATUS_META } from "../assets/assetStatuses";
 import { ASSET_TYPE_META } from "../assets/assetTypes";
 import { ToolIcon } from "./ToolIcon";
 import { fieldLabel, SCHEDULE_OPTIONS } from "./toolMeta";
-import { LegitDomainsSection } from "./LegitDomainsSection";
-import { VpsSection } from "./VpsSection";
-
-const NO_VPS: VpsRead = {
-  configured: false,
-  name: null,
-  protocol: null,
-  endpoint: null,
-  addresses: [],
-  public_key: null,
-  preshared_key: false,
-  updated_at: null,
-};
-
-type Section = "tools" | "vps" | "legitimos";
-const SECTIONS: Section[] = ["tools", "vps", "legitimos"];
 
 /** Texto comparable: minúsculas y sin tildes. */
 function fold(text: string): string {
@@ -66,180 +47,68 @@ function matches(tool: ToolRead, query: string): boolean {
 }
 
 /**
- * Configuración de herramientas, en tres subsecciones (en la URL: `?seccion=vps|legitimos`): el
- * catálogo de herramientas con un buscador (`?q=`), el VPS de salida y la lista de dominios
- * legítimos que usan varias herramientas.
+ * Subsección «Herramientas» de Configuración: el catálogo de herramientas con un buscador por
+ * nombre, descripción, clave o tipo de activo (`?q=`). Los datos los carga `SettingsPage`.
  */
-export function ToolsPage() {
-  const [params, setParams] = useSearchParams();
-  const requested = params.get("seccion") as Section | null;
-  const section: Section = requested && SECTIONS.includes(requested) ? requested : "tools";
-  const query = params.get("q") ?? "";
-
-  const [tools, setTools] = useState<ToolRead[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [vps, setVps] = useState<VpsRead | null>(null);
-  const [legitCount, setLegitCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    toolsApi
-      .list()
-      .then(setTools)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-    vpsApi
-      .get()
-      .then(setVps)
-      .catch(() => setVps(NO_VPS));
-    legitDomainsApi
-      .list()
-      .then((list) => setLegitCount(list.length))
-      .catch(() => setLegitCount(null));
-  }, []);
-
-  function setParam(key: string, value: string | null) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
-  }
-
-  const shown = tools?.filter((t) => matches(t, query)) ?? [];
-  const usingVps = tools?.filter((t) => t.supports_vps && t.config.use_vps).length ?? 0;
-
-  return (
-    <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-4xl gap-4 p-4 sm:p-6">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">Herramientas</h2>
-          <p className="text-sm text-muted-foreground">
-            Se asocian a tipos de activo y se lanzan al registrar, al cambiar de estado,
-            periódicamente o a mano desde el detalle del activo. Cada propiedad que modifican queda
-            en el registro de cambios del activo.
-          </p>
-        </div>
-
-        <div role="tablist" aria-label="Secciones" className="flex w-fit gap-1 rounded-lg bg-muted p-1">
-          <SectionTab
-            active={section === "tools"}
-            onClick={() => setParam("seccion", null)}
-            icon={<Wrench className="size-4" />}
-          >
-            Herramientas
-            {tools && <span className="text-xs text-muted-foreground">{tools.length}</span>}
-          </SectionTab>
-          <SectionTab
-            active={section === "vps"}
-            onClick={() => setParam("seccion", "vps")}
-            icon={<Server className="size-4" />}
-          >
-            VPS de salida
-            {vps && (
-              <span
-                className={cn(
-                  "size-2 rounded-full",
-                  vps.configured ? "bg-success" : "bg-muted-foreground/40",
-                )}
-                title={vps.configured ? "Configurado" : "Sin configurar"}
-              />
-            )}
-          </SectionTab>
-          <SectionTab
-            active={section === "legitimos"}
-            onClick={() => setParam("seccion", "legitimos")}
-            icon={<ShieldCheck className="size-4" />}
-          >
-            Dominios legítimos
-            {legitCount !== null && (
-              <span className="text-xs text-muted-foreground">{legitCount}</span>
-            )}
-          </SectionTab>
-        </div>
-
-        {section === "legitimos" ? (
-          <LegitDomainsSection tools={tools} onCountChange={setLegitCount} />
-        ) : section === "vps" ? (
-          <>
-            <VpsSection vps={vps} onChange={setVps} />
-            {tools && (
-              <p className="text-sm text-muted-foreground">
-                {usingVps === 0
-                  ? "Ninguna herramienta sale por el VPS. Se activa en la configuración de cada una (subsección Herramientas)."
-                  : `${usingVps} ${usingVps === 1 ? "herramienta sale" : "herramientas salen"} por el VPS: ${tools
-                      .filter((t) => t.supports_vps && t.config.use_vps)
-                      .map((t) => t.name)
-                      .join(", ")}.`}
-              </p>
-            )}
-          </>
-        ) : (
-          <div className="grid gap-4">
-            <div className="relative sm:max-w-sm">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                value={query}
-                onChange={(e) => setParam("q", e.target.value)}
-                placeholder="Buscar herramienta…"
-                aria-label="Buscar herramienta"
-                className="pl-8"
-              />
-            </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            {!tools && !error && <Loader2 className="size-5 animate-spin text-muted-foreground" />}
-            {tools && query.trim() && (
-              <p className="text-xs text-muted-foreground">
-                {shown.length} de {tools.length} herramientas
-              </p>
-            )}
-            {tools && shown.length === 0 && (
-              <p className="text-sm text-muted-foreground">Ninguna herramienta coincide.</p>
-            )}
-            {shown.map((tool) => (
-              <ToolCard
-                key={tool.key}
-                tool={tool}
-                vpsConfigured={vps?.configured ?? true}
-                onShowVps={() => setParam("seccion", "vps")}
-                onShowLegit={() => setParam("seccion", "legitimos")}
-                onSaved={(updated) =>
-                  setTools((ts) => ts?.map((t) => (t.key === updated.key ? updated : t)) ?? null)
-                }
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function SectionTab({
-  active,
-  onClick,
-  icon,
-  children,
+export function ToolsSection({
+  tools,
+  error,
+  vps,
+  query,
+  onQuery,
+  onShowVps,
+  onShowLegit,
+  onSaved,
 }: {
-  active: boolean;
-  onClick: () => void;
-  icon: ReactNode;
-  children: ReactNode;
+  tools: ToolRead[] | null;
+  error: string | null;
+  vps: VpsRead | null;
+  query: string;
+  onQuery: (query: string) => void;
+  onShowVps: () => void;
+  onShowLegit: () => void;
+  onSaved: (tool: ToolRead) => void;
 }) {
+  const shown = tools?.filter((t) => matches(t, query)) ?? [];
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-        active
-          ? "bg-background text-foreground shadow-sm"
-          : "text-muted-foreground hover:text-foreground",
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">
+        Se asocian a tipos de activo y se lanzan al registrar, al cambiar de estado,
+        periódicamente o a mano desde el detalle del activo. Cada propiedad que modifican queda en
+        el registro de cambios del activo.
+      </p>
+      <div className="relative sm:max-w-sm">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder="Buscar herramienta…"
+          aria-label="Buscar herramienta"
+          className="pl-8"
+        />
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {!tools && !error && <Loader2 className="size-5 animate-spin text-muted-foreground" />}
+      {tools && query.trim() && (
+        <p className="text-xs text-muted-foreground">
+          {shown.length} de {tools.length} herramientas
+        </p>
       )}
-    >
-      {icon}
-      {children}
-    </button>
+      {tools && shown.length === 0 && (
+        <p className="text-sm text-muted-foreground">Ninguna herramienta coincide.</p>
+      )}
+      {shown.map((tool) => (
+        <ToolCard
+          key={tool.key}
+          tool={tool}
+          vpsConfigured={vps?.configured ?? true}
+          onShowVps={onShowVps}
+          onShowLegit={onShowLegit}
+          onSaved={onSaved}
+        />
+      ))}
+    </div>
   );
 }
 

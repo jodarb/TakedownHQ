@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
 
+import { settingsPath } from "../settings/settingsLinks";
 import type { VpsStatus } from "./vpsStatus";
 
 /**
@@ -30,8 +31,8 @@ export function VpsMark({
         ? "Sale por el VPS · disponible"
         : `Sale por el VPS · no disponible: la ejecución fallaría (${status.detail ?? "sin detalle"})`;
   const to = direct
-    ? `/tools?${new URLSearchParams({ q: toolName }).toString()}`
-    : "/tools?seccion=vps";
+    ? settingsPath("herramientas", toolName)
+    : settingsPath("vps");
   return (
     <Link
       to={to}

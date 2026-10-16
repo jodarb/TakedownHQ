@@ -4,7 +4,7 @@
   `status_intervals`) arranca la periódica en el activo; el disparador más reciente sustituye al
   anterior. Si el usuario fijó la periodicidad en el activo (`source = asset`), esa manda y los
   disparadores no la tocan.
-- Una vez en marcha no se apaga sola, salvo la medida de seguridad: 30 días sin cambio de estado
+- Una vez en marcha no se apaga sola, salvo la medida de seguridad: N días sin cambio de estado
   (desde el último cambio o desde que arrancó). El siguiente cambio de estado la reanuda.
 - Se apaga a mano (desde el activo, «Quitar periódicas» en la lista) o al pasar a un estado de
   cierre si el usuario lo acepta.
@@ -22,9 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.asset import Asset, AssetStatus
 from app.models.schedule import AssetToolSchedule, ScheduleSource, ScheduleStop
 from app.models.tool import ToolRun, ToolRunStatus, ToolTrigger
+from app.services import settings_service
 
-# Medida de seguridad: sin cambio de estado en este tiempo, las periódicas del activo se apagan.
-INACTIVITY = timedelta(days=30)
+# La medida de seguridad (sin cambio de estado en N días, las periódicas del activo se apagan) se
+# configura en Configuración → General (`AppSettings.schedule_inactivity_days`, 30 por defecto).
 # Estados de cierre: al pasar a ellos se pregunta si apagar las periódicas del activo.
 CLOSURE_STATUSES = frozenset({AssetStatus.TAKEN_DOWN, AssetStatus.DISCARDED})
 # Disparador del alta (en `AssetToolSchedule.trigger`); los de estado guardan el valor del estado.
@@ -182,9 +183,10 @@ async def resume(
 
 
 async def stop_inactive(db: AsyncSession, now: datetime | None = None) -> int:
-    """Medida de seguridad: apaga las periódicas de los activos sin cambio de estado en 30 días
-    (desde el último cambio o desde que arrancó la periódica, lo más reciente). No hace commit."""
-    limit = (now or _now()) - INACTIVITY
+    """Medida de seguridad: apaga las periódicas de los activos sin cambio de estado en los días
+    de la configuración general (desde el último cambio o desde que arrancó la periódica, lo más
+    reciente). No hace commit."""
+    limit = (now or _now()) - await settings_service.schedule_inactivity(db)
     stale = (
         select(AssetToolSchedule.id)
         .join(Asset, Asset.id == AssetToolSchedule.asset_id)

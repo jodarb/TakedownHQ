@@ -1,4 +1,4 @@
-"""VPS de salida (WireGuard), configurable en la página de Herramientas."""
+"""VPS de salida (WireGuard), configurable en Configuración → VPS de salida."""
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession

@@ -38,7 +38,7 @@ class ToolResult:
 
 @dataclass(frozen=True)
 class ToolSetting:
-    """Parámetro configurable de una herramienta (se edita en la página de Herramientas)."""
+    """Parámetro configurable de una herramienta (se edita en Configuración → Herramientas)."""
 
     key: str
     label: str

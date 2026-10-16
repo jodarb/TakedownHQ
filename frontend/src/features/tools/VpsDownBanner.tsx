@@ -7,6 +7,8 @@ import { toolsApi } from "@/services/tools";
 import { vpsApi } from "@/services/vps";
 import type { ToolRead } from "@/types/tools";
 
+import { settingsPath } from "../settings/settingsLinks";
+
 /** Cada cuánto se comprueba el VPS (la misma comprobación que hace el worker antes de ejecutar). */
 const CHECK_EVERY_MS = 60_000;
 /** Problema que el usuario ya ha decidido mantener (por pestaña): no se vuelve a avisar hasta que
@@ -127,7 +129,7 @@ export function VpsDownBanner() {
         {one ? `${names} sale` : `${names} salen`} por él: mientras tanto sus ejecuciones fallarán
         (nunca salen por la IP del servidor). ¿{one ? "Desactivarla" : "Desactivarlas"} hasta
         revisarlo?{" "}
-        <Link to="/tools?seccion=vps" className="font-medium text-primary hover:underline">
+        <Link to={settingsPath("vps")} className="font-medium text-primary hover:underline">
           Revisar el VPS
         </Link>
         {error && <span className="block text-destructive">{error}</span>}

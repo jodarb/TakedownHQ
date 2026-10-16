@@ -1,0 +1,20 @@
+// Configuración general de la aplicación. Mantener sincronizado con
+// backend/app/schemas/app_settings.py.
+import type { Tlp } from "./iocs";
+
+/** schemas/app_settings.py → AppSettingsUpdate */
+export interface AppSettingsUpdate {
+  /** Medida de seguridad: días sin cambio de estado tras los que se apagan las periódicas. */
+  schedule_inactivity_days: number;
+  /** Vías de takedown: aviso «registro reciente» si el dominio tiene estos días o menos. */
+  recent_registration_days: number;
+  /** Tamaño máximo de cada evidencia, en MB. */
+  evidence_max_mb: number;
+  /** TLP de los IOCs nuevos. */
+  ioc_default_tlp: Tlp;
+}
+
+/** schemas/app_settings.py → AppSettingsRead */
+export interface AppSettingsRead extends AppSettingsUpdate {
+  updated_at: string | null;
+}

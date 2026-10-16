@@ -24,6 +24,7 @@ import type {
 } from "@/types/assets";
 import type { ToolRead } from "@/types/tools";
 
+import { settingsPath } from "../settings/settingsLinks";
 import { ASSET_STATUS_META } from "../assets/assetStatuses";
 import { scheduleLabel } from "./toolMeta";
 import {
@@ -281,7 +282,7 @@ function Reason({ vpsConfigured, toolName }: { vpsConfigured: boolean | null; to
       {vpsConfigured === false ? (
         <>
           No hay ningún VPS de salida configurado.{" "}
-          <Link to="/tools?seccion=vps" className="font-medium text-primary hover:underline">
+          <Link to={settingsPath("vps")} className="font-medium text-primary hover:underline">
             Configurar el VPS de salida
           </Link>
         </>
@@ -290,7 +291,7 @@ function Reason({ vpsConfigured, toolName }: { vpsConfigured: boolean | null; to
           {toolName ? "Esta herramienta no está configurada" : "Estas herramientas no están configuradas"}{" "}
           para salir por el VPS.{" "}
           <Link
-            to={toolName ? `/tools?${new URLSearchParams({ q: toolName }).toString()}` : "/tools"}
+            to={settingsPath("herramientas", toolName ?? undefined)}
             className="font-medium text-primary hover:underline"
           >
             Activar «Salir por el VPS»

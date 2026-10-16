@@ -32,9 +32,9 @@ class Settings(BaseSettings):
     vps_network: str = "takedownhq-egress"
     vps_proxy_url: str = "http://takedownhq-vps:8888"
 
-    # Evidencias subidas por el analista (volumen propio) y tamaño máximo por fichero.
+    # Evidencias subidas por el analista (volumen propio). El tamaño máximo por fichero está en la
+    # configuración general (Configuración → General, `AppSettings.evidence_max_mb`).
     evidence_dir: str = "/data/evidence"
-    evidence_max_bytes: int = 50 * 1024 * 1024
 
     # Clave Fernet para cifrar los secretos guardados en la BD (config del VPS). Varias separadas
     # por comas para rotarlas: cifra con la primera. Ver app/core/secrets.py.

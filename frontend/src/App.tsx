@@ -1,10 +1,12 @@
 // Punto de entrada de la UI: alta rápida de activos y clientes a la izquierda; a la derecha, la
 // lista de activos (/), el detalle de uno (/assets/:assetId), el catálogo de proveedores
-// (/providers), los IOCs (/iocs) o la configuración de herramientas (/tools).
+// (/providers), los IOCs (/iocs) o la configuración (/settings: general, herramientas, VPS de
+// salida y dominios legítimos).
 import type { ReactNode } from "react";
-import { BookUser, Crosshair, Layers, Wrench } from "lucide-react";
+import { BookUser, Crosshair, Layers, Settings } from "lucide-react";
 import {
   Link,
+  Navigate,
   NavLink,
   Route,
   Routes,
@@ -22,8 +24,9 @@ import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSid
 import { useClients } from "@/features/clients/useClients";
 import { IocsPage } from "@/features/iocs/IocsPage";
 import { ProvidersPage } from "@/features/providers/ProvidersPage";
+import { SettingsPage } from "@/features/settings/SettingsPage";
+import { settingsPath } from "@/features/settings/settingsLinks";
 import { DirectEgressProvider } from "@/features/tools/DirectEgressProvider";
-import { ToolsPage } from "@/features/tools/ToolsPage";
 import { VpsDownBanner } from "@/features/tools/VpsDownBanner";
 import { cn } from "@/lib/utils";
 
@@ -79,8 +82,8 @@ export default function App() {
             <NavItem to="/iocs" icon={<Crosshair />} active={pathname === "/iocs"}>
               IOCs
             </NavItem>
-            <NavItem to="/tools" icon={<Wrench />} active={pathname === "/tools"}>
-              Herramientas
+            <NavItem to="/settings" icon={<Settings />} active={pathname === "/settings"}>
+              Configuración
             </NavItem>
           </nav>
         </div>
@@ -128,7 +131,9 @@ export default function App() {
           />
           <Route path="providers" element={<ProvidersPage />} />
           <Route path="iocs" element={<IocsPage clients={clients ?? []} />} />
-          <Route path="tools" element={<ToolsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          {/* Antigua página de herramientas (enlaces guardados): a su subsección. */}
+          <Route path="tools" element={<LegacyToolsRedirect />} />
           <Route
             path="*"
             element={
@@ -142,6 +147,14 @@ export default function App() {
     </div>
     </DirectEgressProvider>
   );
+}
+
+/** /tools?seccion=vps|legitimos&q=… → la subsección equivalente de /settings. */
+function LegacyToolsRedirect() {
+  const [params] = useSearchParams();
+  const old = params.get("seccion");
+  const section = old === "vps" || old === "legitimos" ? old : "herramientas";
+  return <Navigate to={settingsPath(section, params.get("q") ?? undefined)} replace />;
 }
 
 interface NavItemProps {

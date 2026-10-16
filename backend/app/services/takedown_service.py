@@ -26,11 +26,13 @@ from app.models.asset import Asset, AssetNature, AssetType
 from app.models.provider import Provider, ProviderKind
 from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchRules
 from app.schemas.takedown import TakedownChannel, TakedownContext, TakedownRoute, TakedownRoutes
-from app.services import provider_service
+from app.services import provider_service, settings_service
 from app.tools.domains import is_ip, registrable_domain
 from app.tools.providers import IANA_TLD_PREFIX, ICANN_COMPLAINT, Channel, iana_tld_page
 
-# Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden.
+# Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden. Se
+# configura en Configuración → General (`AppSettings.recent_registration_days`); este es el valor
+# por defecto, el que se usa sin BD (tests del motor de vías).
 RECENT_DAYS = 90
 
 ROUTE_ORDER = [
@@ -450,7 +452,6 @@ def _domain_routes(
     tld = domain.rsplit(".", 1)[-1]
     missing = _missing_tools(asset, domain)
     age_days = (datetime.now(UTC) - asset.whois_created_at).days if asset.whois_created_at else None
-    recent = age_days <= RECENT_DAYS if age_days is not None else None
     resolves = None if asset.dns_records is None else bool(asset.dns_records)
 
     routes, cdns = _hosting_routes(asset, catalog, nature)
@@ -604,7 +605,6 @@ def _domain_routes(
     context = TakedownContext(
         nature=nature,
         domain_age_days=age_days,
-        recently_registered=recent,
         resolves=resolves,
         behind_cdn=cdns,
     )
@@ -729,6 +729,14 @@ async def routes_for(db: AsyncSession, asset: Asset) -> TakedownRoutes:
     else:
         routes, context, missing = await _dependent_routes(db, asset, catalog)
 
+    # Aviso «registro reciente» (solo informativo): días de la configuración general.
+    if context.domain_age_days is not None:
+        days = (
+            (await settings_service.get(db)).recent_registration_days
+            if db is not None
+            else RECENT_DAYS
+        )
+        context.recently_registered = context.domain_age_days <= days
     routes += _blocklist_route(catalog, asset.type)
     for r in routes:
         # Proveedor descubierto que quizá ya está en el catálogo con otras reglas (p. ej. dado de
