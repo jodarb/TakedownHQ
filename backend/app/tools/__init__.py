@@ -10,6 +10,7 @@ from app.tools.base import (
 )
 from app.tools.dirbuster import DirbusterTool
 from app.tools.dns import DnsTool
+from app.tools.download import DownloadTool
 from app.tools.hosting import HostingTool
 from app.tools.liveness import LivenessTool
 from app.tools.subdomains import SubdomainsTool
@@ -26,6 +27,7 @@ TOOLS: dict[str, Tool] = {
         WebTool(),
         LivenessTool(),
         DirbusterTool(),
+        DownloadTool(),
     ]
 }
 

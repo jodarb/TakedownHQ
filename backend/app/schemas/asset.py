@@ -265,6 +265,14 @@ class AssetDomainLink(BaseModel):
     items: list[DomainCandidate]
 
 
+class WebUrlAsset(BaseModel):
+    """Web de un activo (la URL que se visitó: raíz de un host o ruta descubierta) que ya está
+    registrada como activo de tipo URL."""
+
+    url: str
+    asset_id: uuid.UUID
+
+
 class AssetPage(BaseModel):
     total: int
     items: list[AssetRead]

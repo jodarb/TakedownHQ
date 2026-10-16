@@ -1,8 +1,9 @@
 """Visita un host (https y, si falla, http) o una URL concreta, sigue redirecciones, calcula
 huellas para detectar cambios y hace una captura. Escribe UNA línea JSON en stdout con el resultado.
 
-Uso: capture.py <host|url> [--light]. Con --light (comprobación de vida) no hace captura de
-pantalla ni calcula el hash visual: solo responde si hay web, con su código, título y URL final.
+Uso: capture.py <host|url> [--light]; también --dirb, --download y --whoami (ver main). Con
+--light (comprobación de vida) no hace captura de pantalla ni calcula el hash visual: solo responde
+si hay web, con su código, título y URL final.
 
 Se ejecuta dentro de un contenedor efímero, sin privilegios y en una red aislada. Además bloquea
 cualquier petición a IPs privadas, de loopback o de enlace local (anti-SSRF): un dominio malicioso
@@ -22,7 +23,9 @@ import ssl
 import string
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -529,6 +532,266 @@ def _run_dirb(args: list[str]) -> None:
     print(json.dumps(result))
 
 
+# --- Contenido descargable ----------------------------------------------------------------------
+# Si una URL sirve un fichero (APK, EXE, ZIP, PDF, documentos con macros…), se descarga con un tope
+# de tamaño y se devuelve con su tipo real (por la firma de sus primeros bytes, no por lo que dice
+# el servidor) y sus hashes. Nunca se ejecuta ni se abre nada: solo se leen bytes. Las páginas web
+# no se guardan (de eso se encarga la captura). Sigue redirecciones, con el anti-SSRF en cada salto.
+DOWNLOAD_TIMEOUT = 60
+DOWNLOAD_CHUNK = 256 * 1024
+MAX_ZIP_ENTRIES = 50
+# Firmas al principio del fichero: (bytes, tipo MIME, descripción).
+MAGIC: list[tuple[bytes, str, str]] = [
+    (b"MZ", "application/x-dosexec", "Ejecutable de Windows (PE)"),
+    (b"\x7fELF", "application/x-executable", "Ejecutable de Linux (ELF)"),
+    (b"\xcf\xfa\xed\xfe", "application/x-mach-binary", "Ejecutable de macOS (Mach-O)"),
+    (b"\xce\xfa\xed\xfe", "application/x-mach-binary", "Ejecutable de macOS (Mach-O)"),
+    (b"\xca\xfe\xba\xbe", "application/x-mach-binary", "Ejecutable de macOS (universal) o clase Java"),
+    (b"dex\n", "application/vnd.android.dex", "Código de Android (DEX)"),
+    (b"%PDF-", "application/pdf", "Documento PDF"),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage",
+     "Documento de Office antiguo o instalador MSI (OLE2)"),
+    (b"{\\rtf", "application/rtf", "Documento RTF"),
+    (b"Rar!\x1a\x07", "application/vnd.rar", "Archivo RAR"),
+    (b"7z\xbc\xaf\x27\x1c", "application/x-7z-compressed", "Archivo 7-Zip"),
+    (b"\x1f\x8b", "application/gzip", "Archivo GZIP"),
+    (b"BZh", "application/x-bzip2", "Archivo BZIP2"),
+    (b"\xfd7zXZ\x00", "application/x-xz", "Archivo XZ"),
+    (b"MSCF", "application/vnd.ms-cab-compressed", "Archivo CAB"),
+    (b"L\x00\x00\x00\x01\x14\x02\x00", "application/x-ms-shortcut", "Acceso directo de Windows (LNK)"),
+    (b"\x89PNG\r\n\x1a\n", "image/png", "Imagen PNG"),
+    (b"\xff\xd8\xff", "image/jpeg", "Imagen JPEG"),
+    (b"GIF8", "image/gif", "Imagen GIF"),
+    (b"koly", "application/x-apple-diskimage", "Imagen de disco de macOS (DMG)"),
+]
+# Ficheros ZIP que en realidad son otra cosa, por las entradas que contienen.
+ZIP_KINDS: list[tuple[str, str, str]] = [
+    ("AndroidManifest.xml", "application/vnd.android.package-archive", "Aplicación de Android (APK)"),
+    ("word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+     "Documento de Word"),
+    ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+     "Hoja de Excel"),
+    ("xl/workbook.bin", "application/vnd.ms-excel.sheet.binary.macroenabled.12", "Hoja de Excel"),
+    ("ppt/presentation.xml",
+     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+     "Presentación de PowerPoint"),
+    ("META-INF/MANIFEST.MF", "application/java-archive", "Archivo Java (JAR)"),
+    ("Payload/", "application/octet-stream", "Aplicación de iOS (IPA)"),
+]
+EXECUTABLE_MIMES = {
+    "application/x-dosexec", "application/x-executable", "application/x-mach-binary",
+    "application/vnd.android.package-archive", "application/vnd.android.dex",
+    "application/java-archive", "application/x-ms-shortcut",
+}
+SCRIPT_SHEBANG = re.compile(rb"^#!\s*/\S+")
+HTML_START = re.compile(rb"^\s*(<!doctype\s+html|<html|<head|<body|<script|<meta|<title|<!--)", re.I)
+# Formulario de confirmación de Google Drive para ficheros que no puede analizar («¿descargar de
+# todas formas?»): se sigue una vez para obtener el fichero.
+DRIVE_FORM = re.compile(rb'<form[^>]+id="download-form"[^>]+action="([^"]+)"[^>]*>(.*?)</form>', re.S)
+HIDDEN_INPUT = re.compile(rb'<input[^>]+type="hidden"[^>]+name="([^"]+)"[^>]+value="([^"]*)"')
+
+
+class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+    """Sigue redirecciones solo a http(s) y a hosts permitidos (anti-SSRF en cada salto)."""
+
+    def __init__(self, allowed) -> None:
+        super().__init__()
+        self.allowed = allowed
+        self.chain: list[dict] = []
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parts = urlsplit(newurl)
+        if parts.scheme not in ("http", "https") or not self.allowed(parts.hostname or ""):
+            raise urllib.error.URLError(f"Redirección bloqueada: {newurl[:200]}")
+        self.chain.append({"url": req.full_url, "status": code, "via": "http"})
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _platform_url(url: str) -> tuple[str, str | None]:
+    """URL de descarga directa de las plataformas habituales (Google Drive, Dropbox) y su nombre;
+    el resto, tal cual."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host in ("drive.google.com", "docs.google.com"):
+        m = re.search(r"/file/d/([\w-]{10,})", parts.path) or re.search(r"[?&]id=([\w-]{10,})", parts.query)
+        if m:
+            return f"https://drive.google.com/uc?export=download&id={m.group(1)}", "Google Drive"
+    if host in ("dropbox.com", "www.dropbox.com"):
+        query = re.sub(r"(^|&)dl=0", r"\1dl=1", parts.query)
+        if "dl=1" not in query:
+            query = f"{query}&dl=1" if query else "dl=1"
+        return parts._replace(query=query).geturl(), "Dropbox"
+    return url, None
+
+
+def _filename(headers, url: str) -> str | None:
+    """Nombre del fichero: Content-Disposition (filename* o filename) o el último tramo de la ruta."""
+    disposition = headers.get("Content-Disposition") or ""
+    m = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", disposition, re.I)
+    if m:
+        name = urllib.parse.unquote(m.group(1).strip().strip('"'))
+    else:
+        m = re.search(r'filename\s*=\s*"?([^";]+)"?', disposition, re.I)
+        name = m.group(1).strip() if m else urllib.parse.unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    return "".join(ch for ch in name if ch.isprintable())[:255] or None
+
+
+def _sniff(data: bytes) -> dict:
+    """Tipo real del fichero por su firma. En los ZIP mira las entradas (APK, Office, JAR…) y
+    si los documentos de Office llevan macros."""
+    info: dict = {"mime": None, "kind": None, "macros": False, "zip_entries": None}
+    if data.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+        info.update(mime="application/zip", kind="Archivo ZIP")
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                names = zf.namelist()
+        except (zipfile.BadZipFile, ValueError, OSError):
+            return info
+        info["zip_entries"] = {"count": len(names), "sample": names[:MAX_ZIP_ENTRIES]}
+        for marker, mime, kind in ZIP_KINDS:
+            if any(n == marker or (marker.endswith("/") and n.startswith(marker)) for n in names):
+                info.update(mime=mime, kind=kind)
+                break
+        info["macros"] = any(n.lower().endswith("vbaproject.bin") for n in names)
+        return info
+    for sig, mime, kind in MAGIC:
+        if data.startswith(sig):
+            info.update(mime=mime, kind=kind)
+            # Los OLE2 (doc, xls, msi) pueden llevar macros: se buscan las marcas de VBA.
+            if mime == "application/x-ole-storage":
+                info["macros"] = b"V\x00B\x00A\x00" in data or b"_VBA_PROJECT" in data
+            return info
+    if len(data) > 0x8006 and data[0x8001:0x8006] == b"CD001":
+        info.update(mime="application/x-iso9660-image", kind="Imagen de disco (ISO)")
+    elif SCRIPT_SHEBANG.match(data):
+        info.update(mime="text/x-script", kind="Script")
+    elif data.lstrip()[:5].lower() == b"<?xml" and b"<svg" in data[:4096].lower():
+        info.update(mime="image/svg+xml", kind="Imagen SVG (puede llevar scripts)")
+    elif HTML_START.match(data[:1024]):
+        info.update(mime="text/html", kind="Página web")
+    return info
+
+
+def _fetch(opener, url: str, max_bytes: int) -> dict:
+    """GET con el tope de tamaño. Devuelve cabeceras, URL final, cuerpo y si se cortó."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    with opener.open(req, timeout=DOWNLOAD_TIMEOUT) as resp:
+        declared = resp.headers.get("Content-Length")
+        body = bytearray()
+        too_large = False
+        while chunk := resp.read(DOWNLOAD_CHUNK):
+            body.extend(chunk)
+            if len(body) > max_bytes:
+                too_large = True
+                break
+        return {
+            "status": resp.status,
+            "final_url": resp.geturl(),
+            "headers": resp.headers,
+            "declared_size": int(declared) if declared and declared.isdigit() else None,
+            "body": bytes(body[:max_bytes]),
+            "too_large": too_large,
+        }
+
+
+def _download(url: str, max_bytes: int, proxy: str | None) -> dict:
+    allowed = _literal_public if proxy else _public
+    host = (urlsplit(url).hostname or "").lower()
+    if not allowed(host):
+        return {"target": url, "error": "Resuelve a una IP privada: bloqueado"}
+    fetch_url, platform = _platform_url(url)
+    redirects = _GuardedRedirect(allowed)
+    handlers: list[urllib.request.BaseHandler] = [
+        redirects,
+        urllib.request.HTTPSHandler(context=_dirb_ssl),
+        urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else {}),
+    ]
+    opener = urllib.request.build_opener(*handlers)
+    result: dict = {"target": url, "fetched_url": fetch_url, "platform": platform, "error": None}
+    try:
+        res = _fetch(opener, fetch_url, max_bytes)
+        sniff = _sniff(res["body"])
+        # Google Drive: aviso de «no se puede analizar en busca de virus» con formulario de
+        # confirmación. Se envía una vez (GET con sus campos ocultos) para obtener el fichero.
+        if platform == "Google Drive" and sniff["mime"] == "text/html":
+            form = DRIVE_FORM.search(res["body"])
+            if form:
+                action = form.group(1).decode("utf-8", "replace").replace("&amp;", "&")
+                fields = {
+                    k.decode("utf-8", "replace"): v.decode("utf-8", "replace")
+                    for k, v in HIDDEN_INPUT.findall(form.group(2))
+                }
+                confirm_url = f"{action}?{urllib.parse.urlencode(fields)}"
+                if urlsplit(confirm_url).scheme == "https" and allowed(urlsplit(confirm_url).hostname or ""):
+                    res = _fetch(opener, confirm_url, max_bytes)
+                    sniff = _sniff(res["body"])
+    except urllib.error.HTTPError as e:
+        return {**result, "status": e.code, "error": f"HTTP {e.code}", "redirect_chain": redirects.chain}
+    except Exception as e:  # noqa: BLE001 — cualquier fallo de red o TLS es un resultado, no un error del runner.
+        return {**result, "error": str(e).splitlines()[0][:300] if str(e) else type(e).__name__,
+                "redirect_chain": redirects.chain}
+
+    headers = res["headers"]
+    body: bytes = res["body"]
+    declared_type = (headers.get("Content-Type") or "").split(";")[0].strip().lower() or None
+    attachment = "attachment" in (headers.get("Content-Disposition") or "").lower()
+    chain = [*redirects.chain, {"url": res["final_url"], "status": res["status"], "via": "http"}]
+    result.update(
+        status=res["status"],
+        final_url=res["final_url"],
+        redirect_chain=chain,
+        declared_type=declared_type,
+        declared_size=res["declared_size"],
+        attachment=attachment,
+    )
+    looks_html = sniff["mime"] == "text/html" or (
+        sniff["mime"] is None and declared_type in ("text/html", "application/xhtml+xml")
+    )
+    if not body:
+        return {**result, "is_file": False, "reason": "La respuesta está vacía"}
+    if looks_html and not attachment:
+        return {**result, "is_file": False, "reason": "La URL sirve una página web, no un fichero"}
+    result.update(
+        is_file=True,
+        filename=_filename(headers, res["final_url"]),
+        mime=sniff["mime"] or declared_type or "application/octet-stream",
+        kind=sniff["kind"],
+        macros=sniff["macros"],
+        executable=(sniff["mime"] or "") in EXECUTABLE_MIMES or sniff["mime"] == "text/x-script",
+        zip_entries=sniff["zip_entries"],
+    )
+    if res["too_large"]:
+        # Sin el fichero completo no hay hash fiable: se informa y no se guarda.
+        return {**result, "too_large": True, "size": res["declared_size"]}
+    return {
+        **result,
+        "too_large": False,
+        "size": len(body),
+        "sha256": hashlib.sha256(body).hexdigest(),
+        # SHA-1 y MD5: huellas para buscar el fichero en servicios de reputación, no seguridad.
+        "sha1": hashlib.sha1(body).hexdigest(),
+        "md5": hashlib.md5(body).hexdigest(),
+        "content_b64": base64.b64encode(body).decode(),
+    }
+
+
+def _run_download(args: list[str]) -> None:
+    def opt(name: str, default: str) -> str:
+        return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else default
+
+    target = next((a for a in args if not a.startswith("--") and a.startswith("http")), "")
+    parsed = _targets(target)
+    if parsed is None or not target.startswith(("http://", "https://")):
+        print(json.dumps({"target": target, "error": "URL no válida"}))
+        return
+    try:
+        max_bytes = max(1, int(opt("--max-bytes", str(25 * 2**20))))
+    except ValueError:
+        max_bytes = 25 * 2**20
+    print(json.dumps(_download(target, max_bytes, opt("--proxy", "") or None)))
+
+
 # Servicios que devuelven la IP pública en texto plano (para what-is-my-ip de la salida).
 WHOAMI_URLS = ("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")
 
@@ -556,6 +819,8 @@ def main() -> None:
         return _run_whoami(args)
     if "--dirb" in args:
         return _run_dirb(args)
+    if "--download" in args:
+        return _run_download(args)
     light = "--light" in args
     proxy = (args[args.index("--proxy") + 1] if "--proxy" in args else "") or None
     target = next((a for a in args if not a.startswith("--")), "")

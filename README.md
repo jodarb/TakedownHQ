@@ -37,15 +37,17 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
   - Webs y capturas: cada visita se hace en un contenedor efímero y aislado, y detecta cambios en la web. Analiza el phishing (qué datos pide, adónde los envía, indicadores de kit) y el certificado TLS (con los dominios hermanos del certificado).
   - ¿Sigue en línea?: comprobación (DNS, suspensión en el registro y HTTP) que sugiere «Retirado» y pasa sola a «Reactivado» un activo retirado que vuelve a estar en línea (la lista lo resalta en rojo); por defecto, periódica cada 6 h desde que el activo pasa a «Solicitado».
   - Descubrimiento de rutas (estilo dirbuster): solo a mano, sobre una web ya identificada, con un diccionario editable. Las rutas que responden aparecen como webs nuevas, con captura bajo demanda.
-- **Salida por VPS:** las herramientas que tocan al objetivo (webs, comprobación de vida y descubrimiento de rutas) pueden salir por un VPS propio con WireGuard, para no revelar la IP del servidor. Se pega el `.conf` del cliente en **Configuración → VPS de salida** y se activa «Salir por el VPS» en cada herramienta. Si el túnel no está disponible, la ejecución falla: nunca sale por la IP del servidor. En el detalle del activo cada herramienta indica por dónde sale y si el VPS está disponible.
+  - Contenido descargable (solo URLs): si la URL sirve un fichero (APK, ejecutable, ZIP, PDF, documento con macros…), lo descarga en el contenedor aislado con un tope de tamaño y sin abrirlo, identifica su tipo real, lo guarda como evidencia y propone su SHA-256 como IOC. Los enlaces de Google Drive y Dropbox se convierten en descarga directa. Por defecto, al registrar la URL.
+- **De dominio a URL:** cada web de un dominio y cada ruta descubierta (también las de una URL) tienen un botón «+ Activo» en la caja «Webs» que la da de alta como activo de tipo URL, con el mismo cliente, para seguir analizándola con las herramientas de URL.
+- **Salida por VPS:** las herramientas que tocan al objetivo (webs, comprobación de vida, descubrimiento de rutas y contenido descargable) pueden salir por un VPS propio con WireGuard, para no revelar la IP del servidor. Se pega el `.conf` del cliente en **Configuración → VPS de salida** y se activa «Salir por el VPS» en cada herramienta. Si el túnel no está disponible, la ejecución falla: nunca sale por la IP del servidor. En el detalle del activo cada herramienta indica por dónde sale y si el VPS está disponible.
 - **Nada toca al objetivo por la IP del servidor sin permiso expreso:** cada acción manual que saldría por ella pide confirmación; al dar de alta o cambiar de estado se pregunta si lanzar las herramientas automáticas que saldrían por ella (o hacerlo sin ellas); y las automáticas sin VPS solo se lanzan con ese permiso o con el de la herramienta. Si el VPS cae o deja de estar configurado, un aviso deja desactivar las herramientas que salen por él.
 - **Dominios legítimos:** lista común (Google, Microsoft, GitHub, Netlify…) que las herramientas no tratan como sospechosos: Subdominios no los consulta y el análisis TLS no los muestra como dominios hermanos ni los propone como IOC.
 - **Vías de takedown:** a partir de lo que encuentran las herramientas y de la naturaleza del activo, propone a quién denunciar y en qué orden:
   - Registrador, hosting/CDN, DNS, registro del TLD y listas de bloqueo, con sus canales de abuso.
   - Indica con qué herramienta se identificó cada vía y fusiona las del mismo proveedor.
 - **Catálogo de proveedores:** canales de denuncia y reglas para reconocerlos (IANA ID, ASN, sufijos de NS/MX/host, plataforma, TLD). Los proveedores descubiertos se añaden con un clic desde las vías.
-- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio, los hallazgos del análisis de phishing y los dominios hermanos del certificado. Lo que encuentran las herramientas aparece como **IOCs propuestos** en el detalle del activo, para aceptarlo con un clic (nunca se marcan solos). Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**, desde donde se **exportan** a CSV, STIX 2.1 (OpenCTI) o MISP: solo los compartibles y con TLP que lo permita. El envío directo a MISP y OpenCTI está en la hoja de ruta.
-- **Evidencias:** ficheros con título y nota por activo (hasta 50 MB por defecto, configurable; con SHA-256). Se descargan siempre como adjunto, nunca se abren en el navegador.
+- **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio, los hallazgos del análisis de phishing, los dominios hermanos del certificado y el SHA-256 de los ficheros que sirve una URL. Lo que encuentran las herramientas aparece como **IOCs propuestos** en el detalle del activo, para aceptarlo con un clic (nunca se marcan solos). Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**, desde donde se **exportan** a CSV, STIX 2.1 (OpenCTI) o MISP: solo los compartibles y con TLP que lo permita. El envío directo a MISP y OpenCTI está en la hoja de ruta.
+- **Evidencias:** ficheros con título y nota por activo (hasta 50 MB por defecto, configurable; con SHA-256), subidos a mano o guardados por una herramienta («Contenido descargable»), que se indica en cada uno. Se descargan siempre como adjunto, nunca se abren en el navegador.
 
 ## Hoja de ruta
 
@@ -60,6 +62,8 @@ El plan de trabajo está en [docs/PLAN.md](docs/PLAN.md):
 7. ✅ Descubrimiento de rutas con diccionario editable.
 8. Dominios parecidos (typosquatting).
 9. Infraestructura relacionada.
+
+Herramientas para URLs (CLAUDE.md → Pendiente): ✅ contenido descargable; después, detección de plataforma, reputación, Wayback Machine, acortadores y urlscan.io.
 
 ## Stack
 

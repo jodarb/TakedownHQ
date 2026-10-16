@@ -15,6 +15,7 @@ from app.schemas.asset import (
     AssetStatusChangeRead,
     AssetStatusUpdate,
     AssetSubdomains,
+    WebUrlAsset,
 )
 from app.schemas.evidence import EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, EvidenceRead
 from app.schemas.ioc import IocSuggestion, IocSuggestionAccept, IocSuggestionAcceptResult
@@ -216,6 +217,14 @@ async def get_asset_takedown_routes(
 ) -> TakedownRoutes:
     """Vías de takedown sugeridas, ordenadas por prioridad (se calculan al consultarlas)."""
     return await takedown_service.routes_for(db, await _get_asset_or_404(asset_id, db))
+
+
+@router.get("/{asset_id}/web-assets", response_model=list[WebUrlAsset])
+async def list_asset_web_assets(
+    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[WebUrlAsset]:
+    """Webs del activo (raíces de host y rutas descubiertas) ya registradas como activos URL."""
+    return await asset_service.web_url_assets(db, await _get_asset_or_404(asset_id, db))
 
 
 @router.get("/{asset_id}/domain", response_model=AssetDomainLink)

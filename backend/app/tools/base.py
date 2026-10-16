@@ -34,6 +34,10 @@ class ToolResult:
     # Cambio de estado que el runner aplica al activo (con su nota en el historial), solo si la
     # herramienta lo decide (p. ej. «¿Sigue en línea?» con el cambio automático activado).
     status_change: tuple[AssetStatus, str] | None = None
+    # Ficheros que el runner guarda como evidencia del activo (p. ej. «Contenido descargable»):
+    # {content_b64, sha256, size, filename, content_type, title, note}. El runner comprueba el
+    # hash y no repite un fichero que el activo ya tenga como evidencia.
+    files: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -8,9 +8,10 @@ from app.models.base import Base
 
 
 class Evidence(Base):
-    """Fichero de evidencia subido por el analista para un activo, con título y nota. El fichero
-    se guarda en settings.evidence_dir (`storage_path`, relativo) con un nombre propio, nunca con
-    el original."""
+    """Fichero de evidencia de un activo, con título y nota: lo sube el analista o lo guarda una
+    herramienta (`tool_key` y `tool_run_id`, p. ej. «Contenido descargable»). El fichero se guarda
+    en settings.evidence_dir (`storage_path`, relativo) con un nombre propio, nunca con el
+    original."""
 
     __tablename__ = "evidence"
 
@@ -25,6 +26,11 @@ class Evidence(Base):
     size: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))
     storage_path: Mapped[str] = mapped_column(String(512))
+    # Herramienta y ejecución que lo guardaron; nulos si lo subió el analista.
+    tool_key: Mapped[str | None] = mapped_column(String(64), default=None)
+    tool_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tool_runs.id", ondelete="SET NULL"), default=None
+    )
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -22,7 +22,13 @@ from app.models.asset_property_change import AssetPropertyChange
 from app.models.asset_status_change import AssetStatusChange
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.web_capture import WebCapture
-from app.services import legit_domain_service, tool_service, vps_service, web_capture_service
+from app.services import (
+    evidence_service,
+    legit_domain_service,
+    tool_service,
+    vps_service,
+    web_capture_service,
+)
 from app.tools import TOOLS, AssetSnapshot, ToolError, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -244,6 +250,12 @@ async def execute(run_id: uuid.UUID) -> None:
                         )
                     if result.captures:
                         await _store_captures(db, asset, run, result.captures)
+                    stored = [
+                        await evidence_service.store_tool_file(db, asset.id, tool.key, run.id, f)
+                        for f in result.files
+                    ]
+                    if stored:
+                        result.output["evidence"] = " · ".join(stored)
                     new_status = await _apply_status_change(db, asset, result, snapshot.status)
                     run.output = result.output
                     run.status = ToolRunStatus.SUCCESS

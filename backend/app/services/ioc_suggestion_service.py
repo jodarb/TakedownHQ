@@ -8,6 +8,7 @@ Fuentes, con el mismo contexto que los botones «IOC» del detalle del activo:
   del análisis de phishing, y dominios hermanos del certificado TLS (de la última captura de cada
   web y ruta), salvo los dominios legítimos (legit_domain_service).
 - Dirbuster: archivos (posibles kits) y paneles encontrados.
+- Contenido descargable: SHA-256 de los ficheros que ha descargado.
 No se proponen los dominios de terceros a los que llama la página: casi siempre son CDNs y
 servicios legítimos (siguen pudiéndose marcar a mano).
 """
@@ -35,6 +36,7 @@ INDICATOR_IOC = {
     "backend_service": IocType.URL,
 }
 DIRBUSTER_RUNS = 20
+DOWNLOAD_RUNS = 20
 CONTEXT_MAX = 255
 
 
@@ -135,6 +137,29 @@ async def suggestions(db: AsyncSession, asset: Asset) -> list[IocSuggestion]:
             add(IocType.URL, url, "Rutas descubiertas · archivo", "dirbuster", run.id)
         for url in output.get("admin_panels") or []:
             add(IocType.URL, url, "Rutas descubiertas · panel", "dirbuster", run.id)
+
+    # Ficheros descargados: cada hash distinto que ha servido la URL (puede cambiar con el tiempo).
+    downloads = await db.execute(
+        select(ToolRun)
+        .where(
+            ToolRun.asset_id == asset.id,
+            ToolRun.tool_key == "download",
+            ToolRun.status == ToolRunStatus.SUCCESS,
+        )
+        .order_by(ToolRun.finished_at.desc())
+        .limit(DOWNLOAD_RUNS)
+    )
+    for run in downloads.scalars():
+        output = run.output or {}
+        if output.get("is_file") and output.get("sha256"):
+            what = output.get("filename") or output.get("kind") or "fichero"
+            add(
+                IocType.HASH_SHA256,
+                output["sha256"],
+                f"Contenido descargable · {what}",
+                "download",
+                run.id,
+            )
 
     marked = await db.execute(
         select(Ioc.type, Ioc.value)

@@ -57,6 +57,8 @@ services:
     volumes:
       - ./backend:/app
       - captures:/data/captures
+      # Ficheros que guardan las herramientas como evidencia («Contenido descargable»).
+      - evidence:/data/evidence
     networks:
       - default
       - capture-control

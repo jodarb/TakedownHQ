@@ -11,6 +11,7 @@ from app.models.asset import Asset, AssetStatus, AssetType, Liveness
 from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
 from app.models.client import Client
 from app.models.tool import ToolTrigger
+from app.models.web_capture import WebCapture
 from app.schemas.asset import (
     AssetCreate,
     AssetDomainLink,
@@ -18,6 +19,8 @@ from app.schemas.asset import (
     AssetStatusUpdate,
     AssetUpdate,
     DomainCandidate,
+    WebUrlAsset,
+    _normalize_url,
     normalize_domain,
 )
 from app.services import tool_service
@@ -167,6 +170,33 @@ async def domain_link(db: AsyncSession, asset: Asset) -> AssetDomainLink:
         if c in (host, base) or c in found
     ]
     return AssetDomainLink(host=host, items=items)
+
+
+async def web_url_assets(db: AsyncSession, asset: Asset) -> list[WebUrlAsset]:
+    """Webs del activo (URLs visitadas por «web» y «dirbuster») que ya son activos de tipo URL,
+    para que la caja «Webs» enlace a su activo en vez de ofrecer darlas de alta. Si una URL está
+    registrada para varios clientes, se elige la del mismo cliente que el activo."""
+    rows = await db.execute(
+        select(WebCapture.requested_url)
+        .where(WebCapture.asset_id == asset.id, WebCapture.requested_url.is_not(None))
+        .distinct()
+    )
+    urls: dict[str, str] = {}
+    for (raw,) in rows.all():
+        try:
+            urls[_normalize_url(raw)] = raw
+        except ValueError:
+            continue
+    if not urls:
+        return []
+    result = await db.execute(
+        select(Asset).where(Asset.type == AssetType.URL, Asset.value.in_(list(urls)))
+    )
+    found: dict[str, Asset] = {}
+    for a in result.scalars().all():
+        if a.value not in found or a.client_id == asset.client_id:
+            found[a.value] = a
+    return [WebUrlAsset(url=urls[v], asset_id=a.id) for v, a in sorted(found.items())]
 
 
 async def create_asset(db: AsyncSession, data: AssetCreate, allow_direct: bool = False) -> Asset:

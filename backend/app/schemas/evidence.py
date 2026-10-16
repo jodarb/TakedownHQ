@@ -20,6 +20,8 @@ class EvidenceRead(BaseModel):
     size: int
     sha256: str
     uploaded_at: datetime
+    # Herramienta que lo guardó (p. ej. «download»); nulo si lo subió el analista.
+    tool_key: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

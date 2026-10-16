@@ -1,16 +1,19 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { Download, FileText, Loader2, Upload, X } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cn, formatBytes, formatUtc } from "@/lib/utils";
+import { cn, defangText, formatBytes, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, type Evidence } from "@/types/evidence";
 
 import { useAppSettings } from "../settings/useAppSettings";
+import { ToolIcon } from "../tools/ToolIcon";
 
 /**
  * Campos a rellenar: fondo blanco (también en oscuro) para distinguirlos de la caja, y el texto
@@ -21,9 +24,19 @@ const FIELD =
 
 /**
  * Evidencias del activo: subida de un fichero con título y nota, y debajo el listado de lo
- * subido (de lo más reciente a lo más antiguo) con scroll propio.
+ * subido (de lo más reciente a lo más antiguo) con scroll propio. Incluye los ficheros que guardan
+ * las herramientas (p. ej. «Contenido descargable»), marcados con la herramienta.
  */
-export function EvidenceCard({ assetId }: { assetId: string }) {
+export function EvidenceCard({
+  assetId,
+  refreshKey,
+  toolNames,
+}: {
+  assetId: string;
+  /** Cambia tras una ejecución de herramienta (puede haber guardado evidencias). */
+  refreshKey?: unknown;
+  toolNames: Record<string, string>;
+}) {
   const id = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   // Tamaño máximo por fichero: Configuración → General.
@@ -75,7 +88,7 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [assetId]);
+  }, [assetId, refreshKey]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -221,7 +234,7 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
           // Altura limitada: el listado hace scroll por dentro en vez de alargar la página.
           <ul className="grid max-h-96 gap-2 overflow-y-auto pr-1">
             {items.map((ev) => (
-              <EvidenceItem key={ev.id} evidence={ev} />
+              <EvidenceItem key={ev.id} evidence={ev} toolNames={toolNames} />
             ))}
           </ul>
         )}
@@ -230,15 +243,33 @@ export function EvidenceCard({ assetId }: { assetId: string }) {
   );
 }
 
-function EvidenceItem({ evidence: ev }: { evidence: Evidence }) {
+function EvidenceItem({
+  evidence: ev,
+  toolNames,
+}: {
+  evidence: Evidence;
+  toolNames: Record<string, string>;
+}) {
   return (
     <li className="grid min-w-0 gap-1 rounded-md border p-3">
       <div className="flex min-w-0 items-start gap-2">
         <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-sm font-medium [overflow-wrap:anywhere]">{ev.title}</span>
-          <span className="font-mono text-xs text-muted-foreground">
-            {formatUtc(ev.uploaded_at)}
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs text-muted-foreground">
+              {formatUtc(ev.uploaded_at)}
+            </span>
+            {ev.tool_key && (
+              <Badge
+                variant="outline"
+                className="gap-1 border-transparent bg-info/15 text-[11px] text-info"
+                title="Guardado por una herramienta, no subido a mano"
+              >
+                <ToolIcon toolKey={ev.tool_key} className="size-3" />
+                {toolNames[ev.tool_key] ?? ev.tool_key}
+              </Badge>
+            )}
           </span>
         </div>
         {/* Siempre como descarga (el backend la sirve como adjunto): nunca se abre en la app. */}
@@ -250,7 +281,10 @@ function EvidenceItem({ evidence: ev }: { evidence: Evidence }) {
         </Button>
       </div>
       {ev.note && (
-        <p className="pl-6 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{ev.note}</p>
+        <p className="pl-6 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {/* Las notas de las herramientas llevan URLs del sitio: siempre defanged. */}
+          {ev.tool_key ? defangText(ev.note) : ev.note}
+        </p>
       )}
       <p className="flex flex-wrap gap-x-3 pl-6 font-mono text-xs text-muted-foreground">
         <span className="[overflow-wrap:anywhere]">{ev.filename}</span>

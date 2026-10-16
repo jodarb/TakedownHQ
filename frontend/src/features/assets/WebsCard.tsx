@@ -1,13 +1,16 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Camera,
   ChevronLeft,
   ChevronRight,
   FolderSearch,
   ImageOff,
   Loader2,
+  Plus,
 } from "lucide-react";
+import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +23,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn, defang, defangText, formatUtc, summarizeNetError } from "@/lib/utils";
+import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
 import type { AssetType } from "@/types/assets";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
@@ -95,8 +99,42 @@ export function WebsCard({
   dirbusterVps,
 }: WebsCardProps) {
   const [preview, setPreview] = useState<WebCapture | null>(null);
+  // Webs del dominio ya registradas como activos URL (URL visitada → id del activo).
+  const [urlAssets, setUrlAssets] = useState<Map<string, string>>(new Map());
 
   const isUrl = assetType === "url";
+
+  useEffect(() => {
+    let cancelled = false;
+    assetsApi
+      .webAssets(assetId)
+      .then((items) => {
+        if (!cancelled) setUrlAssets(new Map(items.map((i) => [i.url, i.asset_id])));
+      })
+      .catch(() => {
+        if (!cancelled) setUrlAssets(new Map());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId, refreshKey]);
+
+  // Cada web de un dominio y cada ruta descubierta (también en URLs) se puede dar de alta como
+  // activo URL para seguir analizándola con las herramientas de URL (p. ej. «Contenido
+  // descargable»). Nunca la propia URL del activo.
+  const registerUrl = (url: string | null, note: string) =>
+    url && url !== assetValue ? (
+      <RegisterUrl
+        url={url}
+        note={note}
+        clientId={clientId}
+        existingId={urlAssets.get(url) ?? null}
+        onRegistered={(id) => setUrlAssets((m) => new Map(m).set(url, id))}
+      />
+    ) : null;
+  const routeNote = (r: WebCapture) =>
+    `Ruta descubierta en ${defang(r.host)} (${isUrl ? "URL" : "dominio"} ${defang(assetValue)})`;
+  const registerRoute = (r: WebCapture) => registerUrl(r.requested_url, routeNote(r));
   const urlHost = isUrl ? hostOf(assetValue) : null;
 
   // En URLs, la captura de la propia URL va aparte (siempre la primera, aunque no responda).
@@ -159,6 +197,7 @@ export function WebsCard({
                   routes={routesByHost.get(urlHost ?? "") ?? []}
                   refreshKey={refreshKey}
                   launcher={launcher()}
+                  registerRoute={registerRoute}
                   onPreview={setPreview}
                   onRunStarted={onRunStarted}
                 />
@@ -171,6 +210,7 @@ export function WebsCard({
                   label={defang(assetValue)}
                   routes={routesByHost.get(urlHost ?? "") ?? []}
                   launcher={launcher()}
+                  registerRoute={registerRoute}
                   onPreview={setPreview}
                   onRunStarted={onRunStarted}
                 />
@@ -184,6 +224,11 @@ export function WebsCard({
                   routes={routesByHost.get(h.host) ?? []}
                   refreshKey={refreshKey}
                   launcher={launcher({ targets: [h.host] })}
+                  register={registerUrl(
+                    h.latest.requested_url ?? `https://${h.host}/`,
+                    `Web de ${defang(h.host)} (dominio ${defang(assetValue)})`,
+                  )}
+                  registerRoute={registerRoute}
                   onPreview={setPreview}
                   onRunStarted={onRunStarted}
                 />
@@ -196,6 +241,7 @@ export function WebsCard({
                   host={host}
                   routes={routesByHost.get(host) ?? []}
                   launcher={launcher({ targets: [host] })}
+                  registerRoute={registerRoute}
                   onPreview={setPreview}
                   onRunStarted={onRunStarted}
                 />
@@ -241,6 +287,8 @@ function HostItem({
   routes,
   refreshKey,
   launcher,
+  register,
+  registerRoute,
   onPreview,
   onRunStarted,
 }: {
@@ -252,6 +300,10 @@ function HostItem({
   routes: WebCapture[];
   refreshKey: unknown;
   launcher: ReactNode;
+  /** Alta de esta web como activo URL (solo en dominios). */
+  register?: ReactNode;
+  /** Ídem para cada ruta descubierta. */
+  registerRoute?: (route: WebCapture) => ReactNode;
   onPreview: (capture: WebCapture) => void;
   onRunStarted: () => void;
 }) {
@@ -273,7 +325,10 @@ function HostItem({
                 Cambió en la última captura
               </Badge>
             )}
-            <span className="ml-auto">{launcher}</span>
+            <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+              {register}
+              {launcher}
+            </span>
           </div>
           {c.title && <p className="truncate text-sm">{c.title}</p>}
           <p className="font-mono text-xs break-all text-muted-foreground">
@@ -328,6 +383,7 @@ function HostItem({
         assetId={assetId}
         clientId={clientId}
         routes={routes}
+        registerRoute={registerRoute}
         onPreview={onPreview}
         onRunStarted={onRunStarted}
       />
@@ -344,6 +400,7 @@ function RouteOnlyHost({
   label,
   routes,
   launcher,
+  registerRoute,
   onPreview,
   onRunStarted,
 }: {
@@ -353,6 +410,7 @@ function RouteOnlyHost({
   label?: string;
   routes: WebCapture[];
   launcher?: ReactNode;
+  registerRoute?: (route: WebCapture) => ReactNode;
   onPreview: (capture: WebCapture) => void;
   onRunStarted: () => void;
 }) {
@@ -371,6 +429,7 @@ function RouteOnlyHost({
           assetId={assetId}
           clientId={clientId}
           routes={routes}
+          registerRoute={registerRoute}
           onPreview={onPreview}
           onRunStarted={onRunStarted}
           defaultOpen
@@ -440,6 +499,7 @@ function DiscoveredRoutes({
   assetId,
   clientId,
   routes,
+  registerRoute,
   onPreview,
   onRunStarted,
   defaultOpen = false,
@@ -447,6 +507,7 @@ function DiscoveredRoutes({
   assetId: string;
   clientId: string | null;
   routes: WebCapture[];
+  registerRoute?: (route: WebCapture) => ReactNode;
   onPreview: (capture: WebCapture) => void;
   onRunStarted: () => void;
   defaultOpen?: boolean;
@@ -473,6 +534,7 @@ function DiscoveredRoutes({
               assetId={assetId}
               clientId={clientId}
               route={r}
+              register={registerRoute?.(r)}
               onPreview={onPreview}
               onRunStarted={onRunStarted}
             />
@@ -488,12 +550,15 @@ function RouteItem({
   assetId,
   clientId,
   route,
+  register,
   onPreview,
   onRunStarted,
 }: {
   assetId: string;
   clientId: string | null;
   route: WebCapture;
+  /** Alta de la ruta como activo URL (solo en dominios). */
+  register?: ReactNode;
   onPreview: (capture: WebCapture) => void;
   onRunStarted: () => void;
 }) {
@@ -545,6 +610,7 @@ function RouteItem({
           {route.tls && <TlsCertificate tls={route.tls} host={route.host} clientId={clientId} />}
           {error && <span className="text-xs text-destructive">{error}</span>}
         </div>
+        {register && <span className="shrink-0 self-start">{register}</span>}
         <Button
           type="button"
           size="sm"
@@ -561,6 +627,86 @@ function RouteItem({
         </Button>
       </div>
     </li>
+  );
+}
+
+/** Alta de una web del dominio (o de una ruta descubierta) como activo de tipo URL, con el mismo
+ * cliente. Si ya está registrada, enlace a su activo. */
+function RegisterUrl({
+  url,
+  note,
+  clientId,
+  existingId,
+  onRegistered,
+}: {
+  url: string;
+  note: string;
+  clientId: string | null;
+  existingId: string | null;
+  onRegistered: (id: string) => void;
+}) {
+  const egress = useContext(DirectEgressContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (existingId) {
+    return (
+      <Link
+        to={`/assets/${existingId}`}
+        className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+        title={`Ya es un activo URL: ${defang(url)}`}
+      >
+        Ver activo URL <ArrowRight className="size-3" />
+      </Link>
+    );
+  }
+
+  async function register() {
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await egress.createAsset({
+        type: "url",
+        value: url,
+        status: "detected",
+        platform: null,
+        client_id: clientId,
+        notes: note,
+        detected_at: null,
+        whois_created_at: null,
+        registrar: null,
+        nature: null,
+      });
+      if (created) onRegistered(created.id);
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? "Ya está registrada"
+          : err instanceof Error
+            ? err.message
+            : String(err),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      {error && <span className="text-xs text-destructive">{error}</span>}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-7 px-2 text-xs"
+        disabled={busy}
+        onClick={() => void register()}
+        title={`Registrar ${defang(url)} como activo de tipo URL (con el mismo cliente), para seguir analizándola con las herramientas de URL`}
+      >
+        {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+        Activo
+      </Button>
+    </span>
   );
 }
 

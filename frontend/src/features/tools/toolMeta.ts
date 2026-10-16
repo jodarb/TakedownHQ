@@ -3,6 +3,7 @@
 import {
   Activity,
   Camera,
+  FileDown,
   FolderSearch,
   Network,
   ScanSearch,
@@ -24,6 +25,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   web: Camera,
   liveness: Activity,
   dirbuster: FolderSearch,
+  download: FileDown,
 };
 
 export function toolIcon(key: string): LucideIcon {
@@ -147,6 +149,25 @@ const OUTPUT_LABELS: Record<string, string> = {
   url: "URL capturada",
   reachable: "Responde",
   final_url: "URL final",
+  // Contenido descargable
+  checked_url: "URL comprobada",
+  platform: "Plataforma (enlace de descarga directa)",
+  http_status: "Código HTTP",
+  is_file: "Sirve un fichero",
+  filename: "Nombre del fichero",
+  kind: "Tipo (por su contenido)",
+  mime: "Tipo MIME real",
+  declared_type: "Tipo que declara el servidor",
+  size: "Tamaño (bytes)",
+  size_label: "Tamaño",
+  macros: "Con macros",
+  executable: "Ejecutable o script",
+  zip_entries: "Ficheros dentro del archivo",
+  zip_sample: "Contenido del archivo (muestra)",
+  sha256: "SHA-256",
+  sha1: "SHA-1",
+  md5: "MD5",
+  evidence: "Evidencia",
   // Subdominios
   skipped: "Omitido",
   truncated: "Aviso",

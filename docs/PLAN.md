@@ -206,7 +206,7 @@ Diseño original (para referencia):
 | 9 | 6 Dominios parecidos | M | dominios de marca en Clientes |
 | 10 | 7 Infraestructura relacionada | M–L | claves de API (de pago) |
 
-**Herramientas para URLs:** la hoja de ruta propia (contenido descargable, detección de plataforma, reputación, Wayback Machine, acortadores y urlscan.io) está en CLAUDE.md → Pendiente.
+**Herramientas para URLs:** la hoja de ruta propia (✅ contenido descargable, detección de plataforma, reputación, Wayback Machine, acortadores y urlscan.io) está en CLAUDE.md → Pendiente.
 
 **Pendientes previos que siguen vigentes** (CLAUDE.md → Pendiente):
 - casos y solicitudes por vía;

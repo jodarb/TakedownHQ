@@ -197,6 +197,12 @@ export interface AssetDomainLink {
   items: DomainCandidate[];
 }
 
+/** schemas/asset.py → WebUrlAsset: web del activo (URL visitada) ya registrada como activo URL. */
+export interface WebUrlAsset {
+  url: string;
+  asset_id: string;
+}
+
 /** schemas/asset.py → AssetSubdomains */
 export interface AssetSubdomains {
   count: number | null;

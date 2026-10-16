@@ -4,6 +4,7 @@ API mínima (solo accesible desde la red interna `capture-control`, compartida c
     POST /capture {"host"|"target", "proxy"?, "net"?}   →  captura completa
     POST /check   {"target", "proxy"?, "net"?}           →  comprobación ligera («¿Sigue en línea?»)
     POST /dirb    {"target","paths",...,"proxy"?,"net"?}  →  descubrimiento de rutas
+    POST /download {"target","max_bytes","proxy"?}        →  descarga del fichero que sirve una URL
     POST /vps/ensure   {"env": {...}}                     →  levanta (o rehace) el túnel al VPS y
                                                              espera a que esté sano
     GET  /vps/status                                      →  ¿túnel levantado y sano?
@@ -37,6 +38,7 @@ from urllib.parse import urlsplit
 
 import docker
 from docker.errors import DockerException, NotFound
+from docker.types import LogConfig
 
 IMAGE = os.environ.get("CAPTURE_IMAGE", "takedownhq-capture-runner:latest")
 NETWORK = os.environ.get("SANDBOX_NETWORK", "takedownhq-sandbox")
@@ -63,6 +65,12 @@ TIMEOUT = int(os.environ.get("CAPTURE_TIMEOUT", "90"))
 # Descubrimiento de rutas: puede probar muchas rutas, así que su contenedor vive más tiempo.
 DIRB_TIMEOUT = int(os.environ.get("DIRB_TIMEOUT", "600"))
 DIRB_MAX_PATHS = 10000
+# Contenido descargable: el fichero vuelve en base64 dentro de la línea JSON de stdout.
+DOWNLOAD_TIMEOUT = int(os.environ.get("DOWNLOAD_TIMEOUT", "180"))
+DOWNLOAD_MAX_BYTES = 100 * 2**20
+# Log propio del contenedor de descarga, con sitio para el fichero en base64: si el daemon de
+# Docker rota los logs con un tamaño menor, se perdería el resultado.
+DOWNLOAD_LOG = LogConfig(type="json-file", config={"max-size": "300m", "max-file": "1"})
 HOST_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -115,11 +123,16 @@ def _net_of(proxy: str | None) -> str:
     return EGRESS_NETWORK if proxy else NETWORK
 
 
-def _run(args: list[str], timeout: int, on_fail: dict, net: str, proxy: str | None) -> dict:
+def _run(
+    args: list[str], timeout: int, on_fail: dict, net: str, proxy: str | None, **extra
+) -> dict:
     """Crea un contenedor de captura endurecido en la red `net`, con `proxy` si se indica, espera su
-    resultado (una línea JSON) y lo destruye."""
+    resultado (una línea JSON) y lo destruye. `extra`: opciones adicionales del contenedor que no
+    relajan el endurecimiento (p. ej. el log del de descarga)."""
     full_args = [*args, "--proxy", proxy] if proxy else list(args)
-    container = client.containers.run(IMAGE, full_args, detach=True, network=net, **HARDENING)
+    container = client.containers.run(
+        IMAGE, full_args, detach=True, network=net, **HARDENING, **extra
+    )
     try:
         try:
             status = container.wait(timeout=timeout)
@@ -158,6 +171,11 @@ def dirb(
         "--timeout-ms", str(timeout_ms),
     ]
     return _run(args, DIRB_TIMEOUT, {"target": target, "found": []}, net, proxy)
+
+
+def download(target: str, max_bytes: int, net: str, proxy: str | None) -> dict:
+    args = ["--download", target, "--max-bytes", str(max_bytes)]
+    return _run(args, DOWNLOAD_TIMEOUT, {"target": target}, net, proxy, log_config=DOWNLOAD_LOG)
 
 
 def whoami(net: str, proxy: str | None) -> dict:
@@ -304,6 +322,7 @@ class Handler(BaseHTTPRequestHandler):
             "/capture": self._capture,
             "/check": self._check,
             "/dirb": self._dirb,
+            "/download": self._download,
             "/vps/ensure": self._vps_ensure,
             "/vps/down": self._vps_down,
             "/whoami": self._whoami,
@@ -385,6 +404,29 @@ class Handler(BaseHTTPRequestHandler):
         except DockerException as e:
             log.exception("Error de Docker en dirbuster de %s", target)
             self._send(502, {"target": target, "found": [], "error": f"Error de Docker: {e}"})
+
+    def _download(self) -> None:
+        try:
+            body = self._body()
+            target = str(body["target"]).strip()
+            max_bytes = int(body.get("max_bytes", 25 * 2**20))
+            proxy = body.get("proxy") or None
+        except (ValueError, KeyError, TypeError):
+            return self._send(400, {"error": 'Se espera {"target": "https://..."}'})
+        # Solo URLs (no hosts sueltos): se descarga lo que sirve una URL concreta.
+        if not target.startswith(("http://", "https://")) or not valid_target(target):
+            return self._send(400, {"error": "URL no válida"})
+        if not 1 <= max_bytes <= DOWNLOAD_MAX_BYTES:
+            return self._send(400, {"error": "Tamaño máximo no válido"})
+        if not _valid_proxy(proxy):
+            return self._send(400, {"error": "Proxy no válido"})
+        net = _net_of(proxy)
+        log.info("Descarga de %s (máx. %d B, red %s, proxy %s)", target, max_bytes, net, bool(proxy))
+        try:
+            self._send(200, download(target, max_bytes, net, proxy))
+        except DockerException as e:
+            log.exception("Error de Docker descargando %s", target)
+            self._send(502, {"target": target, "error": f"Error de Docker: {e}"})
 
     def _vps_ensure(self) -> None:
         try:

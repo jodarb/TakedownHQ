@@ -15,6 +15,8 @@ export interface Evidence {
   size: number;
   sha256: string;
   uploaded_at: string;
+  /** Herramienta que lo guardó (p. ej. «download»); `null` si lo subió el analista. */
+  tool_key: string | null;
   /** Ruta de la API que descarga el fichero (siempre como adjunto). */
   download_url: string;
 }

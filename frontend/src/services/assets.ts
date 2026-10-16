@@ -9,6 +9,7 @@ import type {
   AssetSubdomains,
   AssetDomainLink,
   AssetScheduleUpdate,
+  WebUrlAsset,
 } from "@/types/assets";
 import type { BulkPatch, BulkResult, BulkStatus } from "@/types/bulk";
 import type { Evidence } from "@/types/evidence";
@@ -45,6 +46,8 @@ export const assetsApi = {
   webHosts: (id: string) => request<WebHostSummary[]>(`/assets/${id}/web-hosts`),
   /** Rutas descubiertas por «dirbuster» (última por host+ruta), ordenadas por host y ruta. */
   discoveredRoutes: (id: string) => request<WebCapture[]>(`/assets/${id}/discovered-routes`),
+  /** Webs del activo (raíces de host y rutas) ya registradas como activos de tipo URL. */
+  webAssets: (id: string) => request<WebUrlAsset[]>(`/assets/${id}/web-assets`),
   webCaptures: (id: string, query: { host?: string; limit?: number; offset?: number } = {}) =>
     request<WebCapturePage>(`/assets/${id}/web-captures${toSearchParams({ ...query })}`),
   takedownRoutes: (id: string) => request<TakedownRoutes>(`/assets/${id}/takedown-routes`),

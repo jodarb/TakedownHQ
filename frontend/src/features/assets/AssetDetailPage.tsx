@@ -53,6 +53,7 @@ import { InlineNotes } from "./InlineNotes";
 import { RedirectChain } from "./RedirectChain";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
+import { DownloadField } from "./DownloadField";
 import { EvidenceCard } from "./EvidenceCard";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
@@ -586,6 +587,11 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           <PhishingCount hosts={webHosts} single />
                         </Field>
                       )}
+                      {isUrl && (
+                        <Field label="Contenido descargable">
+                          <DownloadField assetId={asset.id} refreshKey={version} />
+                        </Field>
+                      )}
                       {asset.type === "domain" && (
                         <>
                           <Field label="Webs">
@@ -645,7 +651,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
           </div>
 
           {/* Evidencias subidas por el analista (ficheros con título y nota) */}
-          <EvidenceCard assetId={asset.id} />
+          <EvidenceCard assetId={asset.id} refreshKey={version} toolNames={toolNames} />
 
           {/* IOCs marcados en el activo */}
           <AssetIocsCard

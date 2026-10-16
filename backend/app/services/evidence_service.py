@@ -1,6 +1,9 @@
+import base64
+import binascii
 import hashlib
 import uuid
 from pathlib import Path, PurePath
+from typing import Any
 
 from fastapi import UploadFile
 from sqlalchemy import select
@@ -80,6 +83,56 @@ async def create_evidence(
         raise
     await db.refresh(evidence)
     return evidence
+
+
+async def store_tool_file(
+    db: AsyncSession, asset_id: uuid.UUID, tool_key: str, run_id: uuid.UUID, file: dict[str, Any]
+) -> str:
+    """Guarda como evidencia un fichero que devuelve una herramienta (`ToolResult.files`), sin
+    hacer commit. Comprueba que el contenido coincide con el SHA-256 declarado y no repite un
+    fichero que el activo ya tenga. Devuelve qué ha pasado, para el resumen de la ejecución."""
+    try:
+        data = base64.b64decode(file.get("content_b64") or "", validate=True)
+    except (binascii.Error, ValueError):
+        return "No se guardó: el contenido no es válido"
+    if not data:
+        return "No se guardó: el fichero está vacío"
+    digest = hashlib.sha256(data).hexdigest()
+    if file.get("sha256") and file["sha256"] != digest:
+        return "No se guardó: el contenido no coincide con su SHA-256"
+    max_bytes = await settings_service.evidence_max_bytes(db)
+    if len(data) > max_bytes:
+        return (
+            f"No se guardó: supera el máximo de las evidencias ({max_bytes // 2**20} MB, "
+            "Configuración → General)"
+        )
+    existing = await db.scalar(
+        select(Evidence.id).where(Evidence.asset_id == asset_id, Evidence.sha256 == digest).limit(1)
+    )
+    if existing is not None:
+        return "Ya estaba guardado como evidencia"
+
+    evidence_id = uuid.uuid4()
+    relative = f"{asset_id}/{evidence_id}"
+    path = evidence_root() / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    db.add(
+        Evidence(
+            id=evidence_id,
+            asset_id=asset_id,
+            title=str(file.get("title") or "Fichero de la herramienta")[:200],
+            note=(str(file.get("note") or "").strip() or None),
+            filename=_clean_filename(file.get("filename")),
+            content_type=str(file.get("content_type") or "application/octet-stream")[:255],
+            size=len(data),
+            sha256=digest,
+            storage_path=relative,
+            tool_key=tool_key,
+            tool_run_id=run_id,
+        )
+    )
+    return "Guardado como evidencia"
 
 
 async def list_evidence(db: AsyncSession, asset_id: uuid.UUID) -> list[Evidence]:
