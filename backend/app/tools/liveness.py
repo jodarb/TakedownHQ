@@ -8,7 +8,7 @@ Mira tres cosas, de la más concluyente a la menos:
 
 Deja en el activo el estado (online | offline | unknown) y el motivo. La sugerencia de cambio de
 estado se calcula al leer el activo (`liveness_suggestion`); con «cambio automático» la herramienta
-lo aplica ella misma.
+lo aplica ella misma. La reactivación (retirado que vuelve a estar en línea) se aplica siempre.
 """
 
 from datetime import UTC, datetime
@@ -94,7 +94,7 @@ class LivenessTool(Tool):
     description = (
         "Comprobación ligera y periódica: DNS (existe y resuelve), estado RDAP (suspendido por el "
         "registro o el registrador) y respuesta HTTP en un contenedor aislado. Sugiere «Retirado» "
-        "cuando un activo deja de estar en línea y «Reactivado» si vuelve."
+        "cuando un activo deja de estar en línea y, si uno retirado vuelve, lo pasa a «Reactivado»."
     )
     asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = ("liveness_state", "liveness_reason", "liveness_checked_at")
@@ -115,8 +115,9 @@ class LivenessTool(Tool):
             minimum=0,
             maximum=1,
             help=(
-                "0 = solo sugerir «Retirado» / «Reactivado» en el detalle del activo; "
-                "1 = aplicar el cambio, con una nota en el historial."
+                "0 = solo sugerir «Retirado» en el detalle del activo; 1 = aplicarlo, con una nota "
+                "en el historial. «Reactivado» (un activo retirado que vuelve a estar en línea) se "
+                "aplica siempre."
             ),
         ),
     )
@@ -188,7 +189,9 @@ class LivenessTool(Tool):
         status_change = None
         if suggestion:
             output["suggestion"] = suggestion.value
-            if settings.get("auto_status"):
+            # La reactivación se aplica siempre (un activo retirado que vuelve requiere atención
+            # inmediata); «Retirado», solo con el cambio automático activado.
+            if suggestion == AssetStatus.REACTIVATED or settings.get("auto_status"):
                 status_change = (suggestion, f"Automático («{self.name}»): {reason}")
 
         return ToolResult(

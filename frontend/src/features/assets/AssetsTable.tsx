@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronUp, Loader2, Repeat, TimerOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Repeat, TimerOff, TriangleAlert } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -167,6 +167,10 @@ export function AssetsTable({
                   COLUMNS,
                   "group absolute inset-x-0 cursor-pointer border-b border-border/50 hover:bg-accent/50",
                   asset && selected.has(asset.id) && "bg-primary/5",
+                  // Reactivado: estaba retirado y ha vuelto. Fila resaltada (fondo y barra roja a
+                  // la izquierda) hasta que el analista le cambie el estado.
+                  asset?.status === "reactivated" &&
+                    "bg-destructive/10 shadow-[inset_3px_0_0_var(--destructive)] hover:bg-destructive/15",
                 )}
                 style={{
                   ...columns,
@@ -293,6 +297,14 @@ function AssetRow({
         <span className="truncate">{meta.label}</span>
       </span>
       <span className="flex min-w-0 items-center gap-1.5">
+        {asset.status === "reactivated" && (
+          <span
+            className="flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive text-background"
+            title="Activo reactivado: estaba retirado y ha vuelto a estar en línea. Requiere atención."
+          >
+            <TriangleAlert className="size-2.5" strokeWidth={3} aria-label="Activo reactivado" />
+          </span>
+        )}
         {/* ¿Sigue en línea? (herramienta liveness): estado y motivo en el tooltip. */}
         <LivenessDot asset={asset} />
         <span className="truncate font-mono text-xs" title={shown}>

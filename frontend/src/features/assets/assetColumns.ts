@@ -62,8 +62,10 @@ const COLUMNS: Column[] = [
   },
   {
     header: "Valor",
-    // Punto de «¿Sigue en línea?» (8) + huecos (6 + 6) + valor defanged + botón copiar (16).
+    // Marca de reactivado (16 + 6, si lo está) + punto de «¿Sigue en línea?» (8) + huecos (6 + 6)
+    // + valor defanged + botón copiar (16).
     cell: (a, m) =>
+      (a.status === "reactivated" ? 16 + 6 : 0) +
       8 + 6 + m(ASSET_TYPE_META[a.type].defang ? defang(a.value) : a.value, true) + 6 + 16,
     min: 160,
     max: 460,

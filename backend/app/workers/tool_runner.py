@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.models.asset import Asset
+from app.models.asset import Asset, AssetStatus
 from app.models.asset_property_change import AssetPropertyChange
 from app.models.asset_status_change import AssetStatusChange
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
@@ -244,7 +244,7 @@ async def execute(run_id: uuid.UUID) -> None:
                         )
                     if result.captures:
                         await _store_captures(db, asset, run, result.captures)
-                    new_status = await _apply_status_change(db, asset, result)
+                    new_status = await _apply_status_change(db, asset, result, snapshot.status)
                     run.output = result.output
                     run.status = ToolRunStatus.SUCCESS
                 else:
@@ -271,12 +271,16 @@ async def execute(run_id: uuid.UUID) -> None:
                 logger.exception("Error lanzando los disparadores tras el run %s", run_id)
 
 
-async def _apply_status_change(db: AsyncSession, asset: Asset, result: ToolResult):
-    """Aplica el cambio de estado que pide la herramienta y lo anota en el historial."""
+async def _apply_status_change(
+    db: AsyncSession, asset: Asset, result: ToolResult, seen_status: AssetStatus
+):
+    """Aplica el cambio de estado que pide la herramienta y lo anota en el historial. Solo si el
+    activo sigue en el estado con el que la herramienta lo decidió (`seen_status`): si el analista
+    lo cambió mientras se ejecutaba, manda su cambio."""
     if result.status_change is None:
         return None
     to_status, note = result.status_change
-    if asset.status == to_status:
+    if asset.status == to_status or asset.status != seen_status:
         return None
     change = AssetStatusChange(
         asset_id=asset.id, from_status=asset.status, to_status=to_status, note=note[:500]
