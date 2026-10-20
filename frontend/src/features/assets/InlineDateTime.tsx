@@ -10,14 +10,24 @@ interface InlineDateTimeProps {
   iso: string | null;
   onSave: (iso: string | null) => Promise<void>;
   ariaLabel: string;
+  /** Sin permiso para editarla: solo se muestra. */
+  readOnly?: boolean;
 }
 
 /** Fecha en UTC editable al pulsarla (como las notas). Vaciar el campo la borra. */
-export function InlineDateTime({ iso, onSave, ariaLabel }: InlineDateTimeProps) {
+export function InlineDateTime({ iso, onSave, ariaLabel, readOnly = false }: InlineDateTimeProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (readOnly) {
+    return iso ? (
+      <span className="font-mono text-xs whitespace-nowrap">{formatUtc(iso)}</span>
+    ) : (
+      <span className="text-muted-foreground">—</span>
+    );
+  }
 
   function start() {
     setDraft(toUtcInput(iso));

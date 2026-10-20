@@ -15,6 +15,10 @@ anyio==4.15.1
     #   httpx
     #   starlette
     #   watchfiles
+argon2-cffi==25.1.0
+    # via -r requirements.in
+argon2-cffi-bindings==26.1.0
+    # via argon2-cffi
 asyncpg==0.32.0
     # via -r requirements.in
 billiard==4.3.1
@@ -27,7 +31,9 @@ certifi==2026.7.22
     #   httpx
     #   requests
 cffi==2.1.1
-    # via cryptography
+    # via
+    #   argon2-cffi-bindings
+    #   cryptography
 charset-normalizer==3.5.2
     # via requests
 click==8.5.0

@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { AssetRead, AssetStatus } from "@/types/assets";
 
+import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 
 import { AssetStatusBadge } from "./AssetStatusBadge";
@@ -22,10 +23,12 @@ interface AssetStatusMenuProps {
   onChanged: () => void;
 }
 
-/** Badge de estado que abre un menú para cambiarlo rápido (sin nota). */
+/** Badge de estado que abre un menú para cambiarlo rápido (sin nota). Sin permiso para editar
+ *  activos, solo el badge. */
 export function AssetStatusMenu({ asset, onChanged }: AssetStatusMenuProps) {
   const [busy, setBusy] = useState(false);
   const egress = useContext(DirectEgressContext);
+  const canWrite = useCan("asset.write");
 
   async function onSelect(status: AssetStatus) {
     if (status === asset.status) return;
@@ -38,6 +41,8 @@ export function AssetStatusMenu({ asset, onChanged }: AssetStatusMenuProps) {
       setBusy(false);
     }
   }
+
+  if (!canWrite) return <AssetStatusBadge status={asset.status} />;
 
   return (
     <DropdownMenu>

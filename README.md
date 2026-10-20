@@ -61,7 +61,7 @@ Más detalle en [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md).
 
 ## Antes de instalar
 
-> **TakedownHQ no tiene autenticación de usuarios.** Cualquiera que llegue a la web puede verlo y hacerlo todo: borrar activos, cambiar el VPS de salida o lanzar herramientas contra objetivos. **Protege siempre el acceso por fuera**, con una VPN o un proxy inverso con autenticación (ver [Acceso a la web](#4-acceso-a-la-web)). No la publiques directamente en Internet.
+> **Usuarios locales con roles** (lector, analista, admin y master), sin MFA de momento. En el primer arranque se crea el usuario master: su contraseña temporal sale en `docker compose logs backend` (o pon `MASTER_PASSWORD` en `.env`) y hay que cambiarla al entrar. Aun así, **no la publiques directamente en Internet**: sírvela por HTTPS detrás de una VPN o un proxy inverso (ver [Acceso a la web](#4-acceso-a-la-web)), y no expongas Postgres ni Redis.
 
 El frontend se sirve con el servidor de Vite y el backend se reinicia solo si cambia su código. Es la configuración con la que se distribuye hoy; funciona, pero tenlo en cuenta al planificar la capacidad.
 
@@ -87,7 +87,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Abre `http://localhost:5173`. La primera vez tarda varios minutos (construye las imágenes y descarga la de captura). Para instalarla en un servidor, sigue la sección siguiente.
+Abre `http://localhost:5173` y entra con el usuario `master` y la contraseña temporal que muestra `docker compose logs backend`. La primera vez tarda varios minutos (construye las imágenes y descarga la de captura). Para instalarla en un servidor, sigue la sección siguiente.
 
 ## Instalación en un servidor
 
@@ -239,6 +239,8 @@ La base de datos se actualiza sola al arrancar. **No uses nunca `docker compose 
 | La web responde «Blocked request. This host is not allowed» | El proxy no reescribe la cabecera `Host`. Añade `proxy_set_header Host localhost;` (ver [Acceso a la web](#4-acceso-a-la-web)) |
 | Guardar el VPS da un error de cifrado | Falta `SECRETS_ENCRYPTION_KEY` en `.env`, o ha cambiado. Ponla y ejecuta `docker compose up -d` |
 | Las herramientas con VPS fallan con «túnel no disponible» | Revisa el VPS con «Probar conexión» y que el servidor tenga `/dev/net/tun`. Mientras tanto, esas herramientas no salen por la IP del servidor |
+| He perdido la contraseña del master | `docker compose exec backend python -m app.cli reset-password master` muestra una temporal nueva (y lo desbloquea) |
+| El login no se queda (vuelve a pedir usuario) | Entras por HTTP a una dirección que no es `localhost`: la cookie de sesión es `Secure`. Usa HTTPS o pon `SESSION_COOKIE_SECURE=false` en `.env` |
 | Docker avisa de que la red `takedownhq-sandbox` no coincide | Recréala: `docker compose down && docker compose up -d --build`. Sin `-v` no se borran datos |
 
 ## Documentación

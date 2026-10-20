@@ -17,6 +17,8 @@ export interface Evidence {
   uploaded_at: string;
   /** Herramienta que lo guardó (p. ej. «download»); `null` si lo subió el analista. */
   tool_key: string | null;
+  /** Usuario que la subió (nombre en ese momento). */
+  actor_name: string | null;
   /** Ruta de la API que descarga el fichero (siempre como adjunto). */
   download_url: string;
 }

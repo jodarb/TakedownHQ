@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.evidence import Evidence
+from app.models.user import User, actor_fields
 from app.services import settings_service
 
 _CHUNK = 1024 * 1024
@@ -37,9 +38,15 @@ def _clean_filename(name: str | None) -> str:
 
 
 async def create_evidence(
-    db: AsyncSession, asset_id: uuid.UUID, file: UploadFile, title: str, note: str | None
+    db: AsyncSession,
+    asset_id: uuid.UUID,
+    file: UploadFile,
+    title: str,
+    note: str | None,
+    actor: User | None = None,
 ) -> Evidence:
-    """Guarda el fichero en disco (calculando SHA-256 y tamaño) y registra la evidencia."""
+    """Guarda el fichero en disco (calculando SHA-256 y tamaño) y registra la evidencia, con el
+    usuario que la sube como autor."""
     max_bytes = await settings_service.evidence_max_bytes(db)
     evidence_id = uuid.uuid4()
     relative = f"{asset_id}/{evidence_id}"
@@ -74,6 +81,7 @@ async def create_evidence(
         size=size,
         sha256=digest.hexdigest(),
         storage_path=relative,
+        **actor_fields(actor),
     )
     db.add(evidence)
     try:

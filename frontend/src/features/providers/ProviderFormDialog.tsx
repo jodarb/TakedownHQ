@@ -34,6 +34,7 @@ import type {
 import type { ChannelKind } from "@/types/takedown";
 
 import { ASSET_TYPES, ASSET_TYPE_META } from "../assets/assetTypes";
+import { useAuth } from "../auth/authContext";
 import {
   CHANNEL_KIND_LABELS,
   EMPTY_RULES,
@@ -103,6 +104,8 @@ function ProviderForm({
   const [channels, setChannels] = useState<ProviderChannel[]>(start?.channels ?? []);
   const [notes, setNotes] = useState(start?.notes ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const { can } = useAuth();
+  const canWrite = can("provider.write");
   const [error, setError] = useState<string | null>(null);
 
   function toggle<T>(list: T[], value: T, checked: boolean): T[] {
@@ -168,7 +171,9 @@ function ProviderForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-5">
       <DialogHeader>
-        <DialogTitle>{provider ? "Editar proveedor" : "Nuevo proveedor"}</DialogTitle>
+        <DialogTitle>
+          {!canWrite ? "Proveedor" : provider ? "Editar proveedor" : "Nuevo proveedor"}
+        </DialogTitle>
         <DialogDescription>
           {initial && provider
             ? "Se han añadido el tipo, las reglas y los canales descubiertos en el activo: revisa y guarda."
@@ -178,170 +183,173 @@ function ProviderForm({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="flex items-end gap-4">
-        <div className="grid flex-1 gap-2">
-          <Label htmlFor={`${id}-name`}>Nombre</Label>
-          <Input
-            id={`${id}-name`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            autoFocus
-          />
+      {/* Sin permiso para editar el catálogo (lector), la ficha se ve pero no se cambia. */}
+      <fieldset disabled={!canWrite} className="grid min-w-0 gap-5">
+        <div className="flex items-end gap-4">
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor={`${id}-name`}>Nombre</Label>
+            <Input
+              id={`${id}-name`}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              autoFocus
+            />
+          </div>
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <Switch checked={active} onCheckedChange={setActive} />
+            {active ? "Activo" : "Inactivo"}
+          </label>
         </div>
-        <label className="flex h-9 items-center gap-2 text-sm">
-          <Switch checked={active} onCheckedChange={setActive} />
-          {active ? "Activo" : "Inactivo"}
-        </label>
-      </div>
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-sm font-medium">Tipo de proveedor</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PROVIDER_KINDS.map((k) => (
-            <label key={k} className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={kinds.includes(k)}
-                onCheckedChange={(v) => setKinds((ks) => toggle(ks, k, v === true))}
-              />
-              {PROVIDER_KIND_LABELS[k]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">Tipo de proveedor</legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {PROVIDER_KINDS.map((k) => (
+              <label key={k} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={kinds.includes(k)}
+                  onCheckedChange={(v) => setKinds((ks) => toggle(ks, k, v === true))}
+                />
+                {PROVIDER_KIND_LABELS[k]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">Tipos de activo</legend>
-        <p className="text-xs text-muted-foreground">Sin marcar ninguno, aplica a todos.</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {ASSET_TYPES.map((t) => (
-            <label key={t} className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={assetTypes.includes(t)}
-                onCheckedChange={(v) => setAssetTypes((ts) => toggle(ts, t, v === true))}
-              />
-              {ASSET_TYPE_META[t].label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">Tipos de activo</legend>
+          <p className="text-xs text-muted-foreground">Sin marcar ninguno, aplica a todos.</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {ASSET_TYPES.map((t) => (
+              <label key={t} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={assetTypes.includes(t)}
+                  onCheckedChange={(v) => setAssetTypes((ts) => toggle(ts, t, v === true))}
+                />
+                {ASSET_TYPE_META[t].label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
-      <fieldset className="grid gap-3">
-        <legend className="mb-1 text-sm font-medium">Cómo reconocerlo</legend>
-        <p className="text-xs text-muted-foreground">Un valor por línea.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {MATCH_RULE_FIELDS.map((f) => (
-            <div key={f.key} className="grid content-start gap-1.5">
-              <Label htmlFor={`${id}-${f.key}`} className="text-xs">
-                {f.label}
-              </Label>
-              <Textarea
-                id={`${id}-${f.key}`}
-                value={rules[f.key]}
-                onChange={(e) => setRules((r) => ({ ...r, [f.key]: e.target.value }))}
-                placeholder={f.placeholder}
-                rows={2}
-                className="min-h-0 font-mono text-xs"
+        <fieldset className="grid gap-3">
+          <legend className="mb-1 text-sm font-medium">Cómo reconocerlo</legend>
+          <p className="text-xs text-muted-foreground">Un valor por línea.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {MATCH_RULE_FIELDS.map((f) => (
+              <div key={f.key} className="grid content-start gap-1.5">
+                <Label htmlFor={`${id}-${f.key}`} className="text-xs">
+                  {f.label}
+                </Label>
+                <Textarea
+                  id={`${id}-${f.key}`}
+                  value={rules[f.key]}
+                  onChange={(e) => setRules((r) => ({ ...r, [f.key]: e.target.value }))}
+                  placeholder={f.placeholder}
+                  rows={2}
+                  className="min-h-0 font-mono text-xs"
+                />
+                <p className="text-[11px] text-muted-foreground">{f.help}</p>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">Canales de takedown</legend>
+          {channels.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              Sin canales: las vías usarán los contactos de abuso obtenidos por RDAP.
+            </p>
+          )}
+          {channels.map((c, i) => (
+            <div
+              key={i}
+              className="grid gap-2 rounded-md border p-2 sm:grid-cols-[130px_1fr_1fr_auto_auto]"
+            >
+              <Select
+                value={c.kind}
+                onValueChange={(v) => updateChannel(i, { kind: v as ChannelKind })}
+              >
+                <SelectTrigger className="w-full" aria-label="Tipo de canal">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(CHANNEL_KIND_LABELS) as ChannelKind[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {CHANNEL_KIND_LABELS[k]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                value={c.value}
+                onChange={(e) => updateChannel(i, { value: e.target.value })}
+                placeholder={
+                  c.kind === "email"
+                    ? "abuse@proveedor.com"
+                    : c.kind === "phone"
+                      ? "+34…"
+                      : "https://…"
+                }
+                aria-label="Valor del canal"
+                className="font-mono text-xs"
               />
-              <p className="text-[11px] text-muted-foreground">{f.help}</p>
+              <Input
+                value={c.label}
+                onChange={(e) => updateChannel(i, { label: e.target.value })}
+                placeholder="Etiqueta (opcional)"
+                aria-label="Etiqueta del canal"
+              />
+              <label className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+                <Checkbox
+                  checked={c.preferred}
+                  onCheckedChange={(v) => updateChannel(i, { preferred: v === true })}
+                />
+                Preferido
+              </label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-9"
+                onClick={() => setChannels((cs) => cs.filter((_, j) => j !== i))}
+                aria-label="Quitar canal"
+              >
+                <X />
+              </Button>
             </div>
           ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={() =>
+              setChannels((cs) => [...cs, { kind: "form", value: "", label: "", preferred: false }])
+            }
+          >
+            <Plus /> Añadir canal
+          </Button>
+        </fieldset>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-notes`}>Notas</Label>
+          <Textarea
+            id={`${id}-notes`}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Requisitos (evidencias, idioma…), tiempos de respuesta, cómo actúa…"
+            rows={3}
+          />
         </div>
       </fieldset>
-
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">Canales de takedown</legend>
-        {channels.length === 0 && (
-          <p className="text-xs text-muted-foreground">
-            Sin canales: las vías usarán los contactos de abuso obtenidos por RDAP.
-          </p>
-        )}
-        {channels.map((c, i) => (
-          <div
-            key={i}
-            className="grid gap-2 rounded-md border p-2 sm:grid-cols-[130px_1fr_1fr_auto_auto]"
-          >
-            <Select
-              value={c.kind}
-              onValueChange={(v) => updateChannel(i, { kind: v as ChannelKind })}
-            >
-              <SelectTrigger className="w-full" aria-label="Tipo de canal">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(CHANNEL_KIND_LABELS) as ChannelKind[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {CHANNEL_KIND_LABELS[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              value={c.value}
-              onChange={(e) => updateChannel(i, { value: e.target.value })}
-              placeholder={
-                c.kind === "email"
-                  ? "abuse@proveedor.com"
-                  : c.kind === "phone"
-                    ? "+34…"
-                    : "https://…"
-              }
-              aria-label="Valor del canal"
-              className="font-mono text-xs"
-            />
-            <Input
-              value={c.label}
-              onChange={(e) => updateChannel(i, { label: e.target.value })}
-              placeholder="Etiqueta (opcional)"
-              aria-label="Etiqueta del canal"
-            />
-            <label className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-              <Checkbox
-                checked={c.preferred}
-                onCheckedChange={(v) => updateChannel(i, { preferred: v === true })}
-              />
-              Preferido
-            </label>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              onClick={() => setChannels((cs) => cs.filter((_, j) => j !== i))}
-              aria-label="Quitar canal"
-            >
-              <X />
-            </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() =>
-            setChannels((cs) => [...cs, { kind: "form", value: "", label: "", preferred: false }])
-          }
-        >
-          <Plus /> Añadir canal
-        </Button>
-      </fieldset>
-
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-notes`}>Notas</Label>
-        <Textarea
-          id={`${id}-notes`}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Requisitos (evidencias, idioma…), tiempos de respuesta, cómo actúa…"
-          rows={3}
-        />
-      </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <DialogFooter className="sm:justify-between">
-        {provider ? (
+        {provider && can("provider.delete") ? (
           <Button
             type="button"
             variant="ghost"
@@ -355,12 +363,14 @@ function ProviderForm({
         )}
         <div className="flex gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancelar
+            {canWrite ? "Cancelar" : "Cerrar"}
           </Button>
-          <Button type="submit" disabled={submitting || !name.trim() || kinds.length === 0}>
-            {submitting && <Loader2 className="animate-spin" />}
-            {provider ? "Guardar cambios" : "Crear proveedor"}
-          </Button>
+          {canWrite && (
+            <Button type="submit" disabled={submitting || !name.trim() || kinds.length === 0}>
+              {submitting && <Loader2 className="animate-spin" />}
+              {provider ? "Guardar cambios" : "Crear proveedor"}
+            </Button>
+          )}
         </div>
       </DialogFooter>
     </form>

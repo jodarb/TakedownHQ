@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { clientsApi } from "@/services/clients";
 import type { ClientRead } from "@/types/clients";
 
+import { useCan } from "../auth/authContext";
+
 /** Filtro de cliente: todos, sin cliente o el id de un cliente concreto. */
 export type ClientFilter = "all" | "unassigned" | (string & {});
 
@@ -22,6 +24,8 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Crear y borrar clientes: solo admins.
+  const canManage = useCan("client.manage");
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -56,23 +60,25 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
   return (
     <section className="flex min-h-0 flex-col">
       <div className="border-b p-3">
-        <h2 className="mb-2 text-sm font-medium">Clientes</h2>
-        <form onSubmit={onSubmit} className="flex gap-2">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nuevo cliente"
-            aria-label="Nombre del nuevo cliente"
-          />
-          <Button
-            type="submit"
-            size="icon"
-            disabled={submitting || !name.trim()}
-            aria-label="Añadir cliente"
-          >
-            {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
-          </Button>
-        </form>
+        <h2 className={cn("text-sm font-medium", canManage && "mb-2")}>Clientes</h2>
+        {canManage && (
+          <form onSubmit={onSubmit} className="flex gap-2">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Nuevo cliente"
+              aria-label="Nombre del nuevo cliente"
+            />
+            <Button
+              type="submit"
+              size="icon"
+              disabled={submitting || !name.trim()}
+              aria-label="Añadir cliente"
+            >
+              {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
+            </Button>
+          </form>
+        )}
         {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
       </div>
 
@@ -99,15 +105,17 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
             icon={<Building2 />}
             count={client.asset_count}
             action={
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                onClick={() => void onDelete(client)}
-                aria-label={`Eliminar ${client.name}`}
-              >
-                <Trash2 />
-              </Button>
+              canManage && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  onClick={() => void onDelete(client)}
+                  aria-label={`Eliminar ${client.name}`}
+                >
+                  <Trash2 />
+                </Button>
+              )
             }
           >
             {client.name}

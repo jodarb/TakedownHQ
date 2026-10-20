@@ -2,12 +2,46 @@
 
 Base: `/api/v1`. La documentación interactiva completa (esquemas de entrada y salida) está en Swagger: `http://localhost:${BACKEND_PORT}/docs`. Esta página es el índice, agrupado por área.
 
-**No hay autenticación.** Todos los endpoints están abiertos a quien llegue al backend.
+**Autenticación:** sesión con cookie HttpOnly (`tdhq_session`, `SameSite=Strict`, ruta `/api/v1`) que se obtiene con `POST /auth/login`. Sin sesión, todo responde 401 salvo `/health` y `/auth/login`. Con contraseña temporal (`must_change_password`), todo responde 403 salvo `/auth/*` hasta cambiarla. Leer solo requiere sesión; lo que modifica algo pide además un permiso del rol (403 si no lo tiene). Permisos por rol en [backend/app/core/permissions.py](../backend/app/core/permissions.py) y en la tabla de abajo.
 
 Convenciones:
 - Fechas en ISO 8601 UTC.
 - Errores: `{"detail": "…"}` o la lista de errores de validación de Pydantic. 404 = no existe; 409 = conflicto (duplicado, ya en ese estado, no aplica); 422 = validación; 413 = fichero demasiado grande; 503 = VPS ilegible (clave de cifrado).
 - `allow_direct=true` (query) = permiso del usuario para que las herramientas automáticas que tocan al objetivo sin VPS salgan por la IP del servidor. Sin él, esas herramientas no se lanzan.
+
+## Permisos
+
+| Permiso | Lector | Analista | Admin / Master | Endpoints |
+|---|:-:|:-:|:-:|---|
+| (leer) | ✅ | ✅ | ✅ | Todos los `GET`, exportar IOCs, `POST /vps/check` |
+| `asset.write` | — | ✅ | ✅ | Alta, `PATCH` y estado de activos, evidencias, acciones en masa de estado, cliente, naturaleza, nota y evidencia |
+| `tool.run` | — | ✅ | ✅ | Ejecuciones manuales, periódicas del activo, periódicas en masa |
+| `ioc.write` | — | ✅ | ✅ | Marcar, editar y desmarcar IOCs; aceptar propuestos |
+| `ioc.delete` | — | Si se le da | ✅ | `DELETE /iocs/{id}` y desmarcar el último avistamiento |
+| `provider.write` | — | ✅ | ✅ | Alta y edición de proveedores |
+| `provider.delete` | — | — | ✅ | Borrar proveedores |
+| `asset.delete` | — | — | ✅ | `POST /assets/bulk/delete` |
+| `client.manage` | — | — | ✅ | Alta, edición y borrado de clientes |
+| `settings.manage` | — | — | ✅ | `PUT /settings`, configuración y diccionario de herramientas, VPS (`PUT`, `DELETE`, `test`), dominios legítimos |
+| `user.manage`, `audit.read` | — | — | ✅ | `/users`, `/audit` |
+
+## Sesión
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/auth/login` | `{username, password}`. Pone la cookie y devuelve el usuario con sus permisos. 401 si falla (o si está bloqueado tras 5 fallos, 15 min) |
+| POST | `/auth/logout` | Cierra la sesión |
+| GET | `/auth/me` | Usuario de la sesión (`Me`: datos, rol y `permissions`) |
+| POST | `/auth/password` | `{current_password, new_password}` (≥ 12). Cierra las demás sesiones del usuario |
+
+## Usuarios y auditoría
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET · POST | `/users` | Listar · alta con contraseña temporal (`role`, `extra_permissions`) |
+| PATCH | `/users/{id}` | Nombre, rol, permisos adicionales, `is_active`. Solo un master gestiona masters; nadie cambia su rol ni se desactiva; siempre queda un master activo |
+| POST | `/users/{id}/password` | Contraseña temporal; desbloquea y cierra sus sesiones |
+| GET | `/audit` | Registro de auditoría paginado. Filtros: `user_id`, `action`, `q`, `since`, `until`, `failed` |
 
 ## Salud
 

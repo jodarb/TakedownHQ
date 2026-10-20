@@ -69,6 +69,9 @@ interface AssetHistoryBase {
   id: string;
   note: string | null;
   changed_at: string;
+  /** Usuario que lo hizo (nombre en ese momento); `null` si fue una herramienta o es anterior a
+   *  los usuarios. */
+  actor_name: string | null;
 }
 
 /** Cambio de estado. `from_status` nulo en el alta. */

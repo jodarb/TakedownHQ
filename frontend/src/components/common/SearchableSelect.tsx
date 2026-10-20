@@ -30,6 +30,8 @@ interface SearchableSelectProps {
   searchPlaceholder?: string;
   emptyText?: string;
   ariaLabel: string;
+  /** Solo muestra el valor (sin permiso para cambiarlo). */
+  readOnly?: boolean;
 }
 
 /**
@@ -44,9 +46,12 @@ export function SearchableSelect({
   searchPlaceholder = "Buscar…",
   emptyText = "Sin resultados.",
   ariaLabel,
+  readOnly = false,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  if (readOnly) return <span className="inline-flex max-w-full min-w-0 truncate">{children}</span>;
 
   async function choose(next: string) {
     setOpen(false);

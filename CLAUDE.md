@@ -78,6 +78,18 @@ Conceptos principales:
 
 Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `AssetType` en `models/asset.py` (y su normalizador si procede), una migración de Alembic con `ALTER TYPE asset_type ADD VALUE`, y `AssetType` en `types/assets.ts` junto con su entrada en `features/assets/assetTypes.ts`.
 
+### Usuarios, permisos y auditoría (fase A, 2026-10-20)
+
+- **Usuarios locales** (`models/user.py`, tablas `users` y `user_sessions`; migración `0027`): usuario en minúsculas, nombre opcional, rol, permisos adicionales, contraseña argon2id (`core/security.py`, mínimo 12), activo, contraseña temporal (`must_change_password`), bloqueo tras 5 fallos durante 15 min. **No se borran: se desactivan** (conserva la autoría). Sin MFA de momento.
+- **Sesión** (`services/auth_service.py`, `api/v1/endpoints/auth.py`): cookie HttpOnly, `Secure` (`SESSION_COOKIE_SECURE`) y `SameSite=Strict` con un token aleatorio cuyo SHA-256 está en `user_sessions`. Caduca tras `SESSION_IDLE_HOURS` (8) sin actividad o `SESSION_MAX_DAYS` (7). Desactivar, cambiar o resetear la contraseña cierra las sesiones. Con contraseña temporal, toda la API responde 403 salvo `/auth/*`.
+- **Roles y permisos** (`core/permissions.py`): `reader` (solo lee y exporta IOCs), `analyst` (`asset.write`, `tool.run`, `ioc.write`, `provider.write`), `admin` y `master` (todos). Permisos adicionales por usuario (`GRANTABLE`): hoy, `ioc.delete` para analistas. **Los endpoints comprueban permisos, nunca roles.** `api/v1/router.py` pone `current_user` a todos los routers salvo `/health` y `/auth`; cada endpoint que modifica algo lleva `require(Perm.X)` (en el decorador o como parámetro si necesita el usuario). **Al añadir un endpoint que modifica algo, ponerle su permiso** y añadirlo a la tabla de [docs/API.md](docs/API.md). Desmarcar el último avistamiento de un IOC lo borraría: sin `ioc.delete`, 403 (`ioc_service.LastSightingError`).
+- **Reglas entre usuarios** (`services/user_service.py`): admins y masters gestionan usuarios; **solo un master crea, edita, desactiva o resetea masters** (y da el rol master); nadie cambia su propio rol ni se desactiva; siempre queda un master activo.
+- **Master inicial** (`app/cli.py`): `python -m app.cli ensure-master` en cada arranque del backend (compose, tras las migraciones; si falla, el backend arranca igual). Usa `MASTER_USERNAME` (`master`) y `MASTER_PASSWORD`; sin contraseña, genera una y la muestra una vez en el log. Siempre como contraseña temporal. Nunca toca un usuario que ya existe. Recuperación: `python -m app.cli reset-password <usuario> [--master]`.
+- **Auditoría** (`core/audit.py`, tabla `audit_log`, `GET /audit`): un middleware anota cada petición que modifica algo de un usuario con sesión (también las rechazadas), los logins (también los fallidos, con el usuario intentado) y las lecturas de `AUDITED_READS` (exportar IOCs, descargar evidencias). `action` es el nombre de la función del endpoint (la UI le pone etiqueta en `AuditSection.tsx`, `ACTION_LABELS`: **al añadir un endpoint, añadir su etiqueta**). Nunca guarda el cuerpo; un endpoint añade datos con `audit.note(request, …)` (p. ej. los ids borrados en masa). `SKIPPED`: `/vps/check` (la UI lo llama cada minuto).
+- **Autoría** (`actor_id` + `actor_name`, el nombre en ese momento; `models/user.actor_fields`): en el historial del activo, las evidencias subidas y las ejecuciones manuales. Los servicios reciben `actor: User | None` (nulo = sistema: herramientas, planificador). En la UI, «· nombre» junto a la fecha.
+- **Frontend:** `features/auth/AuthGate.tsx` (en `main.tsx`) pide `GET /auth/me` y muestra el login, el cambio obligatorio de contraseña o la app; un 401 de `request()` (evento `UNAUTHORIZED_EVENT`) vuelve al login. `useAuth()`/`useCan(perm)` (`authContext.ts`) ocultan lo que el usuario no puede hacer: alta rápida y «Nuevo activo», acciones en masa (casillas solo si puede alguna), menú de estado, cliente, naturaleza, notas y fecha en solo lectura (`readOnly` de `SearchableSelect`, `InlineNotes`, `InlineDateTime`), «+ Activo», «Ejecutar», periodicidad, «Buscar rutas», «Capturar», botones IOC, alta de clientes y proveedores, «Desactivar» del aviso de VPS caído. Configuración se ve en solo lectura sin `settings.manage` (`<fieldset disabled>`), y las pestañas **Usuarios** (`UsersSection.tsx`) y **Auditoría** (`AuditSection.tsx`) solo con su permiso. Menú de usuario en la cabecera (`UserMenu.tsx`): cambiar contraseña y cerrar sesión. Ocultar es comodidad: **la seguridad está en el backend**.
+- **Tests:** `tests/test_auth.py` (API con `httpx.ASGITransport` y `get_db` sustituido por la BD de pruebas).
+
 ### Herramientas
 
 - **Catálogo** en `backend/app/tools/`: cada herramienta es una subclase de `Tool` que declara:
@@ -305,9 +317,13 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
 - **ID visible incremental e inmutable** (`#12`), garantizado en la base de datos (identidad `GENERATED ALWAYS` + trigger), que nunca se reutiliza.
 - **Lista de activos:** casillas de selección en la primera columna y el ID en la segunda; orden en el servidor por cualquier columna (flechas siempre visibles, apagadas, y encendida la del orden activo); anchos ajustados al contenido y el espacio sobrante a la derecha; marca de periódicas siempre visible (muy tenue si no hay; círculo verde relleno si hay en marcha).
 - **Detalle del activo:** el ciclo de vida va justo debajo de «Cambiar estado» (se ve al decidir) y el historial de estados mide lo mismo que «Ciclo de vida» + «Detalles», con scroll propio. En URLs, «Redirección: Sí/No» y, solo si redirige, la cadena y la URL final.
+- **Usuarios y roles (2026-10-20):** usuarios locales, sin MFA de momento. Roles lector (solo lee y exporta IOCs), analista (activos, herramientas, IOCs, alta y edición de proveedores; sin configuración ni borrados), admin (además clientes, borrar activos e IOCs, proveedores, configuración y usuarios) y master. **Un admin crea admins pero no masters; un master crea masters y admins.** Borrar IOCs: admin y master por defecto; un analista solo si se le da el permiso. Auditoría de todas las acciones y autor en el historial. Login por usuario (no email). *Por qué:* despliegue compartido entre analistas de distintos clientes.
 - **Registro de cambios por herramientas:** cada entrada en líneas (fecha y herramienta, campo, recuento anterior → nuevo, añadidos en verde y quitados en rojo) y los vacíos como «VACÍO», no «—».
 
 ### Pendiente
+
+- **Usuarios, fase B: visibilidad por cliente** (acordado el 2026-10-20). Cada usuario ve todos los clientes o una selección; **«sin cliente» es una opción más de la selección** (quien ve todo, lo ve todo; quien no, solo si se le marca). **Los admins (y masters) ven siempre todo.** Se filtra en el backend en todas las consultas de activos y en lo que cuelga de ellos (404 si queda fuera, no 403); los IOCs, solo los que tienen algún avistamiento visible, y solo esos avistamientos (también al exportar). Un alta duplicada en un cliente no visible responde «ya está registrado» sin dar el cliente.
+- **Usuarios, más adelante:** MFA, SSO/LDAP, tokens de API para integraciones, limpieza periódica de sesiones caducadas (hoy se borran al hacer login) y retención del registro de auditoría.
 
 - **Errores abiertos de la revisión del 2026-10-20** (detalle, archivos y arreglo propuesto en [docs/REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md)). Al arreglar uno, quitarlo de aquí y marcarlo en ese documento.
   - **IPv6 en el sandbox:** la red `takedownhq-sandbox` no tiene IPv6, así que los dominios que solo tienen AAAA no se alcanzan y `liveness` los daría por «La web no responde». (Las URLs con una IPv6 como host ya quedan como «No se pudo comprobar».) Arreglarlo pasa por habilitar IPv6 en la red y añadir `ip6tables` al cortafuegos.
@@ -368,18 +384,23 @@ TakedownHQ/
 ├── backend/
 │   ├── app/
 │   │   ├── api/
+│   │   │   ├── deps.py        # current_user y require(Perm)
 │   │   │   └── v1/
 │   │   │       ├── endpoints/ # Un router por área (asset_bulk.py va antes que assets.py)
 │   │   │       └── router.py
 │   │   ├── core/
+│   │   │   ├── audit.py       # Middleware del registro de auditoría
 │   │   │   ├── config.py
 │   │   │   ├── database.py
-│   │   │   └── secrets.py     # Cifrado Fernet de secretos en la BD
+│   │   │   ├── permissions.py # Roles → permisos
+│   │   │   ├── secrets.py     # Cifrado Fernet de secretos en la BD
+│   │   │   └── security.py    # Contraseñas (argon2id) y tokens de sesión
 │   │   ├── models/            # Modelos ORM SQLAlchemy
 │   │   ├── schemas/           # Esquemas de validación Pydantic
 │   │   ├── services/          # Lógica de negocio
 │   │   ├── tools/             # Catálogo de herramientas (sin BD; no importa de services)
 │   │   ├── workers/           # Celery: tareas, runner de herramientas y planificador
+│   │   ├── cli.py             # ensure-master y reset-password
 │   │   └── main.py
 │   ├── alembic/
 │   ├── tests/                 # pytest (BD propia <POSTGRES_DB>_test)

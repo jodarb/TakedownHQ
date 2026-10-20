@@ -8,6 +8,7 @@ import { defang } from "@/lib/utils";
 import { iocsApi } from "@/services/iocs";
 import type { IocKey, IocSuggestion } from "@/types/iocs";
 
+import { useCan } from "../auth/authContext";
 import { ToolIcon } from "../tools/ToolIcon";
 import { IOC_DEFANG_TYPES, IOC_TYPE_LABELS, iocKey } from "./iocMeta";
 
@@ -32,6 +33,7 @@ export function IocSuggestionsCard({
   const [items, setItems] = useState<IocSuggestion[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const canWrite = useCan("ioc.write");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,20 +67,22 @@ export function IocSuggestionsCard({
         <CardTitle className="flex items-center gap-2 text-sm">
           <Sparkles className="size-4 text-muted-foreground" />
           IOCs propuestos ({items.length})
-          <Button
-            size="sm"
-            variant="outline"
-            className="ml-auto h-7"
-            disabled={busy !== null}
-            onClick={() => void accept(undefined, "all")}
-          >
-            {busy === "all" ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <CheckCheck className="size-3.5" />
-            )}
-            Marcar todos
-          </Button>
+          {canWrite && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="ml-auto h-7"
+              disabled={busy !== null}
+              onClick={() => void accept(undefined, "all")}
+            >
+              {busy === "all" ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <CheckCheck className="size-3.5" />
+              )}
+              Marcar todos
+            </Button>
+          )}
         </CardTitle>
         <p className="text-xs text-muted-foreground">
           Lo que han encontrado las herramientas y aún no es IOC. No se marca solo: elige qué marcar
@@ -107,20 +111,22 @@ export function IocSuggestionsCard({
                     </span>
                   </span>
                 </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 shrink-0"
-                  disabled={busy !== null}
-                  onClick={() => void accept([{ type: s.type, value: s.value }], key)}
-                >
-                  {busy === key ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Check className="size-3.5" />
-                  )}
-                  Marcar
-                </Button>
+                {canWrite && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 shrink-0"
+                    disabled={busy !== null}
+                    onClick={() => void accept([{ type: s.type, value: s.value }], key)}
+                  >
+                    {busy === key ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Check className="size-3.5" />
+                    )}
+                    Marcar
+                  </Button>
+                )}
               </li>
             );
           })}

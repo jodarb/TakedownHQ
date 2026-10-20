@@ -10,6 +10,7 @@ import type { TlsCertificate as Cert } from "@/types/webCaptures";
 
 import { settingsPath } from "../settings/settingsLinks";
 import { IocToggle } from "../iocs/IocMarks";
+import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -149,6 +150,7 @@ function Sibling({
     | { kind: "error"; msg: string }
   >({ kind: "idle" });
   const egress = useContext(DirectEgressContext);
+  const canWrite = useCan("asset.write");
 
   async function register() {
     setState({ kind: "busy" });
@@ -186,17 +188,19 @@ function Sibling({
           Registrado: ver activo
         </Link>
       ) : (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-6 px-1.5 text-[11px]"
-          onClick={() => void register()}
-          disabled={state.kind === "busy"}
-          title="Registrar como activo (con el mismo cliente)"
-        >
-          {state.kind === "busy" ? <Loader2 className="animate-spin" /> : <Plus />}
-          Activo
-        </Button>
+        canWrite && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-6 px-1.5 text-[11px]"
+            onClick={() => void register()}
+            disabled={state.kind === "busy"}
+            title="Registrar como activo (con el mismo cliente)"
+          >
+            {state.kind === "busy" ? <Loader2 className="animate-spin" /> : <Plus />}
+            Activo
+          </Button>
+        )
       )}
       {state.kind === "error" && (
         <span

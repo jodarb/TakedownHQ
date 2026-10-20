@@ -34,3 +34,8 @@ class Evidence(Base):
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Usuario que la subió (y su nombre en ese momento); nulos si la guardó una herramienta.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    actor_name: Mapped[str | None] = mapped_column(String(255), default=None)

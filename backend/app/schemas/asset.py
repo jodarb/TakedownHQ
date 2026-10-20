@@ -182,6 +182,8 @@ class AssetStatusChangeRead(BaseModel):
     to_value: str | None
     note: str | None
     changed_at: datetime
+    # Usuario que lo hizo (nombre en ese momento); nulo si fue una herramienta o es anterior.
+    actor_name: str | None = None
 
 
 class HostingEntry(BaseModel):

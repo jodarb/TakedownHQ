@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 from app.models.asset import Asset
 from app.models.ioc import Ioc, IocSighting
 from app.models.schedule import ScheduleStop
+from app.models.user import User
 from app.schemas.asset import AssetPatch, AssetStatusUpdate
 from app.schemas.bulk import BulkItem, BulkPatch, BulkPeriodic, BulkResult, BulkStatus
 from app.services import asset_service, evidence_service, schedule_service
@@ -33,7 +34,9 @@ async def _load(db: AsyncSession, ids: list[uuid.UUID]) -> tuple[list[Asset], li
     return [found[i] for i in wanted if i in found], [i for i in wanted if i not in found]
 
 
-async def change_status(db: AsyncSession, data: BulkStatus, allow_direct: bool) -> BulkResult:
+async def change_status(
+    db: AsyncSession, data: BulkStatus, allow_direct: bool, actor: User | None = None
+) -> BulkResult:
     assets, missing = await _load(db, data.ids)
     result = BulkResult(applied=0, missing=missing)
     update = AssetStatusUpdate(status=data.status, note=data.note)
@@ -41,7 +44,9 @@ async def change_status(db: AsyncSession, data: BulkStatus, allow_direct: bool) 
         if asset.status == data.status:
             result.skipped.append(BulkItem(id=asset.id, value=asset.value, detail="Ya estaba en ese estado"))
             continue
-        await asset_service.change_status(db, asset, update, allow_direct=allow_direct)
+        await asset_service.change_status(
+            db, asset, update, allow_direct=allow_direct, actor=actor
+        )
         result.applied += 1
     return result
 
@@ -68,7 +73,7 @@ async def set_periodic(db: AsyncSession, data: BulkPeriodic) -> BulkResult:
     return result
 
 
-async def patch(db: AsyncSession, data: BulkPatch) -> BulkResult:
+async def patch(db: AsyncSession, data: BulkPatch, actor: User | None = None) -> BulkResult:
     """Cliente y naturaleza (con su historial, como el PATCH de un activo) y nota añadida."""
     assets, missing = await _load(db, data.ids)
     result = BulkResult(applied=0, missing=missing)
@@ -90,7 +95,7 @@ async def patch(db: AsyncSession, data: BulkPatch) -> BulkResult:
             result.skipped.append(BulkItem(id=asset_id, value=value, detail="Sin cambios"))
             continue
         try:
-            await asset_service.patch_asset(db, asset, AssetPatch(**changes))
+            await asset_service.patch_asset(db, asset, AssetPatch(**changes), actor=actor)
         except (ConflictError, ValueError) as e:
             result.failed.append(BulkItem(id=asset_id, value=value, detail=str(e)))
             continue
@@ -99,14 +104,19 @@ async def patch(db: AsyncSession, data: BulkPatch) -> BulkResult:
 
 
 async def add_evidence(
-    db: AsyncSession, ids: list[uuid.UUID], file: UploadFile, title: str, note: str | None
+    db: AsyncSession,
+    ids: list[uuid.UUID],
+    file: UploadFile,
+    title: str,
+    note: str | None,
+    actor: User | None = None,
 ) -> BulkResult:
     """El mismo fichero como evidencia de cada activo (una copia por activo, con su hash)."""
     assets, missing = await _load(db, ids)
     result = BulkResult(applied=0, missing=missing)
     for asset in assets:
         await file.seek(0)
-        await evidence_service.create_evidence(db, asset.id, file, title, note)
+        await evidence_service.create_evidence(db, asset.id, file, title, note, actor=actor)
         result.applied += 1
     return result
 

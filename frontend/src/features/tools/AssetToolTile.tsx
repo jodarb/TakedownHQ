@@ -24,6 +24,7 @@ import { cn, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import type { ToolRead, ToolRun } from "@/types/tools";
 
+import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "./directEgress";
 import { ToolRunBadge } from "./ToolRunBadge";
 import { VpsMark } from "./VpsMark";
@@ -81,6 +82,8 @@ export function AssetToolTile({
   const [error, setError] = useState<string | null>(null);
   // Se conserva al cambiar de página para comparar los datos de distintas ejecuciones.
   const [showOutput, setShowOutput] = useState(false);
+  // Lanzar herramientas y cambiar periódicas: analistas y admins.
+  const canRun = useCan("tool.run");
   const busy = starting || activeRun;
   const { confirm: confirmDirect } = useContext(DirectEgressContext);
 
@@ -154,16 +157,18 @@ export function AssetToolTile({
               </div>
             )}
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!tool.config.enabled || busy || vpsBlocked(vps)}
-            title={vpsBlockedReason(vps)}
-            onClick={() => void execute()}
-          >
-            {busy ? <Loader2 className="animate-spin" /> : <Play />}
-            Ejecutar
-          </Button>
+          {canRun && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!tool.config.enabled || busy || vpsBlocked(vps)}
+              title={vpsBlockedReason(vps)}
+              onClick={() => void execute()}
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <Play />}
+              Ejecutar
+            </Button>
+          )}
         </div>
 
         {!tool.manual_only && !tool.manual_only_types.includes(assetType) && (
@@ -221,7 +226,10 @@ export function AssetToolTile({
                 <span className="font-mono text-xs">
                   {formatUtc(run.finished_at ?? run.created_at)}
                 </span>
-                <span className="text-xs text-muted-foreground">{TRIGGER_LABELS[run.trigger]}</span>
+                <span className="text-xs text-muted-foreground">
+                  {TRIGGER_LABELS[run.trigger]}
+                  {run.actor_name && <> · {run.actor_name}</>}
+                </span>
               </dd>
               <dt className="text-xs text-muted-foreground">Resultado</dt>
               <dd>
@@ -368,6 +376,7 @@ function SchedulePicker({
   const { confirm } = useContext(DirectEgressContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canRun = useCan("tool.run");
   const value =
     schedule?.source === "asset"
       ? schedule.interval_hours === null
@@ -424,7 +433,7 @@ function SchedulePicker({
     <div className="grid gap-1.5 rounded-md bg-muted/30 p-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground">Periodicidad en este activo</span>
-        <Select value={value} onValueChange={(v) => void apply(v)} disabled={busy}>
+        <Select value={value} onValueChange={(v) => void apply(v)} disabled={busy || !canRun}>
           <SelectTrigger className="h-7 w-52 text-xs" aria-label={`Periodicidad de ${tool.name}`}>
             <SelectValue />
           </SelectTrigger>
@@ -442,7 +451,7 @@ function SchedulePicker({
             </SelectItem>
           </SelectContent>
         </Select>
-        {schedule?.active && (
+        {canRun && schedule?.active && (
           <Button
             size="sm"
             variant="ghost"
@@ -454,7 +463,7 @@ function SchedulePicker({
             <TimerOff /> Apagar
           </Button>
         )}
-        {schedule?.stopped_at && schedule.interval_hours !== null && (
+        {canRun && schedule?.stopped_at && schedule.interval_hours !== null && (
           <Button
             size="sm"
             variant="ghost"

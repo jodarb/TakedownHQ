@@ -10,6 +10,7 @@ from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_property_change import AssetPropertyChange
 from app.models.schedule import ScheduleStop
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
+from app.models.user import User, actor_fields
 from app.schemas.tool import ToolConfigUpdate
 from app.services import schedule_service, web_capture_service
 from app.tools import TOOLS, Tool
@@ -204,13 +205,19 @@ async def dispatch(
 
 
 async def run_manually(
-    db: AsyncSession, asset: Asset, key: str, params: dict | None = None
+    db: AsyncSession,
+    asset: Asset,
+    key: str,
+    params: dict | None = None,
+    actor: User | None = None,
 ) -> ToolRun:
     tool = get_tool(key)
     if asset.type not in tool.asset_types:
         raise ToolNotApplicableError(f"{tool.name} no aplica a activos de tipo {asset.type.value}")
     stored = await _resolve_run_params(db, asset, key, params or {})
-    (run,) = await _create_runs(db, [(key, asset.id)], ToolTrigger.MANUAL, params=stored)
+    (run,) = await _create_runs(
+        db, [(key, asset.id)], ToolTrigger.MANUAL, params=stored, actor=actor
+    )
     return run
 
 
@@ -374,11 +381,14 @@ async def _create_runs(
     targets: list[tuple[str, uuid.UUID]],
     trigger: ToolTrigger,
     params: dict | None = None,
+    actor: User | None = None,
 ) -> list[ToolRun]:
     if not targets:
         return []
     runs = [
-        ToolRun(tool_key=key, asset_id=asset_id, trigger=trigger, params=params)
+        ToolRun(
+            tool_key=key, asset_id=asset_id, trigger=trigger, params=params, **actor_fields(actor)
+        )
         for key, asset_id in targets
     ]
     db.add_all(runs)

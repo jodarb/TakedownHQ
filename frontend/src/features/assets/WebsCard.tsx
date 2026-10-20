@@ -28,6 +28,7 @@ import { assetsApi } from "@/services/assets";
 import type { AssetType } from "@/types/assets";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
+import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 import { VpsMark } from "../tools/VpsMark";
 import {
@@ -458,6 +459,7 @@ function LaunchRoutes({
   const { confirm: confirmDirect } = useContext(DirectEgressContext);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canRun = useCan("tool.run");
   const busy = starting || running;
 
   async function launch() {
@@ -473,6 +475,8 @@ function LaunchRoutes({
       setStarting(false);
     }
   }
+
+  if (!canRun) return null;
 
   return (
     <span className="inline-flex items-center gap-2">
@@ -566,6 +570,7 @@ function RouteItem({
   const { confirm: confirmDirect } = useContext(DirectEgressContext);
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canRun = useCan("tool.run");
   const captured = Boolean(route.screenshot_url || route.analysis || route.tls);
 
   async function capture() {
@@ -611,20 +616,22 @@ function RouteItem({
           {error && <span className="text-xs text-destructive">{error}</span>}
         </div>
         {register && <span className="shrink-0 self-start">{register}</span>}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-7 shrink-0 self-start px-2 text-xs"
-          disabled={capturing || vpsBlocked(vps)}
-          onClick={() => void capture()}
-          title={
-            vpsBlockedReason(vps) ?? "Captura completa de esta ruta (pantallazo, phishing y TLS)"
-          }
-        >
-          {capturing ? <Loader2 className="animate-spin" /> : <Camera />}
-          {captured ? "Recapturar" : "Capturar"}
-        </Button>
+        {canRun && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 shrink-0 self-start px-2 text-xs"
+            disabled={capturing || vpsBlocked(vps)}
+            onClick={() => void capture()}
+            title={
+              vpsBlockedReason(vps) ?? "Captura completa de esta ruta (pantallazo, phishing y TLS)"
+            }
+          >
+            {capturing ? <Loader2 className="animate-spin" /> : <Camera />}
+            {captured ? "Recapturar" : "Capturar"}
+          </Button>
+        )}
       </div>
     </li>
   );
@@ -648,6 +655,7 @@ function RegisterUrl({
   const egress = useContext(DirectEgressContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canWrite = useCan("asset.write");
 
   if (existingId) {
     return (
@@ -660,6 +668,7 @@ function RegisterUrl({
       </Link>
     );
   }
+  if (!canWrite) return null;
 
   async function register() {
     setBusy(true);

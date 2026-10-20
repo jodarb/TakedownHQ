@@ -6,9 +6,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require
 from app.core.database import get_db
+from app.core.permissions import Perm, has_perm
 from app.models.asset import Asset
 from app.models.ioc import Ioc, IocType, Tlp
+from app.models.user import User
 from app.schemas.ioc import (
     ExportFormat,
     ExportTlp,
@@ -21,6 +24,9 @@ from app.schemas.ioc import (
 from app.services import ioc_export, ioc_service
 
 router = APIRouter()
+
+CAN_WRITE_USER = Depends(require(Perm.IOC_WRITE))
+CAN_WRITE = [CAN_WRITE_USER]
 
 
 async def _get_or_404(ioc_id: uuid.UUID, db: AsyncSession) -> Ioc:
@@ -113,7 +119,9 @@ async def export_iocs(
     )
 
 
-@router.post("", response_model=IocRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=IocRead, status_code=status.HTTP_201_CREATED, dependencies=CAN_WRITE
+)
 async def mark_ioc(data: IocCreate, db: AsyncSession = Depends(get_db)) -> IocRead:
     """Marca un valor como IOC (o reutiliza el existente) y anota el avistamiento en el activo."""
     if data.asset_id is not None and await db.get(Asset, data.asset_id) is None:
@@ -128,7 +136,7 @@ async def get_ioc(ioc_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> IocR
     return ioc_service.to_read(await _get_or_404(ioc_id, db))
 
 
-@router.patch("/{ioc_id}", response_model=IocRead)
+@router.patch("/{ioc_id}", response_model=IocRead, dependencies=CAN_WRITE)
 async def update_ioc(
     ioc_id: uuid.UUID, data: IocUpdate, db: AsyncSession = Depends(get_db)
 ) -> IocRead:
@@ -136,7 +144,11 @@ async def update_ioc(
     return ioc_service.to_read(await ioc_service.update(db, ioc, data))
 
 
-@router.delete("/{ioc_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{ioc_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require(Perm.IOC_DELETE))],
+)
 async def delete_ioc(ioc_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Response:
     await ioc_service.delete(db, await _get_or_404(ioc_id, db))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -144,8 +156,17 @@ async def delete_ioc(ioc_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> R
 
 @router.delete("/{ioc_id}/sightings/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def unmark_ioc(
-    ioc_id: uuid.UUID, asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    ioc_id: uuid.UUID,
+    asset_id: uuid.UUID,
+    user: User = CAN_WRITE_USER,
+    db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """Desmarca el IOC en un activo. Si se queda sin avistamientos, se borra."""
-    await ioc_service.unmark(db, ioc_id, asset_id)
+    """Desmarca el IOC en un activo. Si se queda sin avistamientos, se borra (solo con permiso de
+    borrar IOCs; si no, 403 y no se toca)."""
+    try:
+        await ioc_service.unmark(
+            db, ioc_id, asset_id, can_delete=has_perm(user, Perm.IOC_DELETE)
+        )
+    except ioc_service.LastSightingError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e)) from e
     return Response(status_code=status.HTTP_204_NO_CONTENT)

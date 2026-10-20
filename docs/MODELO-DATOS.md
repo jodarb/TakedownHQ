@@ -1,6 +1,6 @@
 # Modelo de datos
 
-PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0026`). Todas las fechas son `timestamptz` en UTC.
+PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0027`). Todas las fechas son `timestamptz` en UTC.
 
 ## Diagrama
 
@@ -21,6 +21,8 @@ erDiagram
     tool_runs ||--o{ ioc_sightings : origen
 ```
 
+`users` se relaciona con `user_sessions` (en cascada) y, sin cascada (`SET NULL`), con `audit_log` y con el autor (`actor_id`) de `asset_status_changes`, `evidence` y `tool_runs`; no se dibuja para no cargar el diagrama.
+
 `tool_configs`, `tool_wordlists`, `legit_domains`, `providers`, `app_settings` y `vps_connection` no tienen claves foráneas: se relacionan con las herramientas por `tool_key` (la clave del catálogo `TOOLS`, que vive en el código).
 
 Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que se quedan sin avistamientos los borra `bulk_service.delete_assets`.
@@ -33,7 +35,7 @@ Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que 
 |---|---|---|---|
 | `clients` | `id` (UUID) | `name`, `notes` | `name` único. No se borra si tiene activos |
 | `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, fechas (`detected_at`, `whois_created_at`, `created_at`) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
-| `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500) | — |
+| `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500), autor (`actor_id`, `actor_name`; nulos si fue una herramienta) | — |
 
 Propiedades de `assets` que escriben las herramientas:
 
@@ -51,7 +53,7 @@ Propiedades de `assets` que escriben las herramientas:
 | Tabla | Clave | Contenido |
 |---|---|---|
 | `tool_configs` | `tool_key` | `enabled`, `trigger_on_create`, `create_interval_hours`, `trigger_statuses`, `status_intervals` (estado → horas), `settings` (JSONB), `use_vps`, `allow_direct` |
-| `tool_runs` | `id` | `tool_key`, `asset_id`, `trigger` (`on_create`, `on_status_change`, `scheduled`, `manual`), `status` (`pending`, `running`, `success`, `failed`), `params`, `output`, `error` y fechas |
+| `tool_runs` | `id` | `tool_key`, `asset_id`, `trigger` (`on_create`, `on_status_change`, `scheduled`, `manual`), `status` (`pending`, `running`, `success`, `failed`), `params`, `output`, `error`, fechas y autor de las manuales (`actor_id`, `actor_name`) |
 | `asset_tool_schedules` | `id` | Periódica por `(asset_id, tool_key)` (única): `source` (`trigger` \| `asset`), `trigger`, `interval_hours` (nulo = desactivada), `next_run_at`, `started_at`, `allow_direct`, `stopped_at`, `stopped_reason` (`manual`, `closure`, `inactivity`) |
 | `asset_property_changes` | `id` | Log: `field` (`dns_records.MX`, `web.<host>`…), `old_value`, `new_value`, `tool_key`, `tool_run_id` |
 | `tool_wordlists` | `tool_key` | Diccionario editable: `filename`, `content`, `line_count` |
@@ -62,9 +64,17 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
-| `evidence` | `id` | `title`, `note`, `filename` (solo para mostrar), `content_type`, `size`, `sha256`, `storage_path` (`<activo>/<evidencia>`), `tool_key` y `tool_run_id` si la guardó una herramienta | — |
+| `evidence` | `id` | `title`, `note`, `filename` (solo para mostrar), `content_type`, `size`, `sha256`, `storage_path` (`<activo>/<evidencia>`), `tool_key` y `tool_run_id` si la guardó una herramienta; autor (`actor_id`, `actor_name`) si la subió un usuario | — |
 | `iocs` | `id` | `type` (texto), `value` normalizado, `tlp` (`clear`, `green`, `amber`, `red`), `confidence`, `tags`, `notes`, `shareable`, `first_seen`, `last_seen` | Único `(type, value)` |
 | `ioc_sightings` | `id` | Aparición en un activo: `source` (`manual` o clave de herramienta), `tool_run_id`, `context`, primera y última vez | Único `(ioc_id, asset_id)` |
+
+### Usuarios y auditoría
+
+| Tabla | Clave | Contenido | Restricciones |
+|---|---|---|---|
+| `users` | `id` | `username` (minúsculas), `display_name`, `role` (texto: `reader`, `analyst`, `admin`, `master`), `extra_permissions` (JSONB), `password_hash` (argon2id), `is_active`, `must_change_password`, `failed_logins`, `locked_until`, `last_login_at`, `password_changed_at`, `created_by_id` | `username` único. No se borran: se desactivan |
+| `user_sessions` | `id` | `user_id`, `token_hash` (SHA-256 del token de la cookie), `created_at`, `last_seen_at`, `expires_at`, `ip`, `user_agent` | `token_hash` único |
+| `audit_log` | `id` | `at`, `user_id`, `username` (en ese momento o el intentado), `action` (endpoint), `method`, `path`, `status_code`, `ip`, `detail` (JSONB: parámetros de ruta y query, y lo que añada el endpoint; nunca el cuerpo) | Solo se añaden filas |
 
 ### Configuración y catálogo
 
@@ -81,6 +91,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `AssetType` | `domain`, `url` (habilitados); `ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other` (ocultos) |
 | `AssetStatus` | `detected` → `confirmed` → `requested` → `taken_down`; ramas `rejected`, `reactivated`, `discarded`. Transiciones libres |
 | `AssetNature` | `malicious_registration`, `compromised`, `platform_abuse` (o sin fijar) |
+| `UserRole` | `reader`, `analyst`, `admin`, `master` (texto: se añaden sin migración) |
 | `IocType` | `domain`, `url`, `ip`, `email`, `hash_sha256`, `telegram_bot`, `telegram_chat`, `webhook`, `wallet`, `phone`, `other` (texto: se añaden sin migración) |
 
 ## Migraciones

@@ -136,7 +136,15 @@ El principio es: **nada toca al objetivo por la IP del servidor sin permiso expr
 | Evidencias | Se sirven siempre como adjunto `application/octet-stream` con `nosniff` y `CSP: sandbox` |
 | Datos en la UI | Dominios y URLs maliciosos siempre *defanged* y nunca como enlaces |
 
-**Lo que no hay:** autenticación de usuarios. El acceso se protege por fuera, con una VPN o un proxy inverso con autenticación (ver [Antes de instalar](../README.md#antes-de-instalar) en el README).
+## Usuarios y permisos
+
+- **Autenticación local** (sin MFA de momento): usuario y contraseña (argon2id, mínimo 12 caracteres). El login abre una sesión en `user_sessions` y pone una cookie HttpOnly y `SameSite=Strict` con un token aleatorio, del que la BD solo guarda el SHA-256. La sesión caduca tras 8 h sin actividad o a los 7 días (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). Desactivar un usuario, cambiarle la contraseña o resetearla cierra sus sesiones al momento. Tras 5 fallos seguidos, el usuario queda bloqueado 15 minutos.
+- **Roles** (`core/permissions.py`): lector (solo lee y exporta IOCs), analista (activos, herramientas, IOCs y proveedores, sin borrar ni configurar), admin (además clientes, borrados, configuración, usuarios y auditoría) y master (como admin y, además, gestiona a otros masters). Los endpoints comprueban **permisos**, no roles (`api/deps.require`). Algunos permisos se pueden dar uno a uno: hoy, «borrar IOCs» a un analista.
+- **Master inicial:** en cada arranque del backend, `python -m app.cli ensure-master` lo crea si no hay ningún master activo (`MASTER_USERNAME`, `MASTER_PASSWORD`; sin contraseña, genera una y la muestra una vez en el log). Siempre hay que cambiarla al entrar. Recuperación: `python -m app.cli reset-password <usuario> [--master]`.
+- **Auditoría** (`core/audit.py`, tabla `audit_log`): un middleware anota cada petición que modifica algo (también las rechazadas), los logins (también los fallidos) y las exportaciones de IOCs y descargas de evidencias. Además, el historial del activo, las evidencias y las ejecuciones manuales guardan su autor.
+- **Pendiente (fase B):** visibilidad por cliente (todos, o una selección que puede incluir «sin cliente»).
+
+**Lo que sigue haciendo falta por fuera:** HTTPS (la cookie de sesión es `Secure`) y no publicar Postgres ni Redis. Ver [Antes de instalar](../README.md#antes-de-instalar) en el README.
 
 ## Almacenamiento
 

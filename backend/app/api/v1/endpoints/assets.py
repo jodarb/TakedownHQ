@@ -3,9 +3,12 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require
 from app.core.database import get_db
+from app.core.permissions import Perm
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.schedule import ScheduleStop
+from app.models.user import User
 from app.schemas.asset import (
     AssetCreate,
     AssetDomainLink,
@@ -36,6 +39,11 @@ from app.services import (
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
+
+CAN_WRITE = Depends(require(Perm.ASSET_WRITE))
+CAN_RUN = Depends(require(Perm.TOOL_RUN))
+CAN_RUN_DEP = [CAN_RUN]
+CAN_MARK_IOC = [Depends(require(Perm.IOC_WRITE))]
 
 
 def _capture_read(capture: object, legit: list[str]) -> WebCaptureRead:
@@ -102,10 +110,13 @@ ALLOW_DIRECT = Query(
 
 @router.post("", response_model=AssetRead, status_code=status.HTTP_201_CREATED)
 async def create_asset(
-    data: AssetCreate, allow_direct: bool = ALLOW_DIRECT, db: AsyncSession = Depends(get_db)
+    data: AssetCreate,
+    allow_direct: bool = ALLOW_DIRECT,
+    user: User = CAN_WRITE,
+    db: AsyncSession = Depends(get_db),
 ) -> AssetRead:
     try:
-        asset = await asset_service.create_asset(db, data, allow_direct=allow_direct)
+        asset = await asset_service.create_asset(db, data, allow_direct=allow_direct, actor=user)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
@@ -118,14 +129,17 @@ async def get_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> 
 
 @router.patch("/{asset_id}", response_model=AssetRead)
 async def patch_asset(
-    asset_id: uuid.UUID, data: AssetPatch, db: AsyncSession = Depends(get_db)
+    asset_id: uuid.UUID,
+    data: AssetPatch,
+    user: User = CAN_WRITE,
+    db: AsyncSession = Depends(get_db),
 ) -> AssetRead:
     """Cambia el cliente, la naturaleza, las notas o la fecha de detección (solo los campos
     enviados). El resto de propiedades no se editan: el estado tiene su endpoint y las demás las
     rellenan herramientas."""
     asset = await _get_asset_or_404(asset_id, db)
     try:
-        asset = await asset_service.patch_asset(db, asset, data)
+        asset = await asset_service.patch_asset(db, asset, data, actor=user)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
@@ -136,17 +150,24 @@ async def change_asset_status(
     asset_id: uuid.UUID,
     data: AssetStatusUpdate,
     allow_direct: bool = ALLOW_DIRECT,
+    user: User = CAN_WRITE,
     db: AsyncSession = Depends(get_db),
 ) -> AssetRead:
     asset = await _get_asset_or_404(asset_id, db)
     try:
-        asset = await asset_service.change_status(db, asset, data, allow_direct=allow_direct)
+        asset = await asset_service.change_status(
+            db, asset, data, allow_direct=allow_direct, actor=user
+        )
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
 
 
-@router.put("/{asset_id}/schedules/{tool_key}", response_model=AssetRead)
+@router.put(
+    "/{asset_id}/schedules/{tool_key}",
+    response_model=AssetRead,
+    dependencies=CAN_RUN_DEP,
+)
 async def set_asset_schedule(
     asset_id: uuid.UUID,
     tool_key: str,
@@ -177,7 +198,11 @@ async def set_asset_schedule(
     return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
 
 
-@router.post("/{asset_id}/schedules/stop", response_model=AssetRead)
+@router.post(
+    "/{asset_id}/schedules/stop",
+    response_model=AssetRead,
+    dependencies=CAN_RUN_DEP,
+)
 async def stop_asset_schedules(
     asset_id: uuid.UUID, data: AssetSchedulesStop, db: AsyncSession = Depends(get_db)
 ) -> AssetRead:
@@ -190,7 +215,11 @@ async def stop_asset_schedules(
     return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
 
 
-@router.post("/{asset_id}/schedules/resume", response_model=AssetRead)
+@router.post(
+    "/{asset_id}/schedules/resume",
+    response_model=AssetRead,
+    dependencies=CAN_RUN_DEP,
+)
 async def resume_asset_schedules(
     asset_id: uuid.UUID, data: AssetSchedulesResume, db: AsyncSession = Depends(get_db)
 ) -> AssetRead:
@@ -300,6 +329,7 @@ async def run_asset_tool(
     asset_id: uuid.UUID,
     tool_key: str,
     data: ToolRunCreate | None = None,
+    user: User = CAN_RUN,
     db: AsyncSession = Depends(get_db),
 ) -> ToolRunRead:
     """Lanza manualmente una herramienta sobre el activo (se ejecuta en el worker). Algunas
@@ -307,7 +337,7 @@ async def run_asset_tool(
     asset = await _get_asset_or_404(asset_id, db)
     try:
         run = await tool_service.run_manually(
-            db, asset, tool_key, data.params if data else None
+            db, asset, tool_key, data.params if data else None, actor=user
         )
     except tool_service.ToolNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
@@ -362,6 +392,7 @@ async def upload_asset_evidence(
     file: UploadFile = File(...),
     title: str = Form(..., min_length=1, max_length=EVIDENCE_TITLE_MAX),
     note: str | None = Form(default=None, max_length=EVIDENCE_NOTE_MAX),
+    user: User = CAN_WRITE,
     db: AsyncSession = Depends(get_db),
 ) -> EvidenceRead:
     """Sube un fichero de evidencia (multipart) con título y nota opcional."""
@@ -371,7 +402,9 @@ async def upload_asset_evidence(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="El título es obligatorio"
         )
     try:
-        evidence = await evidence_service.create_evidence(db, asset_id, file, title, note)
+        evidence = await evidence_service.create_evidence(
+            db, asset_id, file, title, note, actor=user
+        )
     except evidence_service.EvidenceTooLargeError as e:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(e)
@@ -390,7 +423,11 @@ async def list_ioc_suggestions(
     return await ioc_suggestion_service.suggestions(db, asset)
 
 
-@router.post("/{asset_id}/ioc-suggestions/accept", response_model=IocSuggestionAcceptResult)
+@router.post(
+    "/{asset_id}/ioc-suggestions/accept",
+    response_model=IocSuggestionAcceptResult,
+    dependencies=CAN_MARK_IOC,
+)
 async def accept_ioc_suggestions(
     asset_id: uuid.UUID, data: IocSuggestionAccept, db: AsyncSession = Depends(get_db)
 ) -> IocSuggestionAcceptResult:

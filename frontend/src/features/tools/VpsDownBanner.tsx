@@ -7,6 +7,7 @@ import { toolsApi } from "@/services/tools";
 import { vpsApi } from "@/services/vps";
 import type { ToolRead } from "@/types/tools";
 
+import { useCan } from "../auth/authContext";
 import { settingsPath } from "../settings/settingsLinks";
 
 /** Cada cuánto se comprueba el VPS (la misma comprobación que hace el worker antes de ejecutar). */
@@ -47,6 +48,8 @@ export function VpsDownBanner() {
   const [dismissed, setDismissed] = useState<string | null>(readDismissed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Desactivar herramientas es cambiar la configuración: solo admins. El resto solo ve el aviso.
+  const canManage = useCan("settings.manage");
 
   const check = useCallback(async () => {
     try {
@@ -127,26 +130,34 @@ export function VpsDownBanner() {
       <p className="min-w-0 flex-1">
         <span className="font-medium">{problem.reason}</span>{" "}
         {one ? `${names} sale` : `${names} salen`} por él: mientras tanto sus ejecuciones fallarán
-        (nunca salen por la IP del servidor). ¿{one ? "Desactivarla" : "Desactivarlas"} hasta
-        revisarlo?{" "}
-        <Link to={settingsPath("vps")} className="font-medium text-primary hover:underline">
-          Revisar el VPS
-        </Link>
+        (nunca salen por la IP del servidor).{" "}
+        {canManage ? (
+          <>
+            ¿{one ? "Desactivarla" : "Desactivarlas"} hasta revisarlo?{" "}
+            <Link to={settingsPath("vps")} className="font-medium text-primary hover:underline">
+              Revisar el VPS
+            </Link>
+          </>
+        ) : (
+          "Avisa a un admin para que lo revise."
+        )}
         {error && <span className="block text-destructive">{error}</span>}
       </p>
       <div className="flex shrink-0 gap-2">
         <Button size="sm" variant="outline" onClick={keep} disabled={busy}>
-          {one ? "Mantenerla" : "Mantenerlas"}
+          {canManage ? (one ? "Mantenerla" : "Mantenerlas") : "Entendido"}
         </Button>
-        <Button
-          size="sm"
-          className="bg-warning text-black hover:bg-warning/90"
-          onClick={() => void disable()}
-          disabled={busy}
-        >
-          {busy && <Loader2 className="animate-spin" />}
-          {one ? "Desactivarla" : "Desactivarlas"}
-        </Button>
+        {canManage && (
+          <Button
+            size="sm"
+            className="bg-warning text-black hover:bg-warning/90"
+            onClick={() => void disable()}
+            disabled={busy}
+          >
+            {busy && <Loader2 className="animate-spin" />}
+            {one ? "Desactivarla" : "Desactivarlas"}
+          </Button>
+        )}
       </div>
     </div>
   );

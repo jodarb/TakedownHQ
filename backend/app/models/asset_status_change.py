@@ -47,5 +47,11 @@ class AssetStatusChange(Base):
     changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Quién lo hizo: el usuario (y su nombre en ese momento); nulos si lo hizo una herramienta o
+    # es anterior a los usuarios.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    actor_name: Mapped[str | None] = mapped_column(String(255), default=None)
 
     asset: Mapped["Asset"] = relationship(back_populates="status_changes")

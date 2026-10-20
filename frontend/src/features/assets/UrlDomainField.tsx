@@ -8,6 +8,7 @@ import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
 import type { AssetDomainLink, DomainCandidate } from "@/types/assets";
 
+import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 
 /**
@@ -79,6 +80,7 @@ function DomainRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const egress = useContext(DirectEgressContext);
+  const canWrite = useCan("asset.write");
 
   async function register() {
     setBusy(true);
@@ -124,17 +126,19 @@ function DomainRow({
           Ver activo <ArrowRight className="size-3" />
         </Link>
       ) : (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-6 px-1.5 text-[11px]"
-          onClick={() => void register()}
-          disabled={busy}
-          title="Registrar como activo de tipo dominio (con el mismo cliente que la URL)"
-        >
-          {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-          Activo
-        </Button>
+        canWrite && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-6 px-1.5 text-[11px]"
+            onClick={() => void register()}
+            disabled={busy}
+            title="Registrar como activo de tipo dominio (con el mismo cliente que la URL)"
+          >
+            {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+            Activo
+          </Button>
+        )
       )}
       {error && <span className="text-xs text-destructive">{error}</span>}
     </span>

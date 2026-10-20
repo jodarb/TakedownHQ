@@ -40,6 +40,23 @@ class Settings(BaseSettings):
     # por comas para rotarlas: cifra con la primera. Ver app/core/secrets.py.
     secrets_encryption_key: str | None = None
 
+    # Usuario master que se crea en el despliegue (`python -m app.cli ensure-master`) si no hay
+    # ninguno. Sin contraseña, se genera una y se muestra una vez en el log. Siempre hay que
+    # cambiarla al entrar por primera vez.
+    master_username: str = "master"
+    master_password: str | None = None
+
+    # Sesiones: caducan tras N horas sin actividad y, como mucho, a los N días del login.
+    session_idle_hours: int = 8
+    session_max_days: int = 7
+    session_cookie_name: str = "tdhq_session"
+    # Cookie solo por HTTPS. Los navegadores la aceptan también en http://localhost; ponerlo a
+    # false solo si se entra por HTTP a otra dirección (p. ej. la IP del servidor en una LAN).
+    session_cookie_secure: bool = True
+    # Bloqueo tras N logins fallidos seguidos, durante M minutos.
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+
     @property
     def database_url(self) -> str:
         return (

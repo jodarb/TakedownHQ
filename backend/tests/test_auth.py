@@ -1,0 +1,267 @@
+"""Autenticación, permisos por rol, gestión de usuarios y auditoría, a través de la API (con la BD
+de pruebas: `get_db` se sustituye por la fixture `db`)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+
+from app.core import security
+from app.core.config import settings
+from app.core.database import get_db
+from app.main import app
+from app.models.asset import Asset, AssetStatus, AssetType
+from app.models.asset_status_change import AssetStatusChange
+from app.models.audit import AuditEvent
+from app.models.ioc import Ioc, IocSighting
+from app.models.user import User, UserRole
+from app.schemas.asset import AssetStatusUpdate
+from app.services import asset_service, tool_service, user_service
+
+PASSWORD = "contraseña-de-prueba"
+
+
+@pytest.fixture(autouse=True)
+def no_queue(monkeypatch):
+    monkeypatch.setattr(tool_service.celery_app, "send_task", lambda *a, **kw: None)
+
+
+@pytest.fixture
+async def api(db) -> AsyncIterator[None]:
+    async def override() -> AsyncIterator:
+        yield db
+
+    app.dependency_overrides[get_db] = override
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def client() -> AsyncClient:
+    # https: la cookie de sesión es `Secure`.
+    return AsyncClient(transport=ASGITransport(app=app), base_url="https://test")
+
+
+async def add_user(db, username: str, role: UserRole, **fields) -> User:
+    fields.setdefault("must_change_password", False)
+    user = User(
+        username=username,
+        role=role.value,
+        password_hash=security.hash_password(PASSWORD),
+        **fields,
+    )
+    db.add(user)
+    await db.commit()
+    return user
+
+
+@asynccontextmanager
+async def login(username: str) -> AsyncIterator[AsyncClient]:
+    async with client() as c:
+        res = await c.post("/api/v1/auth/login", json={"username": username, "password": PASSWORD})
+        assert res.status_code == 200, res.text
+        yield c
+
+
+async def test_sin_sesion_401_y_health_abierto(api):
+    async with client() as c:
+        assert (await c.get("/api/v1/assets")).status_code == 401
+        assert (await c.get("/api/v1/health")).status_code == 200
+
+
+async def test_login_correcto_e_incorrecto(api, db):
+    await add_user(db, "ana", UserRole.READER)
+    async with client() as c:
+        bad = await c.post("/api/v1/auth/login", json={"username": "ana", "password": "x"})
+        assert bad.status_code == 401
+        nobody = await c.post("/api/v1/auth/login", json={"username": "nadie", "password": "x"})
+        assert nobody.json()["detail"] == bad.json()["detail"]
+    async with login("ANA") as c:  # el usuario no distingue mayúsculas
+        me = (await c.get("/api/v1/auth/me")).json()
+        assert me["role"] == "reader" and me["permissions"] == []
+        assert (await c.post("/api/v1/auth/logout")).status_code == 204
+        assert (await c.get("/api/v1/auth/me")).status_code == 401
+
+
+async def test_bloqueo_tras_fallos(api, db, monkeypatch):
+    monkeypatch.setattr(settings, "login_max_failures", 3)
+    await add_user(db, "ana", UserRole.READER)
+    async with client() as c:
+        for _ in range(3):
+            await c.post("/api/v1/auth/login", json={"username": "ana", "password": "mal"})
+        res = await c.post("/api/v1/auth/login", json={"username": "ana", "password": PASSWORD})
+        assert res.status_code == 401 and "bloqueado" in res.json()["detail"]
+
+
+async def test_desactivado_no_entra(api, db):
+    await add_user(db, "ana", UserRole.READER, is_active=False)
+    async with client() as c:
+        res = await c.post("/api/v1/auth/login", json={"username": "ana", "password": PASSWORD})
+        assert res.status_code == 401
+
+
+async def test_contrasena_temporal_obliga_a_cambiarla(api, db):
+    await add_user(db, "ana", UserRole.ANALYST, must_change_password=True)
+    async with login("ana") as c:
+        assert (await c.get("/api/v1/assets")).status_code == 403
+        corta = await c.post(
+            "/api/v1/auth/password",
+            json={"current_password": PASSWORD, "new_password": "corta"},
+        )
+        assert corta.status_code == 422
+        ok = await c.post(
+            "/api/v1/auth/password",
+            json={"current_password": PASSWORD, "new_password": "otra-contraseña-larga"},
+        )
+        assert ok.status_code == 200 and ok.json()["must_change_password"] is False
+        assert (await c.get("/api/v1/assets")).status_code == 200
+
+
+async def test_permisos_por_rol(api, db):
+    await add_user(db, "lector", UserRole.READER)
+    await add_user(db, "analista", UserRole.ANALYST)
+    await add_user(db, "admin", UserRole.ADMIN)
+    provider = {"name": "Proveedor X", "kinds": ["hosting"]}
+
+    async with login("lector") as c:
+        assert (await c.get("/api/v1/providers")).status_code == 200
+        assert (await c.get("/api/v1/iocs/export/summary")).status_code == 200
+        assert (await c.post("/api/v1/providers", json=provider)).status_code == 403
+        assert (await c.post("/api/v1/clients", json={"name": "C"})).status_code == 403
+
+    async with login("analista") as c:
+        res = await c.post("/api/v1/providers", json=provider)
+        assert res.status_code == 201
+        provider_id = res.json()["id"]
+        assert (await c.delete(f"/api/v1/providers/{provider_id}")).status_code == 403
+        assert (await c.post("/api/v1/clients", json={"name": "C"})).status_code == 403
+        assert (await c.put("/api/v1/settings", json={})).status_code == 403
+        assert (await c.post("/api/v1/assets/bulk/delete", json={"ids": []})).status_code == 403
+        assert (await c.get("/api/v1/users")).status_code == 403
+
+    async with login("admin") as c:
+        assert (await c.delete(f"/api/v1/providers/{provider_id}")).status_code == 204
+        assert (await c.post("/api/v1/clients", json={"name": "C"})).status_code == 201
+        assert (await c.get("/api/v1/audit")).status_code == 200
+
+
+async def _ioc_with_sightings(db, count: int) -> Ioc:
+    ioc = Ioc(type="domain", value="malo.example")
+    db.add(ioc)
+    for i in range(count):
+        asset = Asset(type=AssetType.DOMAIN, value=f"a{i}.example")
+        db.add(asset)
+        await db.flush()
+        db.add(IocSighting(ioc=ioc, asset_id=asset.id, source="manual"))
+    await db.commit()
+    return ioc
+
+
+async def test_borrar_iocs_solo_con_permiso(api, db):
+    await add_user(db, "analista", UserRole.ANALYST)
+    await add_user(db, "borrador", UserRole.ANALYST, extra_permissions=["ioc.delete"])
+    ioc_id = (await _ioc_with_sightings(db, 2)).id
+    sightings = (
+        await db.execute(select(IocSighting.asset_id).where(IocSighting.ioc_id == ioc_id))
+    ).scalars().all()
+
+    async with login("analista") as c:
+        assert (await c.delete(f"/api/v1/iocs/{ioc_id}")).status_code == 403
+        # Quitar un avistamiento que no es el último, sí; el último borraría el IOC: no.
+        first, last = sightings
+        assert (await c.delete(f"/api/v1/iocs/{ioc_id}/sightings/{first}")).status_code == 204
+        res = await c.delete(f"/api/v1/iocs/{ioc_id}/sightings/{last}")
+        assert res.status_code == 403
+    assert await db.get(Ioc, ioc_id) is not None
+
+    async with login("borrador") as c:
+        assert (await c.delete(f"/api/v1/iocs/{ioc_id}")).status_code == 204
+
+
+async def test_reglas_entre_admins_y_masters(api, db):
+    master = await add_user(db, "master", UserRole.MASTER)
+    admin = await add_user(db, "admin", UserRole.ADMIN)
+    new = {"username": "nuevo", "password": "una-contraseña-larga"}
+
+    async with login("admin") as c:
+        assert (await c.post("/api/v1/users", json={**new, "role": "master"})).status_code == 403
+        res = await c.post("/api/v1/users", json={**new, "role": "admin"})
+        assert res.status_code == 201 and res.json()["must_change_password"] is True
+        assert (await c.patch(f"/api/v1/users/{master.id}", json={"display_name": "X"})).status_code == 403
+        assert (await c.patch(f"/api/v1/users/{admin.id}", json={"role": "reader"})).status_code == 403
+        # Permisos adicionales: solo los que admite el rol.
+        res = await c.post(
+            "/api/v1/users",
+            json={**new, "username": "lector2", "role": "reader", "extra_permissions": ["ioc.delete"]},
+        )
+        assert res.status_code == 422
+
+    async with login("master") as c:
+        res = await c.post("/api/v1/users", json={**new, "username": "master2", "role": "master"})
+        assert res.status_code == 201
+        # El último master activo no se puede quitar; con otro, sí.
+        assert (await c.patch(f"/api/v1/users/{master.id}", json={"is_active": False})).status_code == 403
+        master2 = res.json()["id"]
+        assert (await c.patch(f"/api/v1/users/{master2}", json={"is_active": False})).status_code == 200
+
+
+async def test_ultimo_master(db):
+    master = await add_user(db, "master", UserRole.MASTER)
+    other = await add_user(db, "otro", UserRole.MASTER)
+    from app.schemas.user import UserUpdate
+
+    await user_service.update_user(db, other, master, UserUpdate(is_active=False))
+    with pytest.raises(user_service.UserValidationError):
+        await user_service.update_user(db, master, other, UserUpdate(role=UserRole.ADMIN))
+
+
+async def test_desactivar_cierra_sus_sesiones(api, db):
+    await add_user(db, "admin", UserRole.ADMIN)
+    ana = await add_user(db, "ana", UserRole.ANALYST)
+    async with login("ana") as ana_client, login("admin") as admin_client:
+        assert (await ana_client.get("/api/v1/assets")).status_code == 200
+        res = await admin_client.patch(f"/api/v1/users/{ana.id}", json={"is_active": False})
+        assert res.status_code == 200
+        assert (await ana_client.get("/api/v1/assets")).status_code == 401
+
+
+async def test_auditoria(api, db):
+    await add_user(db, "analista", UserRole.ANALYST)
+    async with client() as c:
+        await c.post("/api/v1/auth/login", json={"username": "analista", "password": "mal"})
+    async with login("analista") as c:
+        await c.post("/api/v1/clients", json={"name": "C"})  # 403
+        await c.get("/api/v1/assets")  # las lecturas normales no se anotan
+    events = (await db.execute(select(AuditEvent).order_by(AuditEvent.at))).scalars().all()
+    assert [(e.action, e.username, e.status_code) for e in events] == [
+        ("login", "analista", 401),
+        ("login", "analista", 200),
+        ("create_client", "analista", 403),
+    ]
+
+
+async def test_autor_en_el_historial(db):
+    user = await add_user(db, "ana", UserRole.ANALYST, display_name="Ana Pérez")
+    asset = Asset(type=AssetType.DOMAIN, value="x.example")
+    db.add(asset)
+    await db.commit()
+    await asset_service.change_status(
+        db, asset, AssetStatusUpdate(status=AssetStatus.CONFIRMED), actor=user
+    )
+    change = (await db.execute(select(AssetStatusChange))).scalar_one()
+    assert (change.actor_id, change.actor_name) == (user.id, "Ana Pérez")
+
+
+async def test_master_inicial(db, monkeypatch):
+    monkeypatch.setattr(settings, "master_username", "jefe")
+    monkeypatch.setattr(settings, "master_password", None)
+    username, generated = await user_service.ensure_master(db)
+    assert username == "jefe" and generated
+    user = (await db.execute(select(User))).scalar_one()
+    assert user.role == "master" and user.must_change_password
+    assert security.verify_password(user.password_hash, generated)
+    # Idempotente: con un master activo no hace nada.
+    assert await user_service.ensure_master(db) is None

@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require
 from app.core.database import get_db
+from app.core.permissions import Perm
 from app.models.tool import ToolConfig, ToolWordlist
 from app.schemas.tool import (
     ToolConfigRead,
@@ -14,6 +16,8 @@ from app.services import tool_service
 from app.tools import TOOLS, Tool
 
 router = APIRouter()
+
+CAN_MANAGE = [Depends(require(Perm.SETTINGS_MANAGE))]
 
 WORDLIST_PREVIEW = 40
 
@@ -67,7 +71,7 @@ async def list_tools(db: AsyncSession = Depends(get_db)) -> list[ToolRead]:
     return [_read(tool, configs[key]) for key, tool in TOOLS.items()]
 
 
-@router.put("/{tool_key}/config", response_model=ToolRead)
+@router.put("/{tool_key}/config", response_model=ToolRead, dependencies=CAN_MANAGE)
 async def update_tool_config(
     tool_key: str, data: ToolConfigUpdate, db: AsyncSession = Depends(get_db)
 ) -> ToolRead:
@@ -92,7 +96,7 @@ async def get_tool_wordlist(
     return _wordlist_read(wordlist) if wordlist else None
 
 
-@router.put("/{tool_key}/wordlist", response_model=ToolWordlistRead)
+@router.put("/{tool_key}/wordlist", response_model=ToolWordlistRead, dependencies=CAN_MANAGE)
 async def put_tool_wordlist(
     tool_key: str, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
 ) -> ToolWordlistRead:

@@ -7,14 +7,24 @@ import { Textarea } from "@/components/ui/textarea";
 interface InlineNotesProps {
   notes: string | null;
   onSave: (notes: string | null) => Promise<void>;
+  /** Sin permiso para editarlas: solo se muestran. */
+  readOnly?: boolean;
 }
 
 /** Notas del activo: siempre visibles (aunque estén vacías) y editables al pulsarlas. */
-export function InlineNotes({ notes, onSave }: InlineNotesProps) {
+export function InlineNotes({ notes, onSave, readOnly = false }: InlineNotesProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (readOnly) {
+    return notes ? (
+      <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{notes}</p>
+    ) : (
+      <p className="text-sm text-muted-foreground italic">Sin notas</p>
+    );
+  }
 
   function start() {
     setDraft(notes ?? "");

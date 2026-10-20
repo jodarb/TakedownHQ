@@ -32,6 +32,7 @@ import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
 import type { Ioc } from "@/types/iocs";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
+import { useCan } from "../auth/authContext";
 import { AssetIocsCard } from "../iocs/AssetIocsCard";
 import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
 import { IocSuggestionsCard } from "../iocs/IocSuggestionsCard";
@@ -92,6 +93,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const [webHostsError, setWebHostsError] = useState<string | null>(null);
   // Dominios dados de alta desde una URL: cambian sus vías de takedown (las del dominio).
   const [domainsVersion, setDomainsVersion] = useState(0);
+  // Sin permiso (lector), cliente, naturaleza, notas, fechas y estado solo se muestran.
+  const canWrite = useCan("asset.write");
 
   useEffect(() => {
     let cancelled = false;
@@ -337,6 +340,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                   searchPlaceholder="Buscar cliente…"
                   emptyText="Ningún cliente coincide."
                   ariaLabel="Cambiar cliente"
+                  readOnly={!canWrite}
                 >
                   <span className="flex items-center gap-1.5">
                     <Building2 className="size-4 shrink-0 text-muted-foreground" />
@@ -360,6 +364,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                   }
                   searchPlaceholder="Buscar naturaleza…"
                   ariaLabel="Cambiar naturaleza"
+                  readOnly={!canWrite}
                 >
                   <span className="flex items-center gap-1.5">
                     <Fingerprint className="size-4 shrink-0 text-muted-foreground" />
@@ -374,7 +379,11 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               {patchError && <p className="text-sm text-destructive">{patchError}</p>}
               {/* Notas: siempre visibles, aunque estén vacías; se editan al pulsarlas. */}
               <div className="max-w-3xl">
-                <InlineNotes notes={asset.notes} onSave={(notes) => patchAsset({ notes })} />
+                <InlineNotes
+                  notes={asset.notes}
+                  onSave={(notes) => patchAsset({ notes })}
+                  readOnly={!canWrite}
+                />
               </div>
             </header>
 
@@ -385,9 +394,15 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               </CardHeader>
               <CardContent className="grid gap-3">
                 {asset.status_suggestion && (
-                  <StatusSuggestion asset={asset} onChanged={onUpdated} />
+                  <StatusSuggestion asset={asset} onChanged={onUpdated} readOnly={!canWrite} />
                 )}
-                <StatusChangeForm key={asset.status} asset={asset} onChanged={onUpdated} />
+                {canWrite ? (
+                  <StatusChangeForm key={asset.status} asset={asset} onChanged={onUpdated} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Tu rol (lector) no puede cambiar el estado.
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -613,6 +628,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           iso={asset.detected_at}
                           onSave={(detected_at) => patchAsset({ detected_at })}
                           ariaLabel="Editar fecha de detección"
+                          readOnly={!canWrite}
                         />
                       </Field>
                       {domainLike && (
@@ -752,9 +768,12 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
 function StatusSuggestion({
   asset,
   onChanged,
+  readOnly,
 }: {
   asset: AssetRead;
   onChanged: (updated: AssetRead) => void;
+  /** Sin permiso para cambiar el estado: el aviso, sin el botón. */
+  readOnly: boolean;
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -806,16 +825,18 @@ function StatusSuggestion({
         )}
       </p>
       {error && <p className="text-xs text-destructive">{error}</p>}
-      <Button
-        size="sm"
-        variant="outline"
-        className="w-fit"
-        onClick={() => void apply()}
-        disabled={submitting}
-      >
-        {submitting && <Loader2 className="animate-spin" />}
-        Marcar como {ASSET_STATUS_META[to].label}
-      </Button>
+      {!readOnly && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="w-fit"
+          onClick={() => void apply()}
+          disabled={submitting}
+        >
+          {submitting && <Loader2 className="animate-spin" />}
+          Marcar como {ASSET_STATUS_META[to].label}
+        </Button>
+      )}
     </div>
   );
 }

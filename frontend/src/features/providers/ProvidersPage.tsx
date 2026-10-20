@@ -17,6 +17,7 @@ import { providersApi } from "@/services/providers";
 import type { ProviderKind, ProviderRead } from "@/types/providers";
 
 import { ASSET_TYPE_META } from "../assets/assetTypes";
+import { useCan } from "../auth/authContext";
 import { ProviderFormDialog } from "./ProviderFormDialog";
 import { PROVIDER_KINDS, PROVIDER_KIND_LABELS, rulesSummary } from "./providerMeta";
 
@@ -30,6 +31,7 @@ export function ProvidersPage() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<ProviderKind | typeof ALL>(ALL);
   const [creating, setCreating] = useState(false);
+  const canWrite = useCan("provider.write");
 
   const load = useCallback(async () => {
     try {
@@ -99,9 +101,11 @@ export function ProvidersPage() {
           <span className="font-mono text-xs text-muted-foreground">
             {shown.length} {shown.length === 1 ? "proveedor" : "proveedores"}
           </span>
-          <Button className="ml-auto" onClick={() => setCreating(true)}>
-            <Plus /> Nuevo proveedor
-          </Button>
+          {canWrite && (
+            <Button className="ml-auto" onClick={() => setCreating(true)}>
+              <Plus /> Nuevo proveedor
+            </Button>
+          )}
         </div>
 
         {error && <p className="text-sm text-destructive">{error}</p>}

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
+from app.core.audit import audit_middleware
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services import vps_service
@@ -29,6 +30,9 @@ app = FastAPI(
     openapi_url=f"{settings.api_v1_prefix}/openapi.json",
     lifespan=lifespan,
 )
+
+# Registro de auditoría (core/audit.py). Va antes de CORS para que este quede por fuera.
+app.middleware("http")(audit_middleware)
 
 app.add_middleware(
     CORSMiddleware,

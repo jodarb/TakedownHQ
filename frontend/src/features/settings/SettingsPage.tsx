@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Server, ShieldCheck, SlidersHorizontal, Wrench } from "lucide-react";
+import { History, Lock, Server, ShieldCheck, SlidersHorizontal, Users, Wrench } from "lucide-react";
 import { useSearchParams } from "react-router";
 
 import { cn } from "@/lib/utils";
@@ -9,6 +9,9 @@ import { vpsApi } from "@/services/vps";
 import type { ToolRead } from "@/types/tools";
 import type { VpsRead } from "@/types/vps";
 
+import { useAuth } from "../auth/authContext";
+import { AuditSection } from "../auth/AuditSection";
+import { UsersSection } from "../auth/UsersSection";
 import { LegitDomainsSection } from "../tools/LegitDomainsSection";
 import { ToolsSection } from "../tools/ToolsSection";
 import { VpsSection } from "../tools/VpsSection";
@@ -27,15 +30,23 @@ const NO_VPS: VpsRead = {
 };
 
 /**
- * Configuración de la aplicación, en cuatro subsecciones (en la URL: `?seccion=`, ver
+ * Configuración de la aplicación, en subsecciones (en la URL: `?seccion=`, ver
  * `settingsLinks.ts`): General (lo que no es de una herramienta concreta), Herramientas (con su
- * buscador, `?q=`), VPS de salida y Dominios legítimos (lista común a varias herramientas).
+ * buscador, `?q=`), VPS de salida, Dominios legítimos (lista común a varias herramientas) y, para
+ * admins, Usuarios y Auditoría. Sin permiso para cambiar la configuración, todo se ve en solo
+ * lectura (el backend lo impide igualmente).
  */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
+  const { can } = useAuth();
+  const canManage = can("settings.manage");
+  const allowed = SETTINGS_SECTIONS.filter(
+    (s) =>
+      (s !== "usuarios" || can("user.manage")) && (s !== "auditoria" || can("audit.read")),
+  );
   const requested = params.get("seccion") as SettingsSection | null;
   const section: SettingsSection =
-    requested && SETTINGS_SECTIONS.includes(requested) ? requested : "general";
+    requested && allowed.includes(requested) ? requested : "general";
   const query = params.get("q") ?? "";
 
   const [tools, setTools] = useState<ToolRead[] | null>(null);
@@ -83,6 +94,13 @@ export function SettingsPage() {
           </p>
         </div>
 
+        {!canManage && (
+          <p className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+            <Lock className="size-4 shrink-0" />
+            Solo lectura: cambiar la configuración requiere el rol admin.
+          </p>
+        )}
+
         <div
           role="tablist"
           aria-label="Subsecciones de configuración"
@@ -129,15 +147,44 @@ export function SettingsPage() {
               <span className="text-xs text-muted-foreground">{legitCount}</span>
             )}
           </SectionTab>
+          {allowed.includes("usuarios") && (
+            <SectionTab
+              active={section === "usuarios"}
+              onClick={() => show("usuarios")}
+              icon={<Users className="size-4" />}
+            >
+              Usuarios
+            </SectionTab>
+          )}
+          {allowed.includes("auditoria") && (
+            <SectionTab
+              active={section === "auditoria"}
+              onClick={() => show("auditoria")}
+              icon={<History className="size-4" />}
+            >
+              Auditoría
+            </SectionTab>
+          )}
         </div>
 
-        {section === "general" ? (
-          <GeneralSection />
+        {section === "usuarios" ? (
+          <UsersSection />
+        ) : section === "auditoria" ? (
+          <AuditSection />
+        ) : section === "general" ? (
+          // Un fieldset desactivado desactiva todos los controles que contiene.
+          <fieldset disabled={!canManage} className="contents">
+            <GeneralSection />
+          </fieldset>
         ) : section === "legitimos" ? (
-          <LegitDomainsSection tools={tools} onCountChange={setLegitCount} />
+          <fieldset disabled={!canManage} className="contents">
+            <LegitDomainsSection tools={tools} onCountChange={setLegitCount} />
+          </fieldset>
         ) : section === "vps" ? (
           <>
-            <VpsSection vps={vps} onChange={setVps} />
+            <fieldset disabled={!canManage} className="contents">
+              <VpsSection vps={vps} onChange={setVps} />
+            </fieldset>
             {tools && (
               <p className="text-sm text-muted-foreground">
                 {usingVps.length === 0
@@ -160,6 +207,7 @@ export function SettingsPage() {
             onSaved={(updated) =>
               setTools((ts) => ts?.map((t) => (t.key === updated.key ? updated : t)) ?? null)
             }
+            readOnly={!canManage}
           />
         )}
       </div>

@@ -9,6 +9,7 @@ import { defang } from "@/lib/utils";
 import { iocsApi } from "@/services/iocs";
 import type { Ioc } from "@/types/iocs";
 
+import { useCan } from "../auth/authContext";
 import { IOC_DEFANG_TYPES, IOC_TYPE_LABELS, TLP_META } from "./iocMeta";
 
 /**
@@ -25,6 +26,7 @@ export function AssetIocsCard({
   onChange: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const canWrite = useCan("ioc.write");
 
   async function unmark(ioc: Ioc) {
     setError(null);
@@ -89,16 +91,18 @@ export function AssetIocsCard({
                       también en {others} activo{others === 1 ? "" : "s"}
                     </Link>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="ml-auto size-6"
-                    onClick={() => void unmark(ioc)}
-                    aria-label="Desmarcar en este activo"
-                    title="Desmarcar en este activo"
-                  >
-                    <X />
-                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="ml-auto size-6"
+                      onClick={() => void unmark(ioc)}
+                      aria-label="Desmarcar en este activo"
+                      title="Desmarcar en este activo"
+                    >
+                      <X />
+                    </Button>
+                  )}
                 </li>
               );
             })}

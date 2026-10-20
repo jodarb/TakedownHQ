@@ -59,7 +59,10 @@ export function ToolsSection({
   onShowVps,
   onShowLegit,
   onSaved,
+  readOnly = false,
 }: {
+  /** Sin permiso para cambiar la configuración: las tarjetas se ven pero no se editan. */
+  readOnly?: boolean;
   tools: ToolRead[] | null;
   error: string | null;
   vps: VpsRead | null;
@@ -98,16 +101,19 @@ export function ToolsSection({
       {tools && shown.length === 0 && (
         <p className="text-sm text-muted-foreground">Ninguna herramienta coincide.</p>
       )}
-      {shown.map((tool) => (
-        <ToolCard
-          key={tool.key}
-          tool={tool}
-          vpsConfigured={vps?.configured ?? true}
-          onShowVps={onShowVps}
-          onShowLegit={onShowLegit}
-          onSaved={onSaved}
-        />
-      ))}
+      {/* Un fieldset desactivado desactiva todos los controles de dentro (el buscador queda fuera). */}
+      <fieldset disabled={readOnly} className="contents">
+        {shown.map((tool) => (
+          <ToolCard
+            key={tool.key}
+            tool={tool}
+            vpsConfigured={vps?.configured ?? true}
+            onShowVps={onShowVps}
+            onShowLegit={onShowLegit}
+            onSaved={onSaved}
+          />
+        ))}
+      </fieldset>
     </div>
   );
 }

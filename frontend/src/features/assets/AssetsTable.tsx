@@ -46,6 +46,8 @@ interface AssetsTableProps {
   onSort: (sort: AssetSort, order: SortOrder) => void;
   /** Activos seleccionados para las acciones en masa (por id). */
   selected: ReadonlySet<string>;
+  /** Sin acciones en masa permitidas (lector), no hay casillas (la columna se queda vacía). */
+  selectable: boolean;
   onToggle: (asset: AssetRead, checked: boolean) => void;
   /** Marca o desmarca todos los cargados. */
   onToggleAll: (checked: boolean) => void;
@@ -63,6 +65,7 @@ export function AssetsTable({
   order,
   onSort,
   selected,
+  selectable,
   onToggle,
   onToggleAll,
   tools,
@@ -111,13 +114,17 @@ export function AssetsTable({
           )}
           style={columns}
         >
-          <Checkbox
-            checked={allChecked ? true : someChecked ? "indeterminate" : false}
-            onCheckedChange={(v) => onToggleAll(v === true)}
-            disabled={items.length === 0}
-            aria-label="Seleccionar todos los activos cargados"
-            title="Seleccionar todos los cargados"
-          />
+          {selectable ? (
+            <Checkbox
+              checked={allChecked ? true : someChecked ? "indeterminate" : false}
+              onCheckedChange={(v) => onToggleAll(v === true)}
+              disabled={items.length === 0}
+              aria-label="Seleccionar todos los activos cargados"
+              title="Seleccionar todos los cargados"
+            />
+          ) : (
+            <span />
+          )}
           <SortHeader
             label="ID"
             title="ID del activo, incremental (no cambia nunca)"
@@ -196,6 +203,7 @@ export function AssetsTable({
                     backSearch={search}
                     onStatusChanged={onStatusChanged}
                     checked={selected.has(asset.id)}
+                    selectable={selectable}
                     onToggle={(checked) => onToggle(asset, checked)}
                     tools={tools}
                   />
@@ -279,6 +287,7 @@ interface AssetRowProps {
   backSearch: string;
   onStatusChanged: () => void;
   checked: boolean;
+  selectable: boolean;
   onToggle: (checked: boolean) => void;
   tools: ToolRead[];
 }
@@ -288,6 +297,7 @@ function AssetRow({
   backSearch,
   onStatusChanged,
   checked,
+  selectable,
   onToggle,
   tools,
 }: AssetRowProps) {
@@ -304,12 +314,16 @@ function AssetRow({
         className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         aria-label={`Ver detalle de ${shown}`}
       />
-      <Checkbox
-        checked={checked}
-        onCheckedChange={(v) => onToggle(v === true)}
-        className="relative z-10"
-        aria-label={`Seleccionar ${shown}`}
-      />
+      {selectable ? (
+        <Checkbox
+          checked={checked}
+          onCheckedChange={(v) => onToggle(v === true)}
+          className="relative z-10"
+          aria-label={`Seleccionar ${shown}`}
+        />
+      ) : (
+        <span />
+      )}
       <span className="font-mono text-xs text-muted-foreground" title="ID del activo">
         #{asset.number}
       </span>

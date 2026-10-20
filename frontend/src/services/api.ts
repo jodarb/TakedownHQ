@@ -2,6 +2,9 @@ import type { HealthResponse } from "@/types/api";
 
 export const API_BASE = "/api/v1";
 
+/** Evento de `window` cuando la API responde 401 (ver `features/auth/AuthGate.tsx`). */
+export const UNAUTHORIZED_EVENT = "tdhq:unauthorized";
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -42,6 +45,11 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { ...(isForm ? {} : { "Content-Type": "application/json" }), ...init?.headers },
   });
   if (!res.ok) {
+    // Sesión caducada o cerrada en otra parte: AuthGate vuelve a la pantalla de login. El propio
+    // login (credenciales incorrectas) no cuenta.
+    if (res.status === 401 && path !== "/auth/login") {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
     throw new ApiError(res.status, await errorMessage(res));
   }
   if (res.status === 204) return undefined as T;

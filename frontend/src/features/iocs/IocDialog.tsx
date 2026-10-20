@@ -27,6 +27,7 @@ import { defang, formatUtc } from "@/lib/utils";
 import { iocsApi } from "@/services/iocs";
 import type { Confidence, Ioc, Tlp } from "@/types/iocs";
 
+import { useAuth } from "../auth/authContext";
 import {
   CONFIDENCE_LABELS,
   CONFIDENCES,
@@ -64,6 +65,10 @@ function IocForm({ ioc, onSaved }: { ioc: Ioc; onSaved: () => void }) {
   const [shareable, setShareable] = useState(ioc.shareable);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { can } = useAuth();
+  const canWrite = can("ioc.write");
+  // Borrar IOCs: admins, y analistas con el permiso «Puede borrar IOCs».
+  const canDelete = can("ioc.delete");
   const shown = IOC_DEFANG_TYPES.has(ioc.type) ? defang(ioc.value) : ioc.value;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -110,61 +115,64 @@ function IocForm({ ioc, onSaved }: { ioc: Ioc; onSaved: () => void }) {
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-tlp`}>TLP</Label>
-          <Select value={tlp} onValueChange={(v) => setTlp(v as Tlp)}>
-            <SelectTrigger id={`${id}-tlp`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {TLPS.map((t) => (
-                <SelectItem key={t} value={t} description={TLP_META[t].description}>
-                  {TLP_META[t].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      {/* Sin permiso para editar IOCs (lector), se ven pero no se cambian. */}
+      <fieldset disabled={!canWrite} className="grid min-w-0 gap-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-tlp`}>TLP</Label>
+            <Select value={tlp} onValueChange={(v) => setTlp(v as Tlp)}>
+              <SelectTrigger id={`${id}-tlp`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TLPS.map((t) => (
+                  <SelectItem key={t} value={t} description={TLP_META[t].description}>
+                    {TLP_META[t].label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-conf`}>Confianza</Label>
+            <Select value={confidence} onValueChange={(v) => setConfidence(v as Confidence)}>
+              <SelectTrigger id={`${id}-conf`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CONFIDENCES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {CONFIDENCE_LABELS[c]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <Switch checked={shareable} onCheckedChange={setShareable} />
+            {shareable ? "Compartible" : "No compartible"}
+          </label>
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-conf`}>Confianza</Label>
-          <Select value={confidence} onValueChange={(v) => setConfidence(v as Confidence)}>
-            <SelectTrigger id={`${id}-conf`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CONFIDENCES.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {CONFIDENCE_LABELS[c]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm">
-          <Switch checked={shareable} onCheckedChange={setShareable} />
-          {shareable ? "Compartible" : "No compartible"}
-        </label>
-      </div>
 
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-tags`}>Etiquetas</Label>
-        <Input
-          id={`${id}-tags`}
-          value={tags}
-          onChange={(e) => setTags(e.target.value)}
-          placeholder="Ejemplo: phishing, banco, kit-16shop"
-        />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${id}-notes`}>Notas</Label>
-        <Textarea
-          id={`${id}-notes`}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={3}
-        />
-      </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-tags`}>Etiquetas</Label>
+          <Input
+            id={`${id}-tags`}
+            value={tags}
+            onChange={(e) => setTags(e.target.value)}
+            placeholder="Ejemplo: phishing, banco, kit-16shop"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-notes`}>Notas</Label>
+          <Textarea
+            id={`${id}-notes`}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={3}
+          />
+        </div>
+      </fieldset>
 
       <div className="grid gap-2">
         <h3 className="text-sm font-medium">Visto en {ioc.sightings.length} activo(s)</h3>
@@ -185,15 +193,23 @@ function IocForm({ ioc, onSaved }: { ioc: Ioc; onSaved: () => void }) {
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <DialogFooter className="sm:justify-between">
-        <Button type="button" variant="ghost" className="text-destructive" onClick={onDelete}>
-          <Trash2 /> Eliminar IOC
-        </Button>
-        <Button type="submit" disabled={submitting}>
-          {submitting && <Loader2 className="animate-spin" />}
-          Guardar
-        </Button>
-      </DialogFooter>
+      {(canDelete || canWrite) && (
+        <DialogFooter className="sm:justify-between">
+          {canDelete ? (
+            <Button type="button" variant="ghost" className="text-destructive" onClick={onDelete}>
+              <Trash2 /> Eliminar IOC
+            </Button>
+          ) : (
+            <span />
+          )}
+          {canWrite && (
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="animate-spin" />}
+              Guardar
+            </Button>
+          )}
+        </DialogFooter>
+      )}
     </form>
   );
 }

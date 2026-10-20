@@ -3,6 +3,7 @@ from app.models.app_settings import AppSettings
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_property_change import AssetPropertyChange
 from app.models.asset_status_change import AssetStatusChange
+from app.models.audit import AuditEvent
 from app.models.base import Base, TimestampMixin
 from app.models.client import Client
 from app.models.evidence import Evidence
@@ -11,6 +12,7 @@ from app.models.legit_domain import LegitDomain
 from app.models.provider import Provider, ProviderKind
 from app.models.schedule import AssetToolSchedule, ScheduleSource, ScheduleStop
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
+from app.models.user import User, UserRole, UserSession
 from app.models.vps import VpsConnection
 from app.models.web_capture import WebCapture
 
@@ -22,6 +24,7 @@ __all__ = [
     "AssetStatusChange",
     "AssetToolSchedule",
     "AssetType",
+    "AuditEvent",
     "Base",
     "Client",
     "Evidence",
@@ -38,6 +41,9 @@ __all__ = [
     "ToolRunStatus",
     "ToolTrigger",
     "ToolWordlist",
+    "User",
+    "UserRole",
+    "UserSession",
     "VpsConnection",
     "WebCapture",
 ]

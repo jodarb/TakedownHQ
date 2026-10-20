@@ -32,6 +32,7 @@ import type {
   TakedownRoutes,
 } from "@/types/takedown";
 
+import { useAuth } from "../auth/authContext";
 import { ProviderFormDialog } from "../providers/ProviderFormDialog";
 import { DirectEgressContext } from "../tools/directEgress";
 import { ToolIcon } from "../tools/ToolIcon";
@@ -85,6 +86,10 @@ export function TakedownRoutesCard({
     data: ProviderCreate;
   } | null>(null);
   const [reload, setReload] = useState(0);
+  const { can } = useAuth();
+  // Sin permiso, los botones de alta (activo o proveedor) no aparecen.
+  const canWriteProvider = can("provider.write");
+  const canWriteAsset = can("asset.write");
 
   /** Abre la ficha del proveedor existente con el tipo, las reglas y los canales descubiertos. */
   async function addToExisting(id: string, found: ProviderCreate) {
@@ -228,9 +233,17 @@ export function TakedownRoutesCard({
                 toolNames={toolNames}
                 position={i + 1}
                 first={i === 0}
-                onRegisterDomain={(d) => void registerDomain(d)}
-                onAddProvider={(proposal) => setProviderForm({ provider: null, data: proposal })}
-                onAddToExisting={(id, proposal) => void addToExisting(id, proposal)}
+                onRegisterDomain={canWriteAsset ? (d) => void registerDomain(d) : undefined}
+                onAddProvider={
+                  canWriteProvider
+                    ? (proposal) => setProviderForm({ provider: null, data: proposal })
+                    : undefined
+                }
+                onAddToExisting={
+                  canWriteProvider
+                    ? (id, proposal) => void addToExisting(id, proposal)
+                    : undefined
+                }
               />
             ))}
           </ol>
@@ -251,6 +264,7 @@ export function TakedownRoutesCard({
             toolNames={toolNames}
             onAddProvider={(d) => setProviderForm({ provider: null, data: d })}
             onAddToExisting={(id, d) => void addToExisting(id, d)}
+            canAdd={canWriteProvider}
           />
         )}
       </CardContent>
@@ -371,12 +385,12 @@ function RouteItem({
       {route.notes.length > 0 && (
         <p className="text-xs text-muted-foreground">{route.notes.join(" · ")}</p>
       )}
-      {route.suggest_domain ? (
+      {route.suggest_domain && onRegisterDomain ? (
         <div>
           <Button
             size="sm"
             variant="outline"
-            onClick={() => onRegisterDomain?.(route.suggest_domain ?? "")}
+            onClick={() => onRegisterDomain(route.suggest_domain ?? "")}
           >
             <Plus /> Registrar <span className="font-mono">{defang(route.suggest_domain)}</span>{" "}
             como activo
@@ -429,11 +443,14 @@ function WithoutChannel({
   toolNames,
   onAddProvider,
   onAddToExisting,
+  canAdd,
 }: {
   routes: TakedownRoute[];
   toolNames: Record<string, string>;
   onAddProvider: (data: ProviderCreate) => void;
   onAddToExisting: (providerId: string, data: ProviderCreate) => void;
+  /** Permiso para dar de alta o editar proveedores del catálogo. */
+  canAdd: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -475,7 +492,7 @@ function WithoutChannel({
                 <span className="text-muted-foreground">
                   {r.provider_id ? "en el catálogo, sin canal" : "no está en el catálogo"}
                 </span>
-                {suggestion && existingId && (
+                {canAdd && suggestion && existingId && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -485,7 +502,7 @@ function WithoutChannel({
                     <BookPlus /> Añadir a {r.suggest_existing_provider}
                   </Button>
                 )}
-                {suggestion && (
+                {canAdd && suggestion && (
                   <Button
                     size="sm"
                     variant="outline"

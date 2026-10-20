@@ -101,6 +101,8 @@ class ToolRunRead(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # Usuario que la lanzó a mano (nombre en ese momento).
+    actor_name: str | None = None
 
 
 class ToolRunPage(BaseModel):

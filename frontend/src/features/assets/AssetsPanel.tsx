@@ -16,6 +16,7 @@ import { toolsApi } from "@/services/tools";
 import type { AssetRead, AssetStatus, AssetType } from "@/types/assets";
 import type { ToolRead } from "@/types/tools";
 
+import { useAuth } from "../auth/authContext";
 import { AssetFormDialog } from "./AssetFormDialog";
 import { BulkActionsBar } from "./BulkActions";
 import { AssetsTable } from "./AssetsTable";
@@ -47,6 +48,10 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
   // Seleccionados para las acciones en masa (se conservan al cargar más páginas o reordenar; se
   // vacían al cambiar los filtros).
   const [selected, setSelected] = useState<Map<string, AssetRead>>(() => new Map());
+  const { can } = useAuth();
+  const canWrite = can("asset.write");
+  // Casillas de selección solo si puede hacer alguna acción en masa (un lector, ninguna).
+  const canBulk = canWrite || can("tool.run") || can("asset.delete");
   const [query, setQuery] = useState(urlQuery);
   const [version, setVersion] = useState(0);
   // Configuración de herramientas, para la marca de periódicas de cada fila.
@@ -174,12 +179,14 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
         <span className="font-mono text-xs text-muted-foreground">
           {assets.total.toLocaleString("es-ES")} {assets.total === 1 ? "activo" : "activos"}
         </span>
-        <Button className="ml-auto" onClick={() => setCreating(true)}>
-          <Plus /> Nuevo activo
-        </Button>
+        {canWrite && (
+          <Button className="ml-auto" onClick={() => setCreating(true)}>
+            <Plus /> Nuevo activo
+          </Button>
+        )}
       </div>
 
-      {selected.size > 0 && (
+      {selected.size > 0 && canBulk && (
         <BulkActionsBar
           selected={[...selected.values()]}
           clients={clients}
@@ -213,6 +220,7 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
             )
           }
           selected={new Set(selected.keys())}
+          selectable={canBulk}
           onToggle={toggle}
           onToggleAll={toggleAll}
           tools={tools}

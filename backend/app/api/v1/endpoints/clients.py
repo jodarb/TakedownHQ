@@ -3,13 +3,17 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require
 from app.core.database import get_db
+from app.core.permissions import Perm
 from app.models.client import Client
 from app.schemas.client import ClientCreate, ClientRead
 from app.services import client_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
+
+CAN_MANAGE = [Depends(require(Perm.CLIENT_MANAGE))]
 
 
 async def _get_client_or_404(client_id: uuid.UUID, db: AsyncSession) -> Client:
@@ -32,7 +36,12 @@ async def list_clients(db: AsyncSession = Depends(get_db)) -> list[ClientRead]:
     ]
 
 
-@router.post("", response_model=ClientRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ClientRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=CAN_MANAGE,
+)
 async def create_client(data: ClientCreate, db: AsyncSession = Depends(get_db)) -> ClientRead:
     try:
         client = await client_service.create_client(db, data)
@@ -46,7 +55,7 @@ async def get_client(client_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -
     return await _read(db, await _get_client_or_404(client_id, db))
 
 
-@router.put("/{client_id}", response_model=ClientRead)
+@router.put("/{client_id}", response_model=ClientRead, dependencies=CAN_MANAGE)
 async def update_client(
     client_id: uuid.UUID, data: ClientCreate, db: AsyncSession = Depends(get_db)
 ) -> ClientRead:
@@ -58,7 +67,7 @@ async def update_client(
     return await _read(db, client)
 
 
-@router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=CAN_MANAGE)
 async def delete_client(client_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Response:
     try:
         await client_service.delete_client(db, await _get_client_or_404(client_id, db))

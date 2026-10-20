@@ -18,6 +18,8 @@ import {
 import { HealthIndicator } from "@/components/common/HealthIndicator";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
+import { useAuth } from "@/features/auth/authContext";
+import { UserMenu } from "@/features/auth/UserMenu";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
 import { QuickAssetForm } from "@/features/assets/QuickAssetForm";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
@@ -35,6 +37,7 @@ export default function App() {
   const { pathname, search } = useLocation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { can } = useAuth();
 
   const onList = pathname === "/";
   const showClients = pathname === "/" || pathname.startsWith("/assets/");
@@ -90,6 +93,7 @@ export default function App() {
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <HealthIndicator />
           <ThemeToggle />
+          <UserMenu />
         </div>
       </header>
 
@@ -100,18 +104,20 @@ export default function App() {
         {showClients && (
           <aside className="flex max-h-[35dvh] shrink-0 flex-col overflow-y-auto border-b md:max-h-none md:w-72 md:overflow-visible md:border-r md:border-b-0">
             {/* Alta rápida: al crear el activo se abre su detalle (y se refrescan los contadores). */}
-            <QuickAssetForm
-              clients={clients}
-              clientId={
-                clientFilter && clientFilter !== "all" && clientFilter !== "unassigned"
-                  ? clientFilter
-                  : null
-              }
-              onCreated={(asset) => {
-                void refresh();
-                navigate(`/assets/${asset.id}`, { state: { back: onList ? search : "" } });
-              }}
-            />
+            {can("asset.write") && (
+              <QuickAssetForm
+                clients={clients}
+                clientId={
+                  clientFilter && clientFilter !== "all" && clientFilter !== "unassigned"
+                    ? clientFilter
+                    : null
+                }
+                onCreated={(asset) => {
+                  void refresh();
+                  navigate(`/assets/${asset.id}`, { state: { back: onList ? search : "" } });
+                }}
+              />
+            )}
             <ClientsSidebar
               clients={clients}
               selected={clientFilter}

@@ -36,9 +36,11 @@ import { defang } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { toolsApi } from "@/services/tools";
 import type { AssetNature, AssetRead, AssetStatus } from "@/types/assets";
+import type { Perm } from "@/types/auth";
 import { BULK_NOTE_MAX, type BulkResult } from "@/types/bulk";
 import type { ClientRead } from "@/types/clients";
 
+import { useAuth } from "../auth/authContext";
 import { useAppSettings } from "../settings/useAppSettings";
 import { CLOSURE_STATUSES, DirectEgressContext } from "../tools/directEgress";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
@@ -61,6 +63,18 @@ const EVIDENCE_TITLE_MAX = 200;
 const EVIDENCE_NOTE_MAX = 2000;
 /** Palabra que hay que escribir para confirmar la eliminación. */
 const DELETE_WORD = "ELIMINAR";
+
+/** Permiso que pide cada acción (core/permissions.py); sin él, el botón no aparece. */
+const ACTION_PERM: Record<Action, Perm> = {
+  status: "asset.write",
+  client: "asset.write",
+  nature: "asset.write",
+  note: "asset.write",
+  evidence: "asset.write",
+  periodic_off: "tool.run",
+  periodic_on: "tool.run",
+  delete: "asset.delete",
+};
 
 const TITLES: Record<Action, string> = {
   status: "Cambiar estado",
@@ -92,6 +106,7 @@ export function BulkActionsBar({
 }) {
   const [action, setAction] = useState<Action | null>(null);
   const [result, setResult] = useState<BulkResult | null>(null);
+  const { can } = useAuth();
   const n = selected.length;
 
   function close() {
@@ -105,17 +120,18 @@ export function BulkActionsBar({
     // Botón de seguridad: parar ya todo lo periódico sobre estos activos.
     periodic_off: "border-warning/60 text-warning hover:bg-warning/10",
   };
-  const button = (a: Action, icon: ReactNode) => (
-    <Button
-      size="sm"
-      variant={STYLES[a] ? "outline" : "secondary"}
-      className={STYLES[a] ?? ""}
-      onClick={() => setAction(a)}
-    >
-      {icon}
-      {TITLES[a]}
-    </Button>
-  );
+  const button = (a: Action, icon: ReactNode) =>
+    can(ACTION_PERM[a]) && (
+      <Button
+        size="sm"
+        variant={STYLES[a] ? "outline" : "secondary"}
+        className={STYLES[a] ?? ""}
+        onClick={() => setAction(a)}
+      >
+        {icon}
+        {TITLES[a]}
+      </Button>
+    );
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-primary/5 px-3 py-2">

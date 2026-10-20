@@ -12,6 +12,7 @@ import { cn, defangText, formatBytes, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { EVIDENCE_NOTE_MAX, EVIDENCE_TITLE_MAX, type Evidence } from "@/types/evidence";
 
+import { useCan } from "../auth/authContext";
 import { useAppSettings } from "../settings/useAppSettings";
 import { ToolIcon } from "../tools/ToolIcon";
 
@@ -47,6 +48,7 @@ export function EvidenceCard({
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const canWrite = useCan("asset.write");
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -123,107 +125,110 @@ export function EvidenceCard({
       </CardHeader>
       <CardContent className="grid gap-4">
         {/* Se puede soltar el fichero en cualquier punto del formulario, no solo en su campo: así
-            el navegador no abre por error un fichero que caiga fuera (puede ser malicioso). */}
-        <form
-          onSubmit={onSubmit}
-          onDragOver={onDragOver}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
-          }}
-          onDrop={onDrop}
-          className="grid gap-3 rounded-md border bg-muted/30 p-3"
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-file`} className="text-xs">
-                Fichero
-              </Label>
-              {/* Campo del fichero: muestra el elegido o el que se suelta; al pulsarlo abre el selector. */}
-              <label
-                htmlFor={`${id}-file`}
-                className={cn(
-                  "flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-1.5 text-xs",
-                  FIELD,
-                  dragging && "border-primary bg-primary/10 ring-2 ring-primary/40 dark:bg-white",
-                )}
-              >
-                <Upload className="size-4 shrink-0 text-zinc-500" />
-                {file ? (
-                  <span className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="truncate font-mono">{file.name}</span>
-                    <span className="shrink-0 text-zinc-500">{formatBytes(file.size)}</span>
-                  </span>
-                ) : (
-                  <span className="flex-1 text-zinc-400 italic">
-                    {dragging
-                      ? "Suelta el fichero aquí"
-                      : "Arrastra un fichero o pulsa para elegirlo"}
-                  </span>
-                )}
-                {file && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      clearFile();
-                    }}
-                    className="shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
-                    aria-label="Quitar fichero"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </label>
-              <input
-                id={`${id}-file`}
-                ref={fileInput}
-                type="file"
-                onChange={(e) => {
-                  setFile(e.target.files?.[0] ?? null);
-                  setError(null);
-                }}
-                className="sr-only"
-              />
+            el navegador no abre por error un fichero que caiga fuera (puede ser malicioso). Sin
+            permiso para editar el activo (lector), no hay formulario. */}
+        {canWrite && (
+          <form
+            onSubmit={onSubmit}
+            onDragOver={onDragOver}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+            }}
+            onDrop={onDrop}
+            className="grid gap-3 rounded-md border bg-muted/30 p-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${id}-file`} className="text-xs">
+                  Fichero
+                </Label>
+                {/* Campo del fichero: muestra el elegido o el que se suelta; al pulsarlo abre el selector. */}
+                <label
+                  htmlFor={`${id}-file`}
+                  className={cn(
+                    "flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-1.5 text-xs",
+                    FIELD,
+                    dragging && "border-primary bg-primary/10 ring-2 ring-primary/40 dark:bg-white",
+                  )}
+                >
+                  <Upload className="size-4 shrink-0 text-zinc-500" />
+                  {file ? (
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="truncate font-mono">{file.name}</span>
+                      <span className="shrink-0 text-zinc-500">{formatBytes(file.size)}</span>
+                    </span>
+                  ) : (
+                    <span className="flex-1 text-zinc-400 italic">
+                      {dragging
+                        ? "Suelta el fichero aquí"
+                        : "Arrastra un fichero o pulsa para elegirlo"}
+                    </span>
+                  )}
+                  {file && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        clearFile();
+                      }}
+                      className="shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+                      aria-label="Quitar fichero"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </label>
+                <input
+                  id={`${id}-file`}
+                  ref={fileInput}
+                  type="file"
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0] ?? null);
+                    setError(null);
+                  }}
+                  className="sr-only"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${id}-title`} className="text-xs">
+                  Título
+                </Label>
+                <Input
+                  id={`${id}-title`}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={EVIDENCE_TITLE_MAX}
+                  placeholder="Ejemplo: Captura de la web falsa"
+                  className={FIELD}
+                />
+              </div>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-title`} className="text-xs">
-                Título
+              <Label htmlFor={`${id}-note`} className="text-xs">
+                Nota <span className="font-normal text-muted-foreground">(opcional)</span>
               </Label>
-              <Input
-                id={`${id}-title`}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={EVIDENCE_TITLE_MAX}
-                placeholder="Ejemplo: Captura de la web falsa"
+              <Textarea
+                id={`${id}-note`}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={EVIDENCE_NOTE_MAX}
+                rows={2}
+                placeholder="Ejemplo: Pide los datos de la tarjeta"
                 className={FIELD}
               />
             </div>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-note`} className="text-xs">
-              Nota <span className="font-normal text-muted-foreground">(opcional)</span>
-            </Label>
-            <Textarea
-              id={`${id}-note`}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={EVIDENCE_NOTE_MAX}
-              rows={2}
-              placeholder="Ejemplo: Pide los datos de la tarjeta"
-              className={FIELD}
-            />
-          </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
-          <div className="flex items-center gap-3">
-            <Button type="submit" size="sm" disabled={submitting || !file || !title.trim()}>
-              {submitting ? <Loader2 className="animate-spin" /> : <Upload />}
-              Subir evidencia
-            </Button>
-            {maxMb !== null && (
-              <span className="text-xs text-muted-foreground">Máximo {maxMb} MB por fichero.</span>
-            )}
-          </div>
-        </form>
+            {error && <p className="text-xs text-destructive">{error}</p>}
+            <div className="flex items-center gap-3">
+              <Button type="submit" size="sm" disabled={submitting || !file || !title.trim()}>
+                {submitting ? <Loader2 className="animate-spin" /> : <Upload />}
+                Subir evidencia
+              </Button>
+              {maxMb !== null && (
+                <span className="text-xs text-muted-foreground">Máximo {maxMb} MB por fichero.</span>
+              )}
+            </div>
+          </form>
+        )}
 
         {loadError && <p className="text-sm text-destructive">{loadError}</p>}
         {!items && !loadError && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
@@ -257,8 +262,9 @@ function EvidenceItem({
         <div className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-sm font-medium [overflow-wrap:anywhere]">{ev.title}</span>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">
-              {formatUtc(ev.uploaded_at)}
+            <span className="text-xs text-muted-foreground">
+              <span className="font-mono">{formatUtc(ev.uploaded_at)}</span>
+              {ev.actor_name && <> · {ev.actor_name}</>}
             </span>
             {ev.tool_key && (
               <Badge

@@ -11,6 +11,7 @@ from app.models.asset import Asset, AssetStatus, AssetType, Liveness
 from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
 from app.models.client import Client
 from app.models.tool import ToolTrigger
+from app.models.user import User, actor_fields
 from app.models.web_capture import WebCapture
 from app.schemas.asset import (
     AssetCreate,
@@ -205,19 +206,26 @@ async def web_url_assets(db: AsyncSession, asset: Asset) -> list[WebUrlAsset]:
     return [WebUrlAsset(url=urls[v], asset_id=a.id) for v, a in sorted(found.items())]
 
 
-async def create_asset(db: AsyncSession, data: AssetCreate, allow_direct: bool = False) -> Asset:
+async def create_asset(
+    db: AsyncSession, data: AssetCreate, allow_direct: bool = False, actor: User | None = None
+) -> Asset:
     """Alta del activo y sus herramientas de alta. `allow_direct`: el usuario acepta que las que
-    tocan al objetivo sin VPS salgan por la IP del servidor (si no, esas no se lanzan)."""
+    tocan al objetivo sin VPS salgan por la IP del servidor (si no, esas no se lanzan). `actor`: el
+    usuario que lo hace, que queda como autor en el historial (en todo este módulo)."""
     await _check_client(db, data.client_id)
     asset = Asset(**data.model_dump())
-    asset.status_changes.append(AssetStatusChange(from_status=None, to_status=data.status))
+    asset.status_changes.append(
+        AssetStatusChange(from_status=None, to_status=data.status, **actor_fields(actor))
+    )
     db.add(asset)
     await _commit(db, data)
     await tool_service.dispatch(db, asset, ToolTrigger.ON_CREATE, allow_direct=allow_direct)
     return await get_asset(db, asset.id)  # type: ignore[return-value]
 
 
-async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset:
+async def patch_asset(
+    db: AsyncSession, asset: Asset, data: AssetPatch, actor: User | None = None
+) -> Asset:
     """Cliente, naturaleza, notas y fecha de detección: los únicos campos editables tras el alta.
     Los cambios de cliente y naturaleza quedan en el historial del activo."""
     fields = data.model_fields_set & {"client_id", "nature", "notes", "detected_at"}
@@ -229,6 +237,7 @@ async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset
                 field=AssetHistoryField.CLIENT,
                 from_value=asset.client.name if asset.client else None,
                 to_value=client.name if client else None,
+                **actor_fields(actor),
             )
         )
     if "nature" in fields and data.nature != asset.nature:
@@ -238,6 +247,7 @@ async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset
                 field=AssetHistoryField.NATURE,
                 from_value=asset.nature.value if asset.nature else None,
                 to_value=data.nature.value if data.nature else None,
+                **actor_fields(actor),
             )
         )
     for field in fields:
@@ -253,7 +263,11 @@ async def patch_asset(db: AsyncSession, asset: Asset, data: AssetPatch) -> Asset
 
 
 async def change_status(
-    db: AsyncSession, asset: Asset, data: AssetStatusUpdate, allow_direct: bool = False
+    db: AsyncSession,
+    asset: Asset,
+    data: AssetStatusUpdate,
+    allow_direct: bool = False,
+    actor: User | None = None,
 ) -> Asset:
     """Cambia el estado (cualquier transición es válida) y lo anota en el historial. `allow_direct`
     como en `create_asset`, para las herramientas que dispara el nuevo estado."""
@@ -264,6 +278,7 @@ async def change_status(
         from_status=asset.status,
         to_status=data.status,
         note=(data.note or "").strip() or None,
+        **actor_fields(actor),
     )
     db.add(change)
     await db.flush()

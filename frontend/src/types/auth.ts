@@ -1,0 +1,80 @@
+// Contratos de la API de autenticación, usuarios y auditoría. Mantener sincronizado con
+// backend/app/schemas/{auth,user,audit}.py y backend/app/core/permissions.py.
+
+/** models/user.py → UserRole */
+export type UserRole = "reader" | "analyst" | "admin" | "master";
+
+/** core/permissions.py → Perm */
+export type Perm =
+  | "asset.write"
+  | "asset.delete"
+  | "tool.run"
+  | "ioc.write"
+  | "ioc.delete"
+  | "client.manage"
+  | "provider.write"
+  | "provider.delete"
+  | "settings.manage"
+  | "user.manage"
+  | "audit.read";
+
+/** schemas/user.py → UserRead. Timestamps en ISO 8601 (UTC). */
+export interface UserRead {
+  id: string;
+  username: string;
+  display_name: string | null;
+  /** display_name o, si no hay, username. */
+  name: string;
+  role: UserRole;
+  extra_permissions: Perm[];
+  is_active: boolean;
+  must_change_password: boolean;
+  locked_until: string | null;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+/** schemas/user.py → Me: el usuario de la sesión con sus permisos efectivos. */
+export interface Me extends UserRead {
+  permissions: Perm[];
+}
+
+/** schemas/user.py → UserCreate */
+export interface UserCreate {
+  username: string;
+  display_name: string | null;
+  role: UserRole;
+  extra_permissions: Perm[];
+  password: string;
+}
+
+/** schemas/user.py → UserUpdate (solo los campos enviados) */
+export interface UserUpdate {
+  display_name?: string | null;
+  role?: UserRole;
+  extra_permissions?: Perm[];
+  is_active?: boolean;
+}
+
+/** schemas/audit.py → AuditEventRead */
+export interface AuditEvent {
+  id: string;
+  at: string;
+  user_id: string | null;
+  username: string | null;
+  action: string;
+  method: string;
+  path: string;
+  status_code: number;
+  ip: string | null;
+  detail: Record<string, unknown> | null;
+}
+
+/** schemas/audit.py → AuditPage */
+export interface AuditPage {
+  total: number;
+  items: AuditEvent[];
+}
+
+/** schemas/user.py → PASSWORD_MIN */
+export const PASSWORD_MIN = 12;

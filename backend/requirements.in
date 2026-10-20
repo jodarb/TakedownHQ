@@ -15,6 +15,8 @@ python-multipart>=0.0.20
 # Cifrado de secretos guardados en la BD (config del VPS): Fernet. Fijada a una versión con
 # más de dos semanas al añadirla; se puede subir con normalidad.
 cryptography==50.0.1
+# Hash de contraseñas de los usuarios locales (argon2id).
+argon2-cffi>=25.1
 # Exportación de IOCs a STIX 2.1 (OpenCTI)
 stix2>=3.0.2
 

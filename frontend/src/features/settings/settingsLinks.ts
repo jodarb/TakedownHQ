@@ -1,8 +1,21 @@
 // Enlaces a las subsecciones de Configuración (/settings?seccion=…).
 
-export type SettingsSection = "general" | "herramientas" | "vps" | "legitimos";
+export type SettingsSection =
+  | "general"
+  | "herramientas"
+  | "vps"
+  | "legitimos"
+  | "usuarios"
+  | "auditoria";
 
-export const SETTINGS_SECTIONS: SettingsSection[] = ["general", "herramientas", "vps", "legitimos"];
+export const SETTINGS_SECTIONS: SettingsSection[] = [
+  "general",
+  "herramientas",
+  "vps",
+  "legitimos",
+  "usuarios",
+  "auditoria",
+];
 
 /** Ruta de una subsección; en Herramientas, `query` filtra por nombre (`?q=`). */
 export function settingsPath(section: SettingsSection = "general", query?: string): string {

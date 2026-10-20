@@ -32,7 +32,9 @@ services:
   backend:
     build: ./backend
     <<: *backend-env
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # Tras las migraciones, crea el master inicial si no hay ninguno (app/cli.py); si falla, el
+    # backend arranca igual.
+    command: sh -c "alembic upgrade head && (python -m app.cli ensure-master || true) && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { iocsApi } from "@/services/iocs";
 import type { Ioc, IocType } from "@/types/iocs";
 
+import { useCan } from "../auth/authContext";
 import { iocKey, TLP_META } from "./iocMeta";
 
 interface IocMarksValue {
@@ -64,8 +65,26 @@ export function IocToggle({
   const ctx = useContext(IocMarksContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canWrite = useCan("ioc.write");
   if (!ctx) return null;
   const ioc = ctx.marked.get(iocKey(type, value));
+  // Sin permiso para marcar IOCs: solo la marca de los ya marcados, sin botón.
+  if (!canWrite) {
+    if (!ioc) return null;
+    return (
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1 rounded-md border border-destructive bg-destructive px-1.5 py-0.5 font-sans text-[11px] leading-4 font-medium text-white",
+          className,
+        )}
+        title={`Marcado como IOC (${TLP_META[ioc.tlp].label})`}
+      >
+        <Crosshair className="size-3" />
+        IOC
+        <span className="opacity-80">· {TLP_META[ioc.tlp].label.replace("TLP:", "")}</span>
+      </span>
+    );
+  }
 
   async function onClick() {
     if (!ctx) return;

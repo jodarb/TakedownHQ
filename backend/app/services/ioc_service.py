@@ -124,8 +124,15 @@ async def mark(
     return await get_ioc(db, ioc.id)
 
 
-async def unmark(db: AsyncSession, ioc_id: uuid.UUID, asset_id: uuid.UUID) -> None:
-    """Quita el avistamiento del activo. Si el IOC se queda sin avistamientos, se borra."""
+class LastSightingError(Exception):
+    """Quitar el último avistamiento borraría el IOC, y el usuario no puede borrar IOCs."""
+
+
+async def unmark(
+    db: AsyncSession, ioc_id: uuid.UUID, asset_id: uuid.UUID, can_delete: bool = True
+) -> None:
+    """Quita el avistamiento del activo. Si el IOC se queda sin avistamientos, se borra; sin
+    `can_delete` (permiso de borrar IOCs), en ese caso no se toca nada (`LastSightingError`)."""
     sighting = (
         await db.execute(
             select(IocSighting).where(IocSighting.ioc_id == ioc_id, IocSighting.asset_id == asset_id)
@@ -137,6 +144,12 @@ async def unmark(db: AsyncSession, ioc_id: uuid.UUID, asset_id: uuid.UUID) -> No
     await db.flush()
     remaining = await db.scalar(select(func.count()).where(IocSighting.ioc_id == ioc_id))
     if not remaining:
+        if not can_delete:
+            await db.rollback()
+            raise LastSightingError(
+                "Es su único avistamiento: quitarlo borraría el IOC y tu usuario no tiene permiso "
+                "para borrar IOCs"
+            )
         ioc = await db.get(Ioc, ioc_id)
         if ioc is not None:
             await db.delete(ioc)

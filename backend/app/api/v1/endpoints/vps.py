@@ -3,12 +3,16 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require
 from app.core import secrets
 from app.core.database import get_db
+from app.core.permissions import Perm
 from app.schemas.vps import VpsCheckRead, VpsRead, VpsTestRead, VpsUpdate
 from app.services import vps_service
 
 router = APIRouter()
+
+CAN_MANAGE = [Depends(require(Perm.SETTINGS_MANAGE))]
 
 
 @router.get("", response_model=VpsRead)
@@ -20,7 +24,7 @@ async def get_vps(db: AsyncSession = Depends(get_db)) -> VpsRead:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
 
 
-@router.put("", response_model=VpsRead)
+@router.put("", response_model=VpsRead, dependencies=CAN_MANAGE)
 async def put_vps(data: VpsUpdate, db: AsyncSession = Depends(get_db)) -> VpsRead:
     """Guarda (o reemplaza) la config de WireGuard. El túnel se rehace en la siguiente ejecución
     o al probar la conexión."""
@@ -31,7 +35,7 @@ async def put_vps(data: VpsUpdate, db: AsyncSession = Depends(get_db)) -> VpsRea
     return VpsRead.model_validate(vps_service.summary(conn))
 
 
-@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT, dependencies=CAN_MANAGE)
 async def delete_vps(db: AsyncSession = Depends(get_db)) -> Response:
     """Borra la config y retira el túnel. Las herramientas con «Salir por el VPS» fallarán hasta
     que se configure otro."""
@@ -46,7 +50,7 @@ async def check_vps(db: AsyncSession = Depends(get_db)) -> VpsCheckRead:
     return VpsCheckRead.model_validate(await vps_service.check(db))
 
 
-@router.post("/test", response_model=VpsTestRead)
+@router.post("/test", response_model=VpsTestRead, dependencies=CAN_MANAGE)
 async def test_vps(db: AsyncSession = Depends(get_db)) -> VpsTestRead:
     """Levanta el túnel si hace falta y devuelve la IP pública de salida."""
     return VpsTestRead.model_validate(await vps_service.test(db))

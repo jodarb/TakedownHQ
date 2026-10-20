@@ -81,6 +81,11 @@ class ToolRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Usuario que la lanzó a mano (y su nombre en ese momento); nulos en las automáticas.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    actor_name: Mapped[str | None] = mapped_column(String(255), default=None)
 
 
 class ToolWordlist(TimestampMixin, Base):

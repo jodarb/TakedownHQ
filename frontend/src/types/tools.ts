@@ -89,6 +89,8 @@ export interface ToolRun {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  /** Usuario que la lanzó a mano (nombre en ese momento). */
+  actor_name: string | null;
 }
 
 /** schemas/tool.py → ToolRunPage */

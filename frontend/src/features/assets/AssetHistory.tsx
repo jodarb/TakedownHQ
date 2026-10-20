@@ -16,7 +16,10 @@ export function AssetHistory({ changes }: { changes: AssetHistoryEntry[] }) {
             aria-hidden
             className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-muted-foreground"
           />
-          <span className="font-mono text-xs text-muted-foreground">{formatUtc(c.changed_at)}</span>
+          <span className="text-xs text-muted-foreground">
+            <span className="font-mono">{formatUtc(c.changed_at)}</span>
+            {c.actor_name && <> · {c.actor_name}</>}
+          </span>
           {c.field === "status" ? (
             <div className="flex flex-wrap items-center gap-1.5">
               {c.from_status ? (
