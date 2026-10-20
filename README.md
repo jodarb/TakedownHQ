@@ -129,6 +129,146 @@ Para que las herramientas salgan por tu VPS en vez de por la IP del servidor:
 
 El túnel lo levanta el lanzador bajo demanda, con [gluetun](https://github.com/qdm12/gluetun) (contenedor `takedownhq-vps`). Los contenedores de captura que salen por él van en una red interna sin Internet: si el túnel cae, la ejecución falla y no hay fuga de IP.
 
+## Despliegue
+
+Pasos para instalar TakedownHQ en un servidor propio y dejarlo listo para trabajar.
+
+> **Antes de empezar, ten en cuenta dos limitaciones de la versión actual:**
+> - **No hay autenticación.** Quien llegue a la web o a la API puede verlo y hacerlo todo: borrar activos, cambiar el VPS de salida o lanzar herramientas contra objetivos. El acceso **debe** protegerse por fuera: VPN o proxy inverso con autenticación (paso 4).
+> - **Se despliega con el `docker-compose.yml` de desarrollo** (servidor de Vite y recarga en caliente del backend). Funciona, pero no hay todavía una configuración de producción.
+
+### 1. Requisitos del servidor
+
+| Requisito | Detalle |
+|---|---|
+| Sistema | **Linux** (x86_64 o arm64) con Docker Engine 24+ y Docker Compose v2. Docker Desktop vale para probar en un equipo, no para un servidor |
+| Cortafuegos | El kernel con `iptables` operativo (el que usa el propio Docker). El servicio `sandbox-firewall` necesita la red del host y `NET_ADMIN` |
+| VPS de salida (opcional) | `/dev/net/tun` disponible en el servidor (lo usa el túnel WireGuard) |
+| Memoria | 4 GB mínimo; 8 GB recomendado. Cada contenedor de captura puede usar hasta 1 GB y «Webs y capturas» lanza dos a la vez |
+| Disco | Unos 5 GB para las imágenes (la de captura, con Chromium, ronda los 2 GB), más el crecimiento de la base de datos, las capturas y las evidencias |
+| Red | Salida a Internet (RDAP, DNS públicos, crt.sh y los sitios que se analizan). No hace falta abrir ningún puerto de entrada salvo el de tu proxy o VPN |
+
+**Recomendado:** un VPS propio con WireGuard para la salida de las herramientas (ver [Salida por VPS](#salida-por-vps)). Sin él, las herramientas que visitan los sitios maliciosos lo hacen desde la IP de tu servidor y se la revelan al atacante.
+
+### 2. Instalación
+
+```bash
+git clone https://github.com/jodarb/TakedownHQ.git
+cd TakedownHQ
+cp .env.example .env
+```
+
+Edita `.env`:
+
+| Variable | Qué poner |
+|---|---|
+| `POSTGRES_PASSWORD` | Una contraseña larga y aleatoria (no dejes `app`) |
+| `SECRETS_ENCRYPTION_KEY` | Clave para cifrar la config del VPS. Genérala con `docker run --rm python:3.12-slim sh -c "pip -q install cryptography && python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"`. **Guárdala con los backups:** sin ella no se puede leer lo cifrado |
+| `FRONTEND_PORT` | `127.0.0.1:5173`: la web solo en local, para publicarla a través del proxy |
+| `BACKEND_PORT` | `127.0.0.1:8000`: la API solo en local (el frontend llega a ella por la red interna de Docker) |
+| `POSTGRES_EXPOSE_PORT` | `127.0.0.1:5432`: la base de datos solo en local |
+| `REDIS_EXPOSE_PORT` | `127.0.0.1:6379`: Redis solo en local |
+| `SANDBOX_FIREWALL_ALLOW` | Vacío. Solo si tu VPS de salida está en una red privada, su CIDR |
+
+El prefijo `127.0.0.1:` en los puertos es importante: sin él, Docker los publica en todas las interfaces del servidor y se salta el cortafuegos del sistema (`ufw`, `firewalld`).
+
+Arranca:
+
+```bash
+docker compose up -d --build
+```
+
+La primera vez tarda varios minutos (construye las imágenes y descarga la de captura). Las migraciones de la base de datos se aplican solas.
+
+### 3. Comprobación
+
+```bash
+docker compose ps
+```
+
+Todos los servicios deben estar `Up`, salvo `capture-runner`, que termina al momento (`Exited (0)`): solo construye la imagen de captura. `sandbox-firewall` debe estar `healthy`; si no lo está, `capture-launcher` no arranca y no se hará ninguna captura (fallo cerrado, a propósito).
+
+```bash
+curl -s http://127.0.0.1:8000/api/v1/health      # PostgreSQL y Redis: "ok"
+docker compose logs --tail=20 sandbox-firewall    # reglas aplicadas
+```
+
+### 4. Acceso a la web
+
+Publica `http://127.0.0.1:5173` con un proxy inverso **con autenticación** (o deja el acceso solo por VPN). Ejemplo con nginx, HTTPS y usuario/contraseña:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name takedownhq.example.com;
+    ssl_certificate     /etc/letsencrypt/live/takedownhq.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/takedownhq.example.com/privkey.pem;
+
+    auth_basic           "TakedownHQ";
+    auth_basic_user_file /etc/nginx/takedownhq.htpasswd;   # htpasswd -c … <usuario>
+    client_max_body_size 60m;                               # evidencias (50 MB por defecto)
+
+    location / {
+        proxy_pass http://127.0.0.1:5173;
+        # El servidor de Vite rechaza (403) los nombres de host que no conoce: se le pasa «localhost».
+        proxy_set_header Host localhost;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+La API va por la misma URL (`/api`, a través del frontend), así que no hace falta publicar el backend. Si subes el tamaño máximo de las evidencias en la configuración, sube también `client_max_body_size`.
+
+### 5. Configuración inicial en la consola web
+
+Entra en la web y, antes de dar de alta activos, sigue este orden:
+
+1. **Estado:** el indicador de salud de la cabecera debe mostrar PostgreSQL y Redis en verde.
+2. **Configuración → VPS de salida** (si tienes VPS): pega el fichero de cliente de WireGuard (formato wg-quick: `[Interface]` y un `[Peer]`), pulsa «Guardar» y después «Probar conexión». Debe mostrar la IP pública del VPS, **no la del servidor**. Si da error de cifrado, revisa `SECRETS_ENCRYPTION_KEY` y reinicia con `docker compose up -d`.
+3. **Configuración → Herramientas.** Revisa cada herramienta y pulsa «Guardar cambios» en cada una:
+   - En las que visitan el sitio (**Webs y capturas**, **¿Sigue en línea?**, **Descubrimiento de rutas** y **Contenido descargable**), activa **«Salir por el VPS»**.
+   - Deja **desactivado** «Permitir ejecuciones automáticas por la IP del servidor», salvo que aceptes de forma expresa que el servidor contacte con los sitios maliciosos.
+   - Revisa los **disparadores**, es decir, qué se lanza al registrar un activo y al cambiar de estado, una vez o de forma periódica. Por defecto: WHOIS, DNS, Hosting, Subdominios, «¿Sigue en línea?» y «Contenido descargable» al registrar, y «¿Sigue en línea?» cada 6 h desde que el activo pasa a «Solicitado». «Webs y capturas» y «Descubrimiento de rutas» son solo manuales.
+   - Para vigilar los activos ya retirados, añade a «¿Sigue en línea?» el disparador «al pasar a Retirado» en modo periódico. Decide también si quieres que pase los activos a «Retirado» sin preguntar («Cambiar el estado automáticamente» = 1; por defecto solo lo sugiere).
+   - En **Descubrimiento de rutas**, sube tu diccionario con «Subir diccionario (.txt)», si no te basta el básico que trae.
+4. **Configuración → Dominios legítimos:** revisa la lista precargada (Google, Microsoft, GitHub…) y añade las plataformas y los dominios propios de tus clientes. Las herramientas no los tratan como sospechosos.
+5. **Configuración → General:**
+   - Días sin cambio de estado tras los que se apagan las periódicas (30).
+   - Antigüedad para el aviso de «registro reciente» (90 días).
+   - Tamaño máximo de evidencia (50 MB).
+   - TLP por defecto de los IOCs (AMBER).
+6. **Proveedores:** una base de datos nueva trae 30 proveedores conocidos con sus canales de denuncia. Revísalos y añade los habituales de tu operación (registradores, hostings, CDN, plataformas). También se añaden después con un clic desde las vías de takedown de cada activo.
+7. **Clientes:** créalos en la barra lateral («Nuevo cliente»).
+8. **Prueba:** da de alta un dominio con el alta rápida de la barra lateral. En su detalle, comprueba que las herramientas se ejecutan y que las que salen por el VPS lo indican («VPS» en verde).
+
+### 6. Copias de seguridad
+
+Hay que guardar tres cosas:
+
+```bash
+# Base de datos
+docker compose exec -T db pg_dump -U app -Fc app > takedownhq-$(date +%F).dump
+
+# Evidencias y capturas (volúmenes de Docker)
+docker run --rm -v takedownhq_evidence:/e -v takedownhq_captures:/c -v "$PWD":/b alpine \
+  tar czf /b/takedownhq-ficheros-$(date +%F).tgz /e /c
+```
+
+Y la **`SECRETS_ENCRYPTION_KEY`** de `.env`, guardada aparte y de forma segura. Sin ella no se puede leer la config del VPS de un backup. Ajusta el usuario y la base de datos si cambiaste `POSTGRES_USER` o `POSTGRES_DB`. El prefijo de los volúmenes (`takedownhq_`) es el nombre de la carpeta del proyecto.
+
+### 7. Actualización
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Las migraciones se aplican solas al arrancar el backend. Haz una copia de la base de datos antes de actualizar. **No uses `docker compose down -v`**: `-v` borra la base de datos, las evidencias y las capturas.
+
 ## Modelos y migraciones
 
 Crea los modelos en `backend/app/models/`, impórtalos en `models/__init__.py` y genera la migración:
@@ -185,4 +325,4 @@ Las directrices de estilo visual, estructura y desarrollo están en [CLAUDE.md](
 
 El `docker-compose.yml` es **solo para desarrollo**: servidor de desarrollo de Vite, recarga en caliente, credenciales por defecto y puertos de Postgres/Redis expuestos. No incluye autenticación ni configuración de producción; cada proyecto las añade según sus necesidades.
 
-> **Importante:** sin autenticación, cualquiera que llegue a la API puede borrar activos, cambiar el VPS de salida o lanzar herramientas contra objetivos. No lo expongas fuera de tu equipo o de una red de confianza.
+> **Importante:** sin autenticación, cualquiera que llegue a la API puede borrar activos, cambiar el VPS de salida o lanzar herramientas contra objetivos. No lo expongas fuera de tu equipo o de una red de confianza. Para instalarlo en un servidor, sigue [Despliegue](#despliegue): puertos solo en local y acceso a través de un proxy con autenticación o una VPN.
