@@ -1,6 +1,6 @@
 # Arquitectura
 
-Visión de conjunto de TakedownHQ: qué servicios hay, cómo se comunican, cómo se ejecuta una herramienta y qué garantías de aislamiento hay. El detalle de cada funcionalidad está en [CLAUDE.md](../CLAUDE.md); aquí está el mapa.
+Visión de conjunto de TakedownHQ: qué servicios hay, cómo se comunican, cómo se ejecuta una herramienta y qué garantías de aislamiento hay. La instalación y la configuración están en el [README](../README.md).
 
 ## Servicios
 
@@ -136,7 +136,7 @@ El principio es: **nada toca al objetivo por la IP del servidor sin permiso expr
 | Evidencias | Se sirven siempre como adjunto `application/octet-stream` con `nosniff` y `CSP: sandbox` |
 | Datos en la UI | Dominios y URLs maliciosos siempre *defanged* y nunca como enlaces |
 
-**Lo que no hay:** autenticación ni configuración de producción (ver [REVISION-2026-10-20.md](REVISION-2026-10-20.md), «Riesgos conocidos»).
+**Lo que no hay:** autenticación de usuarios. El acceso se protege por fuera, con una VPN o un proxy inverso con autenticación (ver [Antes de instalar](../README.md#antes-de-instalar) en el README).
 
 ## Almacenamiento
 
