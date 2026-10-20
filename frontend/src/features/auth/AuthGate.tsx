@@ -42,7 +42,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue | null>(() => {
     if (!user) return null;
     const perms = new Set<Perm>(user.permissions);
-    return { user, can: (perm) => perms.has(perm), logout, setUser };
+    return {
+      user,
+      can: (perm) => perms.has(perm),
+      seesUnassigned: user.sees_all_clients || user.see_unassigned,
+      logout,
+      setUser,
+    };
   }, [user, logout]);
 
   if (user === undefined) {

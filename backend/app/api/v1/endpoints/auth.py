@@ -8,7 +8,7 @@ from app.api.deps import session_user
 from app.core.audit import client_ip
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.permissions import permissions
+from app.core.permissions import permissions, sees_all_clients
 from app.models.user import User
 from app.schemas.auth import LoginRequest, PasswordChange
 from app.schemas.user import Me, UserRead
@@ -21,6 +21,7 @@ def _me(user: User) -> Me:
     return Me(
         **UserRead.model_validate(user).model_dump(),
         permissions=sorted(permissions(user), key=lambda p: p.value),
+        sees_all_clients=sees_all_clients(user),
     )
 
 

@@ -5,7 +5,9 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
+from app.core.scope import FULL, ClientScope
 from app.models.asset import Asset
 from app.models.ioc import Ioc, IocSighting
 from app.schemas.ioc import IocCreate, IocRead, IocSightingRead, IocUpdate
@@ -34,8 +36,20 @@ _IOC_FIELDS = (
 )
 
 
-def to_read(ioc: Ioc) -> IocRead:
-    """IocRead con los avistamientos resueltos (activo, tipo y cliente de cada uno)."""
+def restrict(iocs: list[Ioc], scope: ClientScope) -> list[Ioc]:
+    """Deja en cada IOC solo los avistamientos que ve el usuario (también cuentan en la
+    exportación). Sin tocar la BD: se fija como valor cargado, no como cambio."""
+    if not scope.all:
+        for ioc in iocs:
+            visible = [s for s in ioc.sightings if scope.allows(s.asset.client_id)]
+            set_committed_value(ioc, "sightings", visible)
+    return iocs
+
+
+def to_read(ioc: Ioc, scope: ClientScope = FULL) -> IocRead:
+    """IocRead con los avistamientos resueltos (activo, tipo y cliente de cada uno), solo los que
+    ve el usuario."""
+    restrict([ioc], scope)
     return IocRead(
         **{f: getattr(ioc, f) for f in _IOC_FIELDS},
         sightings=[
@@ -187,8 +201,16 @@ def _conditions(
     client_id: uuid.UUID | None = None,
     asset_id: uuid.UUID | None = None,
     q: str | None = None,
+    scope: ClientScope = FULL,
 ) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
+    # Los filtros por activo y cliente miran solo avistamientos visibles: si no, revelarían que
+    # el IOC aparece en un activo o cliente que el usuario no ve.
+    visible = scope.asset_clause()
+    if not scope.all:
+        conditions.append(
+            exists().where(IocSighting.ioc_id == Ioc.id, IocSighting.asset_id == Asset.id, visible)
+        )
     if type:
         conditions.append(Ioc.type == type)
     if tlp:
@@ -197,7 +219,12 @@ def _conditions(
         conditions.append(Ioc.shareable.is_(shareable))
     if asset_id is not None:
         conditions.append(
-            exists().where(IocSighting.ioc_id == Ioc.id, IocSighting.asset_id == asset_id)
+            exists().where(
+                IocSighting.ioc_id == Ioc.id,
+                IocSighting.asset_id == asset_id,
+                IocSighting.asset_id == Asset.id,
+                visible,
+            )
         )
     if client_id is not None:
         conditions.append(
@@ -205,6 +232,7 @@ def _conditions(
                 IocSighting.ioc_id == Ioc.id,
                 IocSighting.asset_id == Asset.id,
                 Asset.client_id == client_id,
+                visible,
             )
         )
     if q:
@@ -237,4 +265,4 @@ async def list_for_export(db: AsyncSession, **filters: Any) -> list[Ioc]:
         .order_by(Ioc.type, Ioc.value)
         .limit(EXPORT_MAX)
     )
-    return list(result.scalars().all())
+    return restrict(list(result.scalars().all()), filters.get("scope", FULL))

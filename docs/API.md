@@ -2,7 +2,7 @@
 
 Base: `/api/v1`. La documentación interactiva completa (esquemas de entrada y salida) está en Swagger: `http://localhost:${BACKEND_PORT}/docs`. Esta página es el índice, agrupado por área.
 
-**Autenticación:** sesión con cookie HttpOnly (`tdhq_session`, `SameSite=Strict`, ruta `/api/v1`) que se obtiene con `POST /auth/login`. Sin sesión, todo responde 401 salvo `/health` y `/auth/login`. Con contraseña temporal (`must_change_password`), todo responde 403 salvo `/auth/*` hasta cambiarla. Leer solo requiere sesión; lo que modifica algo pide además un permiso del rol (403 si no lo tiene). Permisos por rol en [backend/app/core/permissions.py](../backend/app/core/permissions.py) y en la tabla de abajo.
+**Autenticación:** sesión con cookie HttpOnly (`tdhq_session`, `SameSite=Strict`, ruta `/api/v1`) que se obtiene con `POST /auth/login`. Sin sesión, todo responde 401 salvo `/health` y `/auth/login`. Con contraseña temporal (`must_change_password`), todo responde 403 salvo `/auth/*` hasta cambiarla. Leer solo requiere sesión; lo que modifica algo pide además un permiso del rol (403 si no lo tiene). **Visibilidad por cliente:** un lector o analista restringido solo ve sus clientes (y los activos sin cliente si se le marca). Lo que queda fuera responde **404**; los listados, las acciones en masa (`missing`) y los IOCs (con solo los avistamientos visibles) se filtran. Permisos por rol en [backend/app/core/permissions.py](../backend/app/core/permissions.py) y en la tabla de abajo.
 
 Convenciones:
 - Fechas en ISO 8601 UTC.
@@ -39,7 +39,7 @@ Convenciones:
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET · POST | `/users` | Listar · alta con contraseña temporal (`role`, `extra_permissions`) |
-| PATCH | `/users/{id}` | Nombre, rol, permisos adicionales, `is_active`. Solo un master gestiona masters; nadie cambia su rol ni se desactiva; siempre queda un master activo |
+| PATCH | `/users/{id}` | Nombre, rol, permisos adicionales, `is_active`, visibilidad (`all_clients`, `see_unassigned`, `client_ids`). Solo un master gestiona masters; nadie cambia su rol ni se desactiva; siempre queda un master activo |
 | POST | `/users/{id}/password` | Contraseña temporal; desbloquea y cierra sus sesiones |
 | GET | `/audit` | Registro de auditoría paginado. Filtros: `user_id`, `action`, `q`, `since`, `until`, `failed` |
 

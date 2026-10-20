@@ -1,8 +1,8 @@
 """Permisos por rol. Los endpoints comprueban permisos (`api/deps.require`), nunca roles: para
 añadir un rol basta con darle su conjunto aquí.
 
-Leer (activos, IOCs, evidencias, capturas, proveedores, configuración) solo requiere sesión. La
-visibilidad por cliente llegará en la fase B."""
+Leer (activos, IOCs, evidencias, capturas, proveedores, configuración) solo requiere sesión,
+dentro de los clientes que ve el usuario (core/scope.py)."""
 
 import enum
 
@@ -47,6 +47,11 @@ def permissions(user: User) -> frozenset[Perm]:
 
 def has_perm(user: User, perm: Perm) -> bool:
     return perm in permissions(user)
+
+
+def sees_all_clients(user: User) -> bool:
+    """Admins y masters ven siempre todos los clientes; el resto, según su configuración."""
+    return UserRole(user.role) in (UserRole.ADMIN, UserRole.MASTER) or user.all_clients
 
 
 def is_master(user: User) -> bool:

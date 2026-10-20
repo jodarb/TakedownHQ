@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.scope import FULL, ClientScope
 from app.models.asset import Asset, AssetNature, AssetType
 from app.models.provider import Provider, ProviderKind
 from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchRules
@@ -625,19 +626,22 @@ PLATFORM_REASONS = {
 }
 
 
-async def _linked_domain(db: AsyncSession, host: str) -> Asset | None:
-    """Activo de tipo dominio registrado para el host o alguno de sus padres (el más específico)."""
+async def _linked_domain(db: AsyncSession, host: str, scope: ClientScope) -> Asset | None:
+    """Activo de tipo dominio registrado para el host o alguno de sus padres (el más específico),
+    entre los que ve el usuario."""
     labels = host.lower().rstrip(".").split(".")
     candidates = [".".join(labels[i:]) for i in range(len(labels) - 1)]
     result = await db.execute(
-        select(Asset).where(Asset.type == AssetType.DOMAIN, Asset.value.in_(candidates))
+        scope.where(
+            select(Asset).where(Asset.type == AssetType.DOMAIN, Asset.value.in_(candidates))
+        )
     )
     found = {a.value: a for a in result.scalars().all()}
     return next((found[c] for c in candidates if c in found), None)
 
 
 async def _dependent_routes(
-    db: AsyncSession, asset: Asset, catalog: Catalog
+    db: AsyncSession, asset: Asset, catalog: Catalog, scope: ClientScope
 ) -> tuple[list[TakedownRoute], TakedownContext, list[str]]:
     host = _host_of(asset.value)
     platform = catalog.by_platform(asset.platform) or catalog.by_host(host)
@@ -687,7 +691,7 @@ async def _dependent_routes(
             return routes + domain_routes, context, missing
         if asset.type == AssetType.URL:
             missing = _missing_tools(asset, host)
-        domain_asset = await _linked_domain(db, host)
+        domain_asset = await _linked_domain(db, host, scope)
         if domain_asset:
             nature = asset.nature or domain_asset.nature
             domain_routes, _, _ = _domain_routes(domain_asset, catalog, nature)
@@ -717,7 +721,9 @@ async def _dependent_routes(
 # --- Entrada ------------------------------------------------------------------------------
 
 
-async def routes_for(db: AsyncSession, asset: Asset) -> TakedownRoutes:
+async def routes_for(
+    db: AsyncSession, asset: Asset, scope: ClientScope = FULL
+) -> TakedownRoutes:
     catalog = Catalog(await provider_service.list_providers(db, active_only=True))
     missing: list[str] = []
     if asset.type == AssetType.DOMAIN:
@@ -727,7 +733,7 @@ async def routes_for(db: AsyncSession, asset: Asset) -> TakedownRoutes:
         context = TakedownContext(nature=asset.nature, behind_cdn=cdns)
         missing = ["hosting"] if asset.hosting is None else []
     else:
-        routes, context, missing = await _dependent_routes(db, asset, catalog)
+        routes, context, missing = await _dependent_routes(db, asset, catalog, scope)
 
     # Aviso «registro reciente» (solo informativo): días de la configuración general.
     if context.domain_age_days is not None:

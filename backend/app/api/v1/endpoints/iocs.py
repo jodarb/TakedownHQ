@@ -6,9 +6,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require
+from app.api.deps import client_scope, require
 from app.core.database import get_db
 from app.core.permissions import Perm, has_perm
+from app.core.scope import ClientScope
 from app.models.asset import Asset
 from app.models.ioc import Ioc, IocType, Tlp
 from app.models.user import User
@@ -27,6 +28,7 @@ router = APIRouter()
 
 CAN_WRITE_USER = Depends(require(Perm.IOC_WRITE))
 CAN_WRITE = [CAN_WRITE_USER]
+SCOPE = Depends(client_scope)
 
 
 async def _get_or_404(ioc_id: uuid.UUID, db: AsyncSession) -> Ioc:
@@ -43,8 +45,10 @@ def ioc_filters(
     client_id: uuid.UUID | None = None,
     asset_id: uuid.UUID | None = None,
     q: str | None = Query(default=None, max_length=200),
+    scope: ClientScope = SCOPE,
 ) -> dict[str, Any]:
-    """Filtros de la lista de IOCs; la exportación usa los mismos."""
+    """Filtros de la lista de IOCs; la exportación usa los mismos. Incluyen la visibilidad del
+    usuario (`scope`): solo IOCs con algún avistamiento que vea, y solo esos avistamientos."""
     return {
         "type": type.value if type else None,
         "tlp": tlp.value if tlp else None,
@@ -52,6 +56,7 @@ def ioc_filters(
         "client_id": client_id,
         "asset_id": asset_id,
         "q": q.strip() if q else None,
+        "scope": scope,
     }
 
 
@@ -63,7 +68,7 @@ async def list_iocs(
     db: AsyncSession = Depends(get_db),
 ) -> IocPage:
     total, items = await ioc_service.list_iocs(db, limit=limit, offset=offset, **filters)
-    return IocPage(total=total, items=[ioc_service.to_read(i) for i in items])
+    return IocPage(total=total, items=[ioc_service.to_read(i, filters["scope"]) for i in items])
 
 
 # Antes que /{ioc_id}: si no, «export» se tomaría por un id.
@@ -122,26 +127,42 @@ async def export_iocs(
 @router.post(
     "", response_model=IocRead, status_code=status.HTTP_201_CREATED, dependencies=CAN_WRITE
 )
-async def mark_ioc(data: IocCreate, db: AsyncSession = Depends(get_db)) -> IocRead:
+async def mark_ioc(
+    data: IocCreate, scope: ClientScope = SCOPE, db: AsyncSession = Depends(get_db)
+) -> IocRead:
     """Marca un valor como IOC (o reutiliza el existente) y anota el avistamiento en el activo."""
-    if data.asset_id is not None and await db.get(Asset, data.asset_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    if data.asset_id is None:
+        # Un IOC sin avistamientos solo lo vería quien ve todos los clientes.
+        if not scope.all:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Indica el activo en el que se ha visto",
+            )
+    else:
+        asset = await db.get(Asset, data.asset_id)
+        if asset is None or not scope.allows(asset.client_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
     ioc = await ioc_service.mark(db, data)
     assert ioc is not None
-    return ioc_service.to_read(ioc)
+    return ioc_service.to_read(ioc, scope)
 
 
 @router.get("/{ioc_id}", response_model=IocRead)
-async def get_ioc(ioc_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> IocRead:
-    return ioc_service.to_read(await _get_or_404(ioc_id, db))
+async def get_ioc(
+    ioc_id: uuid.UUID, scope: ClientScope = SCOPE, db: AsyncSession = Depends(get_db)
+) -> IocRead:
+    return ioc_service.to_read(await _get_or_404(ioc_id, db), scope)
 
 
 @router.patch("/{ioc_id}", response_model=IocRead, dependencies=CAN_WRITE)
 async def update_ioc(
-    ioc_id: uuid.UUID, data: IocUpdate, db: AsyncSession = Depends(get_db)
+    ioc_id: uuid.UUID,
+    data: IocUpdate,
+    scope: ClientScope = SCOPE,
+    db: AsyncSession = Depends(get_db),
 ) -> IocRead:
     ioc = await _get_or_404(ioc_id, db)
-    return ioc_service.to_read(await ioc_service.update(db, ioc, data))
+    return ioc_service.to_read(await ioc_service.update(db, ioc, data), scope)
 
 
 @router.delete(

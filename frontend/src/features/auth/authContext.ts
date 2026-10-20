@@ -7,6 +7,8 @@ export interface AuthContextValue {
   /** ¿Tiene el permiso? Para ocultar o desactivar lo que no puede hacer (el backend lo impide
    *  igualmente). */
   can: (perm: Perm) => boolean;
+  /** ¿Ve los activos sin cliente? (si no, no puede dejar un activo sin cliente). */
+  seesUnassigned: boolean;
   logout: () => Promise<void>;
   /** Tras cambiar algo del propio usuario (p. ej. la contraseña). */
   setUser: (user: Me) => void;

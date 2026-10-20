@@ -13,6 +13,7 @@ import {
 import type { AssetRead, AssetType } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 
+import { useAuth } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
@@ -37,6 +38,9 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
 
   const egress = useContext(DirectEgressContext);
   const client = clientId ? clients?.find((c) => c.id === clientId) : undefined;
+  // Sin acceso a los activos sin cliente, hay que elegir uno antes.
+  const { seesUnassigned } = useAuth();
+  const blocked = !client && !seesUnassigned;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -98,7 +102,7 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
         <Button
           type="submit"
           size="icon"
-          disabled={submitting || !value.trim()}
+          disabled={submitting || !value.trim() || blocked}
           aria-label="Añadir activo"
         >
           {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -109,6 +113,8 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
           <>
             Se asignará a <span className="font-medium text-foreground">{client.name}</span>.
           </>
+        ) : blocked ? (
+          "Selecciona abajo el cliente al que se asignará."
         ) : (
           "Sin cliente: selecciona uno abajo para asignárselo."
         )}

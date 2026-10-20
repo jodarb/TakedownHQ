@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from app.api.deps import current_user
+from app.api.deps import current_user, ensure_visible
 from app.api.v1.endpoints import (
     app_settings,
     asset_bulk,
@@ -25,8 +25,9 @@ api_router.include_router(health.router, prefix="/health", tags=["health"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 
 # El resto, con sesión. Leer solo requiere sesión; cada endpoint que modifica algo pide además su
-# permiso (`require(Perm.X)`, ver core/permissions.py).
-protected = APIRouter(dependencies=[Depends(current_user)])
+# permiso (`require(Perm.X)`, ver core/permissions.py). `ensure_visible`: 404 si la ruta nombra
+# algo de un cliente que el usuario no ve (core/scope.py); los listados filtran aparte.
+protected = APIRouter(dependencies=[Depends(current_user), Depends(ensure_visible)])
 protected.include_router(clients.router, prefix="/clients", tags=["clients"])
 # Antes que /assets: si no, «bulk» se tomaría por el id de un activo.
 protected.include_router(asset_bulk.router, prefix="/assets/bulk", tags=["assets"])

@@ -22,13 +22,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { formatUtc } from "@/lib/utils";
 import { usersApi } from "@/services/auth";
+import { clientsApi } from "@/services/clients";
+import type { ClientRead } from "@/types/clients";
 import { PASSWORD_MIN, type Perm, type UserRead, type UserRole } from "@/types/auth";
 
 import { GRANTABLE, ROLE_HELP, ROLE_LABEL, useAuth } from "./authContext";
 
 const ROLES: UserRole[] = ["reader", "analyst", "admin", "master"];
+
+/** Admins y masters ven siempre todos los clientes: no se les elige visibilidad. */
+const SEES_ALL: UserRole[] = ["admin", "master"];
+
+/** Resumen de la visibilidad de un usuario para el listado. */
+function visibilityLabel(u: UserRead, clients: ClientRead[]): string {
+  if (SEES_ALL.includes(u.role) || u.all_clients) return "Todos los clientes";
+  const names = clients.filter((c) => u.client_ids.includes(c.id)).map((c) => c.name);
+  if (u.see_unassigned) names.push("sin cliente");
+  return names.length ? names.join(", ") : "Ningún cliente";
+}
 
 /** Contraseña temporal aleatoria (el usuario la cambia al entrar). */
 function randomPassword(): string {
@@ -50,6 +64,7 @@ export function UsersSection() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<UserRead | "new" | null>(null);
   const [resetting, setResetting] = useState<UserRead | null>(null);
+  const [clients, setClients] = useState<ClientRead[]>([]);
 
   const load = useCallback(() => {
     usersApi
@@ -61,6 +76,12 @@ export function UsersSection() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, []);
   useEffect(load, [load]);
+  useEffect(() => {
+    clientsApi
+      .list()
+      .then(setClients)
+      .catch(() => setClients([]));
+  }, []);
 
   const meMaster = me.role === "master";
   /** ¿Puede tocar a este usuario? (un admin no toca masters). */
@@ -131,7 +152,8 @@ export function UsersSection() {
                         )}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        <span className="font-mono">{u.username}</span> · último acceso{" "}
+                        <span className="font-mono">{u.username}</span> · ve{" "}
+                        {visibilityLabel(u, clients)} · último acceso{" "}
                         {u.last_login_at ? (
                           <span className="font-mono">{formatUtc(u.last_login_at)}</span>
                         ) : (
@@ -174,6 +196,7 @@ export function UsersSection() {
               user={editing === "new" ? null : editing}
               self={editing !== "new" && editing.id === me.id}
               allowMaster={meMaster}
+              clients={clients}
               onDone={() => {
                 setEditing(null);
                 load();
@@ -239,6 +262,7 @@ function UserForm({
   user,
   self,
   allowMaster,
+  clients,
   onDone,
   onCancel,
 }: {
@@ -246,6 +270,7 @@ function UserForm({
   user: UserRead | null;
   self: boolean;
   allowMaster: boolean;
+  clients: ClientRead[];
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -255,6 +280,9 @@ function UserForm({
   const [role, setRole] = useState<UserRole>(user?.role ?? "analyst");
   const [extras, setExtras] = useState<Perm[]>(user?.extra_permissions ?? []);
   const [password, setPassword] = useState(() => (user ? "" : randomPassword()));
+  const [allClients, setAllClients] = useState(user?.all_clients ?? true);
+  const [seeUnassigned, setSeeUnassigned] = useState(user?.see_unassigned ?? false);
+  const [clientIds, setClientIds] = useState<string[]>(user?.client_ids ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -267,12 +295,18 @@ function UserForm({
     setError(null);
     // Solo los permisos adicionales que admite el rol elegido.
     const extraPermissions = extras.filter((p) => grantable.some((g) => g.perm === p));
+    const visibility = {
+      all_clients: allClients,
+      see_unassigned: seeUnassigned,
+      client_ids: clientIds,
+    };
     try {
       if (user) {
         await usersApi.update(user.id, {
           display_name: displayName.trim() || null,
           ...(self ? {} : { role }),
           extra_permissions: extraPermissions,
+          ...visibility,
         });
       } else {
         await usersApi.create({
@@ -280,6 +314,7 @@ function UserForm({
           display_name: displayName.trim() || null,
           role,
           extra_permissions: extraPermissions,
+          ...visibility,
           password,
         });
       }
@@ -363,6 +398,50 @@ function UserForm({
               {g.label}
             </label>
           ))}
+        </div>
+      )}
+      {SEES_ALL.includes(role) ? (
+        <p className="text-xs text-muted-foreground">
+          {ROLE_LABEL[role]}: ve siempre todos los clientes.
+        </p>
+      ) : (
+        <div className="grid gap-2">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <Switch checked={allClients} onCheckedChange={setAllClients} />
+            {allClients ? "Ve todos los clientes" : "Ve solo los clientes elegidos"}
+          </label>
+          {!allClients && (
+            <div className="grid max-h-48 gap-1.5 overflow-y-auto rounded-md border p-2">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={seeUnassigned}
+                  onCheckedChange={(v) => setSeeUnassigned(v === true)}
+                />
+                <span className="text-muted-foreground italic">Activos sin cliente</span>
+              </label>
+              {clients.map((c) => (
+                <label key={c.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={clientIds.includes(c.id)}
+                    onCheckedChange={(v) =>
+                      setClientIds((ids) =>
+                        v === true ? [...ids, c.id] : ids.filter((x) => x !== c.id),
+                      )
+                    }
+                  />
+                  {c.name}
+                </label>
+              ))}
+              {clients.length === 0 && (
+                <p className="text-xs text-muted-foreground">Aún no hay clientes.</p>
+              )}
+            </div>
+          )}
+          {!allClients && (
+            <p className="text-xs text-muted-foreground">
+              Los clientes nuevos no los ve hasta que se le añadan aquí.
+            </p>
+          )}
         </div>
       )}
       {!user && <PasswordField id={`${id}-password`} value={password} onChange={setPassword} />}

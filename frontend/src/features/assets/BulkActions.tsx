@@ -199,6 +199,7 @@ function ActionForm({
   const maxMb = useAppSettings()?.evidence_max_mb ?? null;
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
+  const { seesUnassigned } = useAuth();
   const [nature, setNature] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
@@ -334,7 +335,7 @@ function ActionForm({
               <SelectValue placeholder="Elige un cliente…" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>Sin cliente</SelectItem>
+              {seesUnassigned && <SelectItem value={NONE}>Sin cliente</SelectItem>}
               {clients.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}

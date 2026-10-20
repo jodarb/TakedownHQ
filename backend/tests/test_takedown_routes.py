@@ -279,7 +279,7 @@ def linked_domain(monkeypatch):
     """Sustituye la búsqueda en BD del dominio de una URL; por defecto, no registrado."""
     found: dict[str, Asset] = {}
 
-    async def _linked(_db, host):
+    async def _linked(_db, host, _scope):
         return next((a for v, a in found.items() if host == v or host.endswith(f".{v}")), None)
 
     monkeypatch.setattr(takedown_service, "_linked_domain", _linked)

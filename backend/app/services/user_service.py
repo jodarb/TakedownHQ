@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.config import settings
 from app.core.permissions import GRANTABLE, Perm, is_master
-from app.models.user import User, UserRole
+from app.models.client import Client
+from app.models.user import User, UserClient, UserRole
 from app.schemas.user import (
     PasswordReset,
     UserCreate,
@@ -58,6 +59,16 @@ def _extras(role: UserRole, perms: list[Perm]) -> list[str]:
     return sorted({p.value for p in perms})
 
 
+async def _set_clients(db: AsyncSession, user: User, client_ids: list[uuid.UUID]) -> None:
+    """Clientes que ve el usuario sin «todos los clientes». Todos tienen que existir."""
+    wanted = set(client_ids)
+    if wanted:
+        found = set(await db.scalars(select(Client.id).where(Client.id.in_(wanted))))
+        if found != wanted:
+            raise UserValidationError("Alguno de los clientes elegidos no existe")
+    user.client_links = [UserClient(client_id=c) for c in sorted(wanted)]
+
+
 def _password(password: str, username: str) -> str:
     try:
         return security.hash_password(check_password(password, username))
@@ -90,8 +101,11 @@ async def create_user(db: AsyncSession, actor: User, data: UserCreate) -> User:
         extra_permissions=_extras(data.role, data.extra_permissions),
         password_hash=_password(data.password, data.username),
         must_change_password=True,
+        all_clients=data.all_clients,
+        see_unassigned=data.see_unassigned,
         created_by_id=actor.id,
     )
+    await _set_clients(db, user, data.client_ids)
     db.add(user)
     try:
         await db.commit()
@@ -124,6 +138,12 @@ async def update_user(db: AsyncSession, actor: User, target: User, data: UserUpd
         allowed = {p.value for p in GRANTABLE.get(new_role, frozenset())}
         target.extra_permissions = [p for p in target.extra_permissions if p in allowed]
     target.role = new_role.value
+    if "all_clients" in fields and data.all_clients is not None:
+        target.all_clients = data.all_clients
+    if "see_unassigned" in fields and data.see_unassigned is not None:
+        target.see_unassigned = data.see_unassigned
+    if "client_ids" in fields and data.client_ids is not None:
+        await _set_clients(db, target, data.client_ids)
     if "is_active" in fields and data.is_active is not None:
         target.is_active = data.is_active
         if deactivating:

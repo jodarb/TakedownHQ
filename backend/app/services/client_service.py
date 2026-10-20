@@ -4,24 +4,30 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.scope import FULL, ClientScope
 from app.models.asset import Asset
 from app.models.client import Client
 from app.schemas.client import ClientCreate
 from app.services.exceptions import ConflictError
 
 
-async def list_clients(db: AsyncSession) -> list[tuple[Client, int]]:
-    """Clientes ordenados por nombre, con su número de activos."""
+async def list_clients(
+    db: AsyncSession, scope: ClientScope = FULL
+) -> list[tuple[Client, int]]:
+    """Clientes ordenados por nombre, con su número de activos; solo los que ve el usuario."""
     counts = (
         select(Asset.client_id, func.count().label("n"))
         .group_by(Asset.client_id)
         .subquery()
     )
-    result = await db.execute(
+    stmt = (
         select(Client, func.coalesce(counts.c.n, 0))
         .outerjoin(counts, counts.c.client_id == Client.id)
         .order_by(func.lower(Client.name))
     )
+    if not scope.all:
+        stmt = stmt.where(Client.id.in_(scope.client_ids))
+    result = await db.execute(stmt)
     return [(client, count) for client, count in result.all()]
 
 

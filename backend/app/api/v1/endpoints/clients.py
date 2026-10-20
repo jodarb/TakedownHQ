@@ -3,9 +3,10 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require
+from app.api.deps import client_scope, require
 from app.core.database import get_db
 from app.core.permissions import Perm
+from app.core.scope import ClientScope
 from app.models.client import Client
 from app.schemas.client import ClientCreate, ClientRead
 from app.services import client_service
@@ -29,8 +30,11 @@ async def _read(db: AsyncSession, client: Client) -> ClientRead:
 
 
 @router.get("", response_model=list[ClientRead])
-async def list_clients(db: AsyncSession = Depends(get_db)) -> list[ClientRead]:
-    rows = await client_service.list_clients(db)
+async def list_clients(
+    scope: ClientScope = Depends(client_scope), db: AsyncSession = Depends(get_db)
+) -> list[ClientRead]:
+    """Clientes que ve el usuario (el cliente de la ruta lo comprueba `ensure_visible`)."""
+    rows = await client_service.list_clients(db, scope)
     return [
         ClientRead.model_validate(c).model_copy(update={"asset_count": n}) for c, n in rows
     ]

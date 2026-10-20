@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { clientsApi } from "@/services/clients";
 import type { ClientRead } from "@/types/clients";
 
-import { useCan } from "../auth/authContext";
+import { useAuth } from "../auth/authContext";
 
 /** Filtro de cliente: todos, sin cliente o el id de un cliente concreto. */
 export type ClientFilter = "all" | "unassigned" | (string & {});
@@ -25,7 +25,8 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Crear y borrar clientes: solo admins.
-  const canManage = useCan("client.manage");
+  const { can, seesUnassigned } = useAuth();
+  const canManage = can("client.manage");
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -86,13 +87,15 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
         <FilterItem active={selected === "all"} onClick={() => onSelect("all")} icon={<Layers />}>
           Todos los activos
         </FilterItem>
-        <FilterItem
-          active={selected === "unassigned"}
-          onClick={() => onSelect("unassigned")}
-          icon={<Inbox />}
-        >
-          Sin cliente
-        </FilterItem>
+        {seesUnassigned && (
+          <FilterItem
+            active={selected === "unassigned"}
+            onClick={() => onSelect("unassigned")}
+            icon={<Inbox />}
+          >
+            Sin cliente
+          </FilterItem>
+        )}
         <li aria-hidden className="mx-3 my-1 border-t" />
         {clients?.length === 0 && (
           <li className="px-3 py-2 text-xs text-muted-foreground">Aún no hay clientes.</li>

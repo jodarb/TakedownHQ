@@ -24,6 +24,7 @@ import { fromUtcInput, toUtcInput } from "@/lib/utils";
 import type { AssetCreate, AssetNature, AssetStatus, AssetType } from "@/types/assets";
 import type { ClientRead } from "@/types/clients";
 
+import { useAuth } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
@@ -78,6 +79,7 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
     nature: null,
   }));
   const [submitting, setSubmitting] = useState(false);
+  const { seesUnassigned } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   const egress = useContext(DirectEgressContext);
@@ -201,9 +203,11 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NO_CLIENT}>
-                <span className="text-muted-foreground">Sin cliente</span>
-              </SelectItem>
+              {seesUnassigned && (
+                <SelectItem value={NO_CLIENT}>
+                  <span className="text-muted-foreground">Sin cliente</span>
+                </SelectItem>
+              )}
               {clients.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
@@ -311,7 +315,10 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
         <Button type="button" variant="ghost" onClick={onClose}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={submitting || !form.value.trim()}>
+        <Button
+          type="submit"
+          disabled={submitting || !form.value.trim() || (!form.client_id && !seesUnassigned)}
+        >
           {submitting && <Loader2 className="animate-spin" />}
           Registrar
         </Button>

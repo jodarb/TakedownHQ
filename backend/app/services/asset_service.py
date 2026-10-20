@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.scope import FULL, ClientScope
 from app.models.asset import Asset, AssetStatus, AssetType, Liveness
 from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
 from app.models.client import Client
@@ -104,9 +105,11 @@ async def list_assets(
     order: str = "desc",
     limit: int = 500,
     offset: int = 0,
+    scope: ClientScope = FULL,
 ) -> tuple[int, list[Asset]]:
     """Página de activos filtrados y ordenados por `sort` (SORT_COLUMNS) en `order` (asc|desc).
-    Los valores vacíos van siempre al final; a igualdad, los más recientes primero."""
+    Los valores vacíos van siempre al final; a igualdad, los más recientes primero. Solo los de
+    los clientes que ve el usuario (`scope`)."""
     filters = {
         "client_id": client_id,
         "unassigned": unassigned,
@@ -115,10 +118,11 @@ async def list_assets(
         "q": q,
         "liveness": liveness,
     }
-    total = await db.scalar(_filtered(select(func.count()).select_from(Asset), **filters)) or 0
+    count = scope.where(_filtered(select(func.count()).select_from(Asset), **filters))
+    total = await db.scalar(count) or 0
     column = SORT_COLUMNS[sort]
     key = column.asc() if order == "asc" else column.desc()
-    stmt = _filtered(select(Asset).options(joinedload(Asset.client)), **filters)
+    stmt = scope.where(_filtered(select(Asset).options(joinedload(Asset.client)), **filters))
     if sort == "client":
         stmt = stmt.outerjoin(Client, Asset.client_id == Client.id)
     result = await db.execute(
@@ -139,7 +143,9 @@ async def get_asset(db: AsyncSession, asset_id: uuid.UUID) -> Asset | None:
     return result.scalar_one_or_none()
 
 
-async def domain_link(db: AsyncSession, asset: Asset) -> AssetDomainLink:
+async def domain_link(
+    db: AsyncSession, asset: Asset, scope: ClientScope = FULL
+) -> AssetDomainLink:
     """Dominios de una URL para darlos de alta como activos: el host, su dominio registrado y los
     intermedios ya registrados, cada uno con el activo que lo registra (si hay varios, el del mismo
     cliente que la URL)."""
@@ -161,7 +167,9 @@ async def domain_link(db: AsyncSession, asset: Asset) -> AssetDomainLink:
     depth = len(base.split("."))
     candidates = [".".join(labels[i:]) for i in range(len(labels) - depth + 1)]
     result = await db.execute(
-        select(Asset).where(Asset.type == AssetType.DOMAIN, Asset.value.in_(candidates))
+        scope.where(
+            select(Asset).where(Asset.type == AssetType.DOMAIN, Asset.value.in_(candidates))
+        )
     )
     found: dict[str, Asset] = {}
     for a in result.scalars().all():
@@ -179,7 +187,9 @@ async def domain_link(db: AsyncSession, asset: Asset) -> AssetDomainLink:
     return AssetDomainLink(host=host, items=items)
 
 
-async def web_url_assets(db: AsyncSession, asset: Asset) -> list[WebUrlAsset]:
+async def web_url_assets(
+    db: AsyncSession, asset: Asset, scope: ClientScope = FULL
+) -> list[WebUrlAsset]:
     """Webs del activo (URLs visitadas por «web» y «dirbuster») que ya son activos de tipo URL,
     para que la caja «Webs» enlace a su activo en vez de ofrecer darlas de alta. Si una URL está
     registrada para varios clientes, se elige la del mismo cliente que el activo."""
@@ -197,7 +207,9 @@ async def web_url_assets(db: AsyncSession, asset: Asset) -> list[WebUrlAsset]:
     if not urls:
         return []
     result = await db.execute(
-        select(Asset).where(Asset.type == AssetType.URL, Asset.value.in_(list(urls)))
+        scope.where(
+            select(Asset).where(Asset.type == AssetType.URL, Asset.value.in_(list(urls)))
+        )
     )
     found: dict[str, Asset] = {}
     for a in result.scalars().all():
@@ -207,12 +219,17 @@ async def web_url_assets(db: AsyncSession, asset: Asset) -> list[WebUrlAsset]:
 
 
 async def create_asset(
-    db: AsyncSession, data: AssetCreate, allow_direct: bool = False, actor: User | None = None
+    db: AsyncSession,
+    data: AssetCreate,
+    allow_direct: bool = False,
+    actor: User | None = None,
+    scope: ClientScope = FULL,
 ) -> Asset:
     """Alta del activo y sus herramientas de alta. `allow_direct`: el usuario acepta que las que
     tocan al objetivo sin VPS salgan por la IP del servidor (si no, esas no se lanzan). `actor`: el
-    usuario que lo hace, que queda como autor en el historial (en todo este módulo)."""
-    await _check_client(db, data.client_id)
+    usuario que lo hace, que queda como autor en el historial (en todo este módulo). `scope`: el
+    cliente tiene que ser uno de los que ve (o «sin cliente», si lo ve)."""
+    await _check_client(db, data.client_id, scope)
     asset = Asset(**data.model_dump())
     asset.status_changes.append(
         AssetStatusChange(from_status=None, to_status=data.status, **actor_fields(actor))
@@ -224,13 +241,17 @@ async def create_asset(
 
 
 async def patch_asset(
-    db: AsyncSession, asset: Asset, data: AssetPatch, actor: User | None = None
+    db: AsyncSession,
+    asset: Asset,
+    data: AssetPatch,
+    actor: User | None = None,
+    scope: ClientScope = FULL,
 ) -> Asset:
     """Cliente, naturaleza, notas y fecha de detección: los únicos campos editables tras el alta.
     Los cambios de cliente y naturaleza quedan en el historial del activo."""
     fields = data.model_fields_set & {"client_id", "nature", "notes", "detected_at"}
     if "client_id" in fields and data.client_id != asset.client_id:
-        client = await _check_client(db, data.client_id)
+        client = await _check_client(db, data.client_id, scope)
         db.add(
             AssetStatusChange(
                 asset_id=asset.id,
@@ -301,7 +322,16 @@ async def list_status_changes(db: AsyncSession, asset_id: uuid.UUID) -> list[Ass
     return list(result.scalars().all())
 
 
-async def _check_client(db: AsyncSession, client_id: uuid.UUID | None) -> Client | None:
+async def _check_client(
+    db: AsyncSession, client_id: uuid.UUID | None, scope: ClientScope = FULL
+) -> Client | None:
+    if not scope.allows(client_id):
+        # Un cliente que no ve es, para él, uno que no existe.
+        raise ConflictError(
+            "Tu usuario no puede tener activos sin cliente: elige uno"
+            if client_id is None
+            else "El cliente indicado no existe"
+        )
     if client_id is None:
         return None
     client = await db.get(Client, client_id)

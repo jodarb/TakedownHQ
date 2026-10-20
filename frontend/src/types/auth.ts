@@ -28,6 +28,10 @@ export interface UserRead {
   role: UserRole;
   extra_permissions: Perm[];
   is_active: boolean;
+  /** Visibilidad (lectores y analistas; admins y masters ven siempre todo). */
+  all_clients: boolean;
+  see_unassigned: boolean;
+  client_ids: string[];
   must_change_password: boolean;
   locked_until: string | null;
   last_login_at: string | null;
@@ -37,6 +41,8 @@ export interface UserRead {
 /** schemas/user.py → Me: el usuario de la sesión con sus permisos efectivos. */
 export interface Me extends UserRead {
   permissions: Perm[];
+  /** Admin, master o con «todos los clientes». */
+  sees_all_clients: boolean;
 }
 
 /** schemas/user.py → UserCreate */
@@ -45,6 +51,9 @@ export interface UserCreate {
   display_name: string | null;
   role: UserRole;
   extra_permissions: Perm[];
+  all_clients: boolean;
+  see_unassigned: boolean;
+  client_ids: string[];
   password: string;
 }
 
@@ -54,6 +63,9 @@ export interface UserUpdate {
   role?: UserRole;
   extra_permissions?: Perm[];
   is_active?: boolean;
+  all_clients?: boolean;
+  see_unassigned?: boolean;
+  client_ids?: string[];
 }
 
 /** schemas/audit.py → AuditEventRead */

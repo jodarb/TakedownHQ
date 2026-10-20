@@ -32,7 +32,7 @@ import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
 import type { Ioc } from "@/types/iocs";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
-import { useCan } from "../auth/authContext";
+import { useAuth } from "../auth/authContext";
 import { AssetIocsCard } from "../iocs/AssetIocsCard";
 import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
 import { IocSuggestionsCard } from "../iocs/IocSuggestionsCard";
@@ -94,7 +94,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   // Dominios dados de alta desde una URL: cambian sus vías de takedown (las del dominio).
   const [domainsVersion, setDomainsVersion] = useState(0);
   // Sin permiso (lector), cliente, naturaleza, notas, fechas y estado solo se muestran.
-  const canWrite = useCan("asset.write");
+  const { can, seesUnassigned } = useAuth();
+  const canWrite = can("asset.write");
 
   useEffect(() => {
     let cancelled = false;
@@ -333,7 +334,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 <SearchableSelect
                   value={asset.client?.id ?? NONE}
                   options={[
-                    { value: NONE, label: "Sin cliente", muted: true },
+                    // Quien no ve los activos sin cliente no puede dejarlo sin cliente.
+                    ...(seesUnassigned ? [{ value: NONE, label: "Sin cliente", muted: true }] : []),
                     ...clients.map((c) => ({ value: c.id, label: c.name })),
                   ]}
                   onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}

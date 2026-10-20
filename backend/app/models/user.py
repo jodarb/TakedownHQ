@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
 
@@ -45,11 +45,35 @@ class User(TimestampMixin, Base):
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
+    # Visibilidad (solo lectores y analistas; admins y masters ven siempre todo): todos los
+    # clientes, o los de `user_clients` y, si `see_unassigned`, los activos sin cliente.
+    all_clients: Mapped[bool] = mapped_column(default=True, server_default="true")
+    see_unassigned: Mapped[bool] = mapped_column(default=False, server_default="false")
+    client_links: Mapped[list["UserClient"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan"
+    )
+
+    @property
+    def client_ids(self) -> list[uuid.UUID]:
+        return [link.client_id for link in self.client_links]
 
     @property
     def name(self) -> str:
         """Nombre que se muestra y que se guarda como autor (`actor_name`)."""
         return self.display_name or self.username
+
+
+class UserClient(Base):
+    """Clientes que ve un usuario sin `all_clients`."""
+
+    __tablename__ = "user_clients"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    client_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
 
 
 class UserSession(Base):

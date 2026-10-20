@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.scope import FULL, ClientScope
 from app.models.asset import Asset
 from app.models.ioc import Ioc, IocSighting
 from app.models.schedule import ScheduleStop
@@ -24,20 +25,27 @@ from app.workers.celery_app import celery_app
 logger = logging.getLogger(__name__)
 
 
-async def _load(db: AsyncSession, ids: list[uuid.UUID]) -> tuple[list[Asset], list[uuid.UUID]]:
-    """Activos en el orden pedido (sin repetir) y los ids que no existen."""
+async def _load(
+    db: AsyncSession, ids: list[uuid.UUID], scope: ClientScope = FULL
+) -> tuple[list[Asset], list[uuid.UUID]]:
+    """Activos en el orden pedido (sin repetir) y los ids que no existen (o que el usuario no ve:
+    para él no existen)."""
     wanted = list(dict.fromkeys(ids))
     result = await db.execute(
-        select(Asset).options(joinedload(Asset.client)).where(Asset.id.in_(wanted))
+        scope.where(select(Asset).options(joinedload(Asset.client)).where(Asset.id.in_(wanted)))
     )
     found = {a.id: a for a in result.scalars().all()}
     return [found[i] for i in wanted if i in found], [i for i in wanted if i not in found]
 
 
 async def change_status(
-    db: AsyncSession, data: BulkStatus, allow_direct: bool, actor: User | None = None
+    db: AsyncSession,
+    data: BulkStatus,
+    allow_direct: bool,
+    actor: User | None = None,
+    scope: ClientScope = FULL,
 ) -> BulkResult:
-    assets, missing = await _load(db, data.ids)
+    assets, missing = await _load(db, data.ids, scope)
     result = BulkResult(applied=0, missing=missing)
     update = AssetStatusUpdate(status=data.status, note=data.note)
     for asset in assets:
@@ -51,10 +59,12 @@ async def change_status(
     return result
 
 
-async def set_periodic(db: AsyncSession, data: BulkPeriodic) -> BulkResult:
+async def set_periodic(
+    db: AsyncSession, data: BulkPeriodic, scope: ClientScope = FULL
+) -> BulkResult:
     """Apaga (`enabled = false`) o reanuda las periódicas de los activos. Al apagarlas se cancelan
     además sus ejecuciones periódicas que aún no han empezado (las que ya están en curso terminan)."""
-    assets, missing = await _load(db, data.ids)
+    assets, missing = await _load(db, data.ids, scope)
     result = BulkResult(applied=0, missing=missing)
     for asset in assets:
         if data.enabled:
@@ -73,9 +83,11 @@ async def set_periodic(db: AsyncSession, data: BulkPeriodic) -> BulkResult:
     return result
 
 
-async def patch(db: AsyncSession, data: BulkPatch, actor: User | None = None) -> BulkResult:
+async def patch(
+    db: AsyncSession, data: BulkPatch, actor: User | None = None, scope: ClientScope = FULL
+) -> BulkResult:
     """Cliente y naturaleza (con su historial, como el PATCH de un activo) y nota añadida."""
-    assets, missing = await _load(db, data.ids)
+    assets, missing = await _load(db, data.ids, scope)
     result = BulkResult(applied=0, missing=missing)
     fields = data.model_fields_set & {"client_id", "nature"}
     note = (data.note or "").strip() if "note" in data.model_fields_set else None
@@ -95,7 +107,9 @@ async def patch(db: AsyncSession, data: BulkPatch, actor: User | None = None) ->
             result.skipped.append(BulkItem(id=asset_id, value=value, detail="Sin cambios"))
             continue
         try:
-            await asset_service.patch_asset(db, asset, AssetPatch(**changes), actor=actor)
+            await asset_service.patch_asset(
+                db, asset, AssetPatch(**changes), actor=actor, scope=scope
+            )
         except (ConflictError, ValueError) as e:
             result.failed.append(BulkItem(id=asset_id, value=value, detail=str(e)))
             continue
@@ -110,9 +124,10 @@ async def add_evidence(
     title: str,
     note: str | None,
     actor: User | None = None,
+    scope: ClientScope = FULL,
 ) -> BulkResult:
     """El mismo fichero como evidencia de cada activo (una copia por activo, con su hash)."""
-    assets, missing = await _load(db, ids)
+    assets, missing = await _load(db, ids, scope)
     result = BulkResult(applied=0, missing=missing)
     for asset in assets:
         await file.seek(0)

@@ -3,9 +3,10 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require
+from app.api.deps import client_scope, require
 from app.core.database import get_db
 from app.core.permissions import Perm
+from app.core.scope import ClientScope
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.schedule import ScheduleStop
 from app.models.user import User
@@ -44,6 +45,9 @@ CAN_WRITE = Depends(require(Perm.ASSET_WRITE))
 CAN_RUN = Depends(require(Perm.TOOL_RUN))
 CAN_RUN_DEP = [CAN_RUN]
 CAN_MARK_IOC = [Depends(require(Perm.IOC_WRITE))]
+# Clientes que ve el usuario. El activo de la ruta ya lo comprueba `ensure_visible` (router.py);
+# esto es para listados, el cliente que se asigna y los enlaces a otros activos.
+SCOPE = Depends(client_scope)
 
 
 def _capture_read(capture: object, legit: list[str]) -> WebCaptureRead:
@@ -81,6 +85,7 @@ async def list_assets(
     order: str = Query(default="desc", pattern="^(asc|desc)$"),
     limit: int = Query(default=500, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
+    scope: ClientScope = SCOPE,
     db: AsyncSession = Depends(get_db),
 ) -> AssetPage:
     total, assets = await asset_service.list_assets(
@@ -95,6 +100,7 @@ async def list_assets(
         order=order,
         limit=limit,
         offset=offset,
+        scope=scope,
     )
     return AssetPage(total=total, items=[AssetRead.model_validate(t) for t in assets])
 
@@ -113,10 +119,13 @@ async def create_asset(
     data: AssetCreate,
     allow_direct: bool = ALLOW_DIRECT,
     user: User = CAN_WRITE,
+    scope: ClientScope = SCOPE,
     db: AsyncSession = Depends(get_db),
 ) -> AssetRead:
     try:
-        asset = await asset_service.create_asset(db, data, allow_direct=allow_direct, actor=user)
+        asset = await asset_service.create_asset(
+            db, data, allow_direct=allow_direct, actor=user, scope=scope
+        )
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
@@ -132,6 +141,7 @@ async def patch_asset(
     asset_id: uuid.UUID,
     data: AssetPatch,
     user: User = CAN_WRITE,
+    scope: ClientScope = SCOPE,
     db: AsyncSession = Depends(get_db),
 ) -> AssetRead:
     """Cambia el cliente, la naturaleza, las notas o la fecha de detección (solo los campos
@@ -139,7 +149,7 @@ async def patch_asset(
     rellenan herramientas."""
     asset = await _get_asset_or_404(asset_id, db)
     try:
-        asset = await asset_service.patch_asset(db, asset, data, actor=user)
+        asset = await asset_service.patch_asset(db, asset, data, actor=user, scope=scope)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return AssetRead.model_validate(asset)
@@ -242,29 +252,29 @@ async def list_asset_history(
 
 @router.get("/{asset_id}/takedown-routes", response_model=TakedownRoutes)
 async def get_asset_takedown_routes(
-    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    asset_id: uuid.UUID, scope: ClientScope = SCOPE, db: AsyncSession = Depends(get_db)
 ) -> TakedownRoutes:
     """Vías de takedown sugeridas, ordenadas por prioridad (se calculan al consultarlas)."""
-    return await takedown_service.routes_for(db, await _get_asset_or_404(asset_id, db))
+    return await takedown_service.routes_for(db, await _get_asset_or_404(asset_id, db), scope)
 
 
 @router.get("/{asset_id}/web-assets", response_model=list[WebUrlAsset])
 async def list_asset_web_assets(
-    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    asset_id: uuid.UUID, scope: ClientScope = SCOPE, db: AsyncSession = Depends(get_db)
 ) -> list[WebUrlAsset]:
     """Webs del activo (raíces de host y rutas descubiertas) ya registradas como activos URL."""
-    return await asset_service.web_url_assets(db, await _get_asset_or_404(asset_id, db))
+    return await asset_service.web_url_assets(db, await _get_asset_or_404(asset_id, db), scope)
 
 
 @router.get("/{asset_id}/domain", response_model=AssetDomainLink)
 async def get_asset_domain(
-    asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    asset_id: uuid.UUID, scope: ClientScope = SCOPE, db: AsyncSession = Depends(get_db)
 ) -> AssetDomainLink:
     """Dominios de una URL (host y dominio registrado) y si ya están registrados como activos."""
     asset = await _get_asset_or_404(asset_id, db)
     if asset.type != AssetType.URL:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Solo para activos de tipo URL")
-    return await asset_service.domain_link(db, asset)
+    return await asset_service.domain_link(db, asset, scope)
 
 
 @router.get("/{asset_id}/web-hosts", response_model=list[WebHostSummary])

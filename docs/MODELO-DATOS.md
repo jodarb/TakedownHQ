@@ -1,6 +1,6 @@
 # Modelo de datos
 
-PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0027`). Todas las fechas son `timestamptz` en UTC.
+PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0028`). Todas las fechas son `timestamptz` en UTC.
 
 ## Diagrama
 
@@ -72,7 +72,8 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
-| `users` | `id` | `username` (minúsculas), `display_name`, `role` (texto: `reader`, `analyst`, `admin`, `master`), `extra_permissions` (JSONB), `password_hash` (argon2id), `is_active`, `must_change_password`, `failed_logins`, `locked_until`, `last_login_at`, `password_changed_at`, `created_by_id` | `username` único. No se borran: se desactivan |
+| `users` | `id` | `username` (minúsculas), `display_name`, `role` (texto: `reader`, `analyst`, `admin`, `master`), `extra_permissions` (JSONB), `password_hash` (argon2id), `is_active`, `must_change_password`, `failed_logins`, `locked_until`, `last_login_at`, `password_changed_at`, `created_by_id`, visibilidad (`all_clients`, `see_unassigned`) | `username` único. No se borran: se desactivan |
+| `user_clients` | `(user_id, client_id)` | Clientes que ve un usuario sin `all_clients` | En cascada con el usuario y con el cliente |
 | `user_sessions` | `id` | `user_id`, `token_hash` (SHA-256 del token de la cookie), `created_at`, `last_seen_at`, `expires_at`, `ip`, `user_agent` | `token_hash` único |
 | `audit_log` | `id` | `at`, `user_id`, `username` (en ese momento o el intentado), `action` (endpoint), `method`, `path`, `status_code`, `ip`, `detail` (JSONB: parámetros de ruta y query, y lo que añada el endpoint; nunca el cuerpo) | Solo se añaden filas |
 

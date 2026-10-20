@@ -12,7 +12,7 @@ from app.models.legit_domain import LegitDomain
 from app.models.provider import Provider, ProviderKind
 from app.models.schedule import AssetToolSchedule, ScheduleSource, ScheduleStop
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
-from app.models.user import User, UserRole, UserSession
+from app.models.user import User, UserClient, UserRole, UserSession
 from app.models.vps import VpsConnection
 from app.models.web_capture import WebCapture
 
@@ -42,6 +42,7 @@ __all__ = [
     "ToolTrigger",
     "ToolWordlist",
     "User",
+    "UserClient",
     "UserRole",
     "UserSession",
     "VpsConnection",
