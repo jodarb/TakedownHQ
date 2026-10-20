@@ -291,7 +291,9 @@ def _proxy_connect(proxy: str, host: str, port: int) -> socket.socket:
     TLS cuando el contenedor sale por un proxy (no tiene salida directa)."""
     p = urlsplit(proxy)
     sock = socket.create_connection((p.hostname, p.port or 8080), timeout=TLS_TIMEOUT)
-    req = f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+    # Una IPv6 va entre corchetes en «host:puerto».
+    authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    req = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
     if p.username:
         token = base64.b64encode(f"{p.username}:{p.password or ''}".encode()).decode()
         req += f"Proxy-Authorization: Basic {token}\r\n"
@@ -362,12 +364,27 @@ def _tls(host: str, proxy: str | None = None) -> dict:
     }
 
 
+def _url_host_ok(host: str) -> bool:
+    """Host de una URL: un nombre DNS o una IP literal (IPv4 o IPv6). Si es pública o no lo decide
+    después el anti-SSRF (`_public` / `_literal_public`)."""
+    if HOST_RE.match(host):
+        return True
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def _targets(target: str) -> tuple[str, list[str]] | None:
     """(host, URLs a probar en orden): un host prueba https y http; una URL, solo ella."""
     if target.startswith(("http://", "https://")):
-        parts = urlsplit(target)
-        host = (parts.hostname or "").lower().strip(".")
-        if parts.username or parts.password or not HOST_RE.match(host) or len(target) > 2048:
+        try:
+            parts = urlsplit(target)
+            host = (parts.hostname or "").lower().strip(".")
+        except ValueError:
+            return None
+        if parts.username or parts.password or not _url_host_ok(host) or len(target) > 2048:
             return None
         return host, [target]
     host = target.lower().strip(".")

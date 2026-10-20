@@ -30,6 +30,7 @@ from app.services import (
     web_capture_service,
 )
 from app.tools import TOOLS, AssetSnapshot, ToolError, ToolResult
+from app.tools.domains import is_ip
 
 logger = logging.getLogger(__name__)
 
@@ -308,6 +309,12 @@ async def _apply_status_change(
 _SAFE_HOST = re.compile(r"^[a-z0-9][a-z0-9.-]{0,252}$")
 
 
+def _safe_capture_host(host: str) -> bool:
+    """Host válido para guardar una captura (también es carpeta en disco): un nombre DNS o una IP
+    literal (el host de una URL puede ser una IPv6, con «:»). Nunca contiene «/»."""
+    return bool(_SAFE_HOST.match(host)) or is_ip(host)
+
+
 def _web_state(capture: WebCapture | None) -> str | None:
     if capture is None:
         return None
@@ -324,7 +331,7 @@ async def _store_captures(
     root = Path(settings.captures_dir)
     for cap in captures:
         host = str(cap.get("host", "")).lower()
-        if not _SAFE_HOST.match(host):
+        if not _safe_capture_host(host):
             logger.warning("Captura descartada: host no válido %r", host)
             continue
         # `path` no nulo = ruta descubierta por «dirbuster» (se anida bajo su host en el listado

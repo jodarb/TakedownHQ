@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronUp, Loader2, Repeat, TimerOff, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Repeat, TimerOff } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,14 +10,14 @@ import type { ToolRead } from "@/types/tools";
 
 import { assetPeriodic, describeSchedule } from "../tools/periodic";
 
-import { assetColumns } from "./assetColumns";
+import { assetColumns, statusAlert } from "./assetColumns";
 import { AssetStatusMenu } from "./AssetStatusMenu";
 import { CopyButton } from "./CopyButton";
-import { LivenessDot } from "./liveness";
+import { LivenessCell } from "./liveness";
 import { ASSET_TYPE_META } from "./assetTypes";
 
 const ROW_HEIGHT = 40;
-// Selección, tipo, valor, estado, plataforma, cliente y las tres fechas. Los anchos se calculan
+// Selección, tipo, valor, estado, aviso, en línea, plataforma, cliente y las tres fechas. Los anchos se calculan
 // según el contenido cargado (assetColumns) y son fijos: si sobra espacio, queda a la derecha.
 const COLUMNS = "grid items-center gap-2 px-3";
 
@@ -27,6 +27,7 @@ const FIRST_ORDER: Record<AssetSort, SortOrder> = {
   type: "asc",
   value: "asc",
   status: "asc",
+  liveness: "asc",
   platform: "asc",
   client: "asc",
   detected_at: "desc",
@@ -135,21 +136,27 @@ export function AssetsTable({
           >
             <Repeat className="size-3.5" aria-label="Herramientas periódicas" />
           </span>
-          {HEADERS.map((h) => (
-            <SortHeader
-              key={h.sort}
-              label={h.label}
-              title={h.title}
-              active={sort === h.sort}
-              order={order}
-              onClick={() =>
-                onSort(
-                  h.sort,
-                  sort === h.sort ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER[h.sort],
-                )
-              }
-            />
-          ))}
+          {HEADERS.map(({ sort: key, label, title }) =>
+            key ? (
+              <SortHeader
+                key={key}
+                label={label}
+                title={title}
+                active={sort === key}
+                order={order}
+                onClick={() =>
+                  onSort(
+                    key,
+                    sort === key ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER[key],
+                  )
+                }
+              />
+            ) : (
+              <span key={label} className="truncate" title={title}>
+                {label}
+              </span>
+            ),
+          )}
         </div>
 
         {!loading && items.length === 0 && (
@@ -170,7 +177,12 @@ export function AssetsTable({
                   // Reactivado: estaba retirado y ha vuelto. Fila resaltada (fondo y barra roja a
                   // la izquierda) hasta que el analista le cambie el estado.
                   asset?.status === "reactivated" &&
+                    asset.status_suggestion !== "taken_down" &&
                     "bg-destructive/10 shadow-[inset_3px_0_0_var(--destructive)] hover:bg-destructive/15",
+                  // Posible caída: «¿Sigue en línea?» lo ve fuera de línea y sugiere «Retirado».
+                  // Fila en verde hasta que el analista le cambie el estado.
+                  asset?.status_suggestion === "taken_down" &&
+                    "bg-success/10 shadow-[inset_3px_0_0_var(--success)] hover:bg-success/15",
                 )}
                 style={{
                   ...columns,
@@ -201,10 +213,20 @@ export function AssetsTable({
   );
 }
 
-const HEADERS: { sort: AssetSort; label: string; title?: string }[] = [
+// Sin `sort`, la columna no se ordena (cabecera sin flechas).
+const HEADERS: { sort?: AssetSort; label: string; title?: string }[] = [
   { sort: "type", label: "Tipo" },
   { sort: "value", label: "Valor" },
   { sort: "status", label: "Estado", title: "Por el orden del ciclo de vida" },
+  {
+    label: "Aviso",
+    title: "Posible caída (ya no está en línea) o vuelve tras retirada (reactivado)",
+  },
+  {
+    sort: "liveness",
+    label: "En línea",
+    title: "Resultado de «¿Sigue en línea?»: en línea, fuera de línea, no se pudo comprobar o sin comprobar",
+  },
   { sort: "platform", label: "Plataforma" },
   { sort: "client", label: "Cliente" },
   { sort: "detected_at", label: "Detección", title: "Fecha de detección (UTC)" },
@@ -297,16 +319,6 @@ function AssetRow({
         <span className="truncate">{meta.label}</span>
       </span>
       <span className="flex min-w-0 items-center gap-1.5">
-        {asset.status === "reactivated" && (
-          <span
-            className="flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive text-background"
-            title="Activo reactivado: estaba retirado y ha vuelto a estar en línea. Requiere atención."
-          >
-            <TriangleAlert className="size-2.5" strokeWidth={3} aria-label="Activo reactivado" />
-          </span>
-        )}
-        {/* ¿Sigue en línea? (herramienta liveness): estado y motivo en el tooltip. */}
-        <LivenessDot asset={asset} />
         <span className="truncate font-mono text-xs" title={shown}>
           {shown}
         </span>
@@ -318,6 +330,11 @@ function AssetRow({
       <span className="relative z-10 w-fit">
         <AssetStatusMenu asset={asset} onChanged={onStatusChanged} />
       </span>
+      <span className="flex min-w-0 items-center">
+        <StatusAlert asset={asset} />
+      </span>
+      {/* ¿Sigue en línea? (herramienta liveness): motivo y hora en el tooltip. */}
+      <LivenessCell asset={asset} />
       <span className="truncate text-xs text-muted-foreground">{asset.platform ?? "—"}</span>
       <span className="truncate text-xs">
         {asset.client?.name ?? <span className="text-muted-foreground">Sin cliente</span>}
@@ -326,6 +343,35 @@ function AssetRow({
       <DateCell iso={asset.whois_created_at} />
       <DateCell iso={asset.created_at} />
     </>
+  );
+}
+
+/**
+ * Columna «Aviso», en texto (no icono, para que se entienda sin leyenda):
+ * - «Posible caída» (verde): «¿Sigue en línea?» lo ve fuera de línea y sugiere «Retirado».
+ * - «Vuelve tras retirada» (rojo): reactivado, estaba retirado y ha vuelto a estar en línea.
+ * Si un reactivado vuelve a caer, manda «Posible caída». El motivo, en el tooltip.
+ */
+function StatusAlert({ asset }: { asset: AssetRead }) {
+  const alert = statusAlert(asset);
+  if (!alert) return null;
+  const reason = asset.liveness_reason ? ` (${asset.liveness_reason})` : "";
+  const title =
+    alert.kind === "down"
+      ? `Ya no está en línea${reason}. Revísalo y pásalo a «Retirado».`
+      : `Estaba retirado y ha vuelto a estar en línea${reason}. Requiere atención.`;
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap",
+        alert.kind === "down"
+          ? "border-success/40 bg-success/15 text-success"
+          : "border-destructive/40 bg-destructive/15 text-destructive",
+      )}
+      title={title}
+    >
+      {alert.label}
+    </span>
   );
 }
 

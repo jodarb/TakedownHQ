@@ -1,0 +1,91 @@
+# Modelo de datos
+
+PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0026`). Todas las fechas son `timestamptz` en UTC.
+
+## Diagrama
+
+```mermaid
+erDiagram
+    clients ||--o{ assets : "client_id (opcional)"
+    assets ||--o{ asset_status_changes : historial
+    assets ||--o{ asset_property_changes : "cambios de herramientas"
+    assets ||--o{ tool_runs : ejecuciones
+    assets ||--o{ asset_tool_schedules : periodicas
+    assets ||--o{ web_captures : capturas
+    assets ||--o{ evidence : evidencias
+    assets ||--o{ ioc_sightings : avistamientos
+    iocs ||--o{ ioc_sightings : avistamientos
+    tool_runs ||--o{ asset_property_changes : origen
+    tool_runs ||--o{ web_captures : origen
+    tool_runs ||--o{ evidence : origen
+    tool_runs ||--o{ ioc_sightings : origen
+```
+
+`tool_configs`, `tool_wordlists`, `legit_domains`, `providers`, `app_settings` y `vps_connection` no tienen claves foráneas: se relacionan con las herramientas por `tool_key` (la clave del catálogo `TOOLS`, que vive en el código).
+
+Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que se quedan sin avistamientos los borra `bulk_service.delete_assets`.
+
+## Tablas
+
+### Núcleo
+
+| Tabla | Clave | Contenido | Restricciones |
+|---|---|---|---|
+| `clients` | `id` (UUID) | `name`, `notes` | `name` único. No se borra si tiene activos |
+| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, fechas (`detected_at`, `whois_created_at`, `created_at`) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
+| `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500) | — |
+
+Propiedades de `assets` que escriben las herramientas:
+
+| Columna | Tipo | Herramienta |
+|---|---|---|
+| `registrar`, `registrar_iana_id`, `registrar_abuse_email`, `registrar_abuse_phone`, `registry_name`, `registry_url`, `whois_created_at` | texto / fecha | `whois` |
+| `dns_records` | JSONB `{tipo: [valores]}`; `{}` = NXDOMAIN | `dns` |
+| `hosting` | JSONB, lista de IPs con ASN, red, organización, país, abuso y CDN; `[]` = no resuelve | `hosting` |
+| `subdomain_count`, `subdomains` | entero, JSONB | `subdomains` |
+| `websites` | JSONB, hosts con web | `web` |
+| `liveness_state`, `liveness_reason`, `liveness_checked_at` | `online` \| `offline` \| `unknown`, texto, fecha | `liveness` |
+
+### Herramientas
+
+| Tabla | Clave | Contenido |
+|---|---|---|
+| `tool_configs` | `tool_key` | `enabled`, `trigger_on_create`, `create_interval_hours`, `trigger_statuses`, `status_intervals` (estado → horas), `settings` (JSONB), `use_vps`, `allow_direct` |
+| `tool_runs` | `id` | `tool_key`, `asset_id`, `trigger` (`on_create`, `on_status_change`, `scheduled`, `manual`), `status` (`pending`, `running`, `success`, `failed`), `params`, `output`, `error` y fechas |
+| `asset_tool_schedules` | `id` | Periódica por `(asset_id, tool_key)` (única): `source` (`trigger` \| `asset`), `trigger`, `interval_hours` (nulo = desactivada), `next_run_at`, `started_at`, `allow_direct`, `stopped_at`, `stopped_reason` (`manual`, `closure`, `inactivity`) |
+| `asset_property_changes` | `id` | Log: `field` (`dns_records.MX`, `web.<host>`…), `old_value`, `new_value`, `tool_key`, `tool_run_id` |
+| `tool_wordlists` | `tool_key` | Diccionario editable: `filename`, `content`, `line_count` |
+| `web_captures` | `id` | Una visita: `host`, `path` (nulo = raíz; no nulo = ruta de `dirbuster`), `reachable`, URLs pedida y final, código, título, `redirect_chain`, huellas (`text_hash`, `visual_hash`), `screenshot_path`, `changed` y `change_summary`, `analysis` (phishing) y `tls` |
+| `legit_domains` | `domain` | Dominios legítimos comunes y su nota |
+
+### Evidencias e IOCs
+
+| Tabla | Clave | Contenido | Restricciones |
+|---|---|---|---|
+| `evidence` | `id` | `title`, `note`, `filename` (solo para mostrar), `content_type`, `size`, `sha256`, `storage_path` (`<activo>/<evidencia>`), `tool_key` y `tool_run_id` si la guardó una herramienta | — |
+| `iocs` | `id` | `type` (texto), `value` normalizado, `tlp` (`clear`, `green`, `amber`, `red`), `confidence`, `tags`, `notes`, `shareable`, `first_seen`, `last_seen` | Único `(type, value)` |
+| `ioc_sightings` | `id` | Aparición en un activo: `source` (`manual` o clave de herramienta), `tool_run_id`, `context`, primera y última vez | Único `(ioc_id, asset_id)` |
+
+### Configuración y catálogo
+
+| Tabla | Clave | Contenido |
+|---|---|---|
+| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`). La fila se crea al primer uso |
+| `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
+| `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`), `config` cifrada (`enc:v1:…`) |
+
+## Enumeraciones
+
+| Enum | Valores |
+|---|---|
+| `AssetType` | `domain`, `url` (habilitados); `ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other` (ocultos) |
+| `AssetStatus` | `detected` → `confirmed` → `requested` → `taken_down`; ramas `rejected`, `reactivated`, `discarded`. Transiciones libres |
+| `AssetNature` | `malicious_registration`, `compromised`, `platform_abuse` (o sin fijar) |
+| `IocType` | `domain`, `url`, `ip`, `email`, `hash_sha256`, `telegram_bot`, `telegram_chat`, `webhook`, `wallet`, `phone`, `other` (texto: se añaden sin migración) |
+
+## Migraciones
+
+- Se aplican solas al arrancar el backend (`alembic upgrade head`).
+- `docker compose exec backend alembic check` comprueba que los modelos y las migraciones están sincronizados (también en el CI).
+- Un tipo de activo nuevo necesita `ALTER TYPE asset_type ADD VALUE` en una migración.
+- `0008` precarga 30 proveedores en una base de datos nueva; `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos.

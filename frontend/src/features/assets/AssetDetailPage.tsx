@@ -792,7 +792,9 @@ function StatusSuggestion({
       )}
     >
       <p>
-        {reactivated ? "Ha vuelto a estar en línea" : "Ya no está en línea"}
+        <span className="font-medium">
+          {reactivated ? "Ha vuelto a estar en línea" : "Posible caída: ya no está en línea"}
+        </span>
         {asset.liveness_reason && (
           <span className="text-muted-foreground"> · {asset.liveness_reason}</span>
         )}

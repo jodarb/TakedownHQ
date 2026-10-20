@@ -23,6 +23,7 @@ from app.core.config import settings as app_settings
 from app.models.asset import AssetStatus, AssetType, Liveness, liveness_suggestion
 from app.tools import rdap
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+from app.tools.domains import is_ip, is_ipv6
 from app.tools.hosting import _resolver
 from app.tools.whois import fetch_domain
 
@@ -107,6 +108,25 @@ class LivenessTool(Tool):
         # Mientras está solicitado se comprueba cada 6 h si sigue en línea.
         status_intervals=((AssetStatus.REQUESTED, 6),),
     )
+    criteria = (
+        "Fuera de línea si se cumple cualquiera de estas condiciones: el dominio no existe "
+        "(NXDOMAIN) o no tiene IPs; el registro o el registrador lo han suspendido (estado RDAP "
+        "client hold, server hold, redemption period, pending delete o inactive); la web no "
+        "responde, responde HTTP 400 o superior o muestra una página de cuenta suspendida.",
+        "En línea: el dominio resuelve, no está suspendido y la web responde con un código "
+        "inferior a 400 (200, redirecciones…).",
+        "No se pudo comprobar: falla la resolución DNS o el contenedor de comprobación. No cambia "
+        "nada.",
+        "URLs cuyo host es una IP: no hay DNS ni RDAP que consultar, así que solo cuenta la "
+        "respuesta de la web. Si es una IPv6 y no responde, queda como «No se pudo comprobar» "
+        "(la red de captura puede no tener IPv6).",
+        "Posible caída: un activo Confirmado, Solicitado o Reactivado que pasa a estar fuera de "
+        "línea se marca en la lista y su detalle ofrece pasarlo a «Retirado». El cambio solo se "
+        "aplica sin intervención con «Cambiar el estado automáticamente» = 1.",
+        "Reactivación: un activo Retirado que vuelve a estar en línea pasa siempre a "
+        "«Reactivado», con una nota en el historial, y la lista lo resalta en rojo. Para vigilar "
+        "los retirados, activa el disparador «al pasar a Retirado» en modo periódico.",
+    )
     settings_schema = (
         ToolSetting(
             key="auto_status",
@@ -136,28 +156,35 @@ class LivenessTool(Tool):
         offline: list[str] = []
         output: dict[str, Any] = {"target": target}
 
-        # 1. DNS
-        dns_state, dns_error = _dns(host)
-        output["dns"] = dns_state
-        if dns_state == "nxdomain":
-            offline.append("El dominio no existe (NXDOMAIN)")
-        elif dns_state == "no_ips":
-            offline.append("El dominio no tiene direcciones IP")
-        elif dns_error:
-            output["dns_error"] = dns_error
+        if is_ip(host):
+            # URL con una IP como host: no hay nombre que resolver ni dominio que consultar en RDAP
+            # (resolver «1.2.3.4» como nombre da NXDOMAIN). Decide solo la web.
+            dns_state = "ip"
+            output["dns"] = dns_state
+            output["note"] = "El host es una IP: no aplican DNS ni RDAP; solo se comprueba la web"
+        else:
+            # 1. DNS
+            dns_state, dns_error = _dns(host)
+            output["dns"] = dns_state
+            if dns_state == "nxdomain":
+                offline.append("El dominio no existe (NXDOMAIN)")
+            elif dns_state == "no_ips":
+                offline.append("El dominio no tiene direcciones IP")
+            elif dns_error:
+                output["dns_error"] = dns_error
 
-        # 2. RDAP (del dominio registrado; un NXDOMAIN puede ser un dominio ya borrado)
-        statuses, rdap_error = _rdap_status(host)
-        output["rdap_status"] = statuses
-        if rdap_error:
-            output["rdap_error"] = rdap_error
-        held = sorted(set(statuses or []) & HOLD_STATUSES)
-        if held:
-            offline.append(f"Suspendido en el registro ({', '.join(held)})")
+            # 2. RDAP (del dominio registrado; un NXDOMAIN puede ser un dominio ya borrado)
+            statuses, rdap_error = _rdap_status(host)
+            output["rdap_status"] = statuses
+            if rdap_error:
+                output["rdap_error"] = rdap_error
+            held = sorted(set(statuses or []) & HOLD_STATUSES)
+            if held:
+                offline.append(f"Suspendido en el registro ({', '.join(held)})")
 
-        # 3. HTTP, solo si resuelve (sin DNS no hay web que comprobar)
+        # 3. HTTP, solo si resuelve (sin DNS no hay web que comprobar) o si el host es una IP
         online_reason: str | None = None
-        if dns_state == "ok":
+        if dns_state in ("ok", "ip"):
             http = _http(target, params.get("egress") or {})
             if http.get("launcher_error"):
                 output["http_error"] = http["launcher_error"]
@@ -165,7 +192,14 @@ class LivenessTool(Tool):
                 status, final_url = http.get("status"), http.get("final_url")
                 title = (http.get("title") or "").lower()
                 output["http"] = {"status": status, "final_url": final_url, "title": http.get("title")}
-                if not http.get("reachable"):
+                if not http.get("reachable") and is_ipv6(host):
+                    # La red de captura no tiene IPv6 (Docker no la habilita por defecto): sin
+                    # respuesta no se distingue «caída» de «inalcanzable desde aquí». Nunca se da
+                    # por fuera de línea, para no sugerir (ni aplicar) «Retirado» por error.
+                    output["http_error"] = (
+                        "Sin respuesta de una IPv6; la red de captura puede no tener IPv6"
+                    )
+                elif not http.get("reachable"):
                     offline.append("La web no responde")
                 elif any(h in (final_url or "").lower() or h in title for h in SUSPENDED_HINTS):
                     offline.append("La web muestra una página de cuenta suspendida")

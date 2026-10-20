@@ -25,6 +25,7 @@ pueden salir por el proxy HTTP de gluetun: si el túnel cae, el sondeo falla y n
 import base64
 import contextlib
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -94,21 +95,35 @@ HARDENING = {
 }
 
 
+def valid_url_host(host: str) -> bool:
+    """Host de una URL: un nombre DNS o una IP literal pública (IPv4 o IPv6). Las IPs se miran con
+    `ipaddress` y no con HOST_RE, que según el último octeto aceptaba unas y rechazaba otras. Una IP
+    no pública se rechaza aquí; los nombres que resuelven a IPs privadas los bloquea el runner."""
+    if HOST_RE.match(host):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return False
+
+
 def valid_target(target: str) -> bool:
-    """Host DNS o URL http(s) sin credenciales, con host DNS y sin espacios ni controles."""
+    """Host DNS o URL http(s) sin credenciales, con host DNS o IP pública y sin espacios ni
+    controles."""
     if HOST_RE.match(target):
         return True
     if len(target) > 2048 or any(c.isspace() or ord(c) < 32 for c in target):
         return False
     try:
         parts = urlsplit(target)
+        host = (parts.hostname or "").lower()
     except ValueError:
         return False
     return (
         parts.scheme in ("http", "https")
         and not parts.username
         and not parts.password
-        and bool(HOST_RE.match((parts.hostname or "").lower()))
+        and valid_url_host(host)
     )
 
 

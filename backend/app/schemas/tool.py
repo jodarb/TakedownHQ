@@ -69,6 +69,8 @@ class ToolRead(BaseModel):
     # Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué (la UI lo enlaza).
     needs_legit_domains: bool = False
     legit_domains_usage: str = ""
+    # Criterios de la herramienta, uno por línea (ayuda en Configuración → Herramientas).
+    criteria: list[str] = []
 
 
 class ToolWordlistRead(BaseModel):

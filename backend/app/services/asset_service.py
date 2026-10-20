@@ -2,7 +2,7 @@ import ipaddress
 import uuid
 from urllib.parse import urlsplit
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -34,6 +34,12 @@ SORT_COLUMNS = {
     "type": Asset.type,
     "value": Asset.value,
     "status": Asset.status,
+    # «¿Sigue en línea?»: en línea, fuera de línea, no se pudo comprobar; sin comprobar, al final.
+    "liveness": case(
+        (Asset.liveness_state == Liveness.ONLINE, 0),
+        (Asset.liveness_state == Liveness.OFFLINE, 1),
+        (Asset.liveness_state == Liveness.UNKNOWN, 2),
+    ),
     "platform": Asset.platform,
     "client": Client.name,
     "detected_at": Asset.detected_at,

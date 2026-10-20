@@ -306,6 +306,16 @@ function ToolCard({
 
       <CardContent>
         <form onSubmit={onSubmit} className="grid gap-5">
+          {tool.criteria.length > 0 && (
+            <details className="group rounded-md border px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium select-none">Criterios</summary>
+              <ul className="mt-2 grid list-disc gap-1.5 pl-5 text-muted-foreground">
+                {tool.criteria.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {!tool.manual_only && tool.manual_only_types.length > 0 && (
             <p className="text-sm text-muted-foreground">
               En{" "}

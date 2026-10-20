@@ -1,0 +1,158 @@
+# Arquitectura
+
+Visión de conjunto de TakedownHQ: qué servicios hay, cómo se comunican, cómo se ejecuta una herramienta y qué garantías de aislamiento hay. El detalle de cada funcionalidad está en [CLAUDE.md](../CLAUDE.md); aquí está el mapa.
+
+## Servicios
+
+Todo se levanta con `docker compose up -d --build`.
+
+| Servicio | Imagen / código | Qué hace |
+|---|---|---|
+| `db` | `postgres:16-alpine` | Base de datos. Migraciones con Alembic, aplicadas al arrancar el backend |
+| `redis` | `redis:7-alpine` | Broker y backend de resultados de Celery |
+| `backend` | [backend/](../backend) | API FastAPI (`/api/v1`). Nunca sale a Internet salvo para gestionar el túnel del VPS a través del lanzador |
+| `worker` | [backend/](../backend) | Worker de Celery: ejecuta las herramientas (`tools.run`). Consulta servicios públicos (RDAP, DNS, crt.sh) y delega en el lanzador todo lo que toca al objetivo |
+| `beat` | [backend/](../backend) | Celery Beat: `tools.schedule_due` cada 5 min y `tools.reap_orphaned` cada 10 min |
+| `capture-launcher` | [capture/launcher/](../capture/launcher) | Único servicio con el socket de Docker. Crea un contenedor efímero y endurecido por cada visita, sondeo o descarga, y gestiona el túnel al VPS (gluetun) |
+| `capture-runner` | [capture/runner/](../capture/runner) | Solo construye la imagen de captura (Chromium + Playwright) y crea las redes; termina al momento |
+| `sandbox-firewall` | [capture/firewall/](../capture/firewall) | Reglas iptables en el host: el sandbox solo llega a IPs públicas. El lanzador no arranca sin él (fail-closed) |
+| `frontend` | [frontend/](../frontend) | Servidor de desarrollo de Vite (React 19). Hace de proxy de `/api` al backend |
+
+Contenedores que crea el lanzador bajo demanda (no están en el compose):
+- **Contenedores de captura**, uno por visita, de la imagen `takedownhq-capture-runner`. Se destruyen al terminar.
+- **`takedownhq-vps`**: cliente WireGuard (gluetun) con proxy HTTP en `:8888`, solo si hay herramientas que salen por el VPS.
+
+## Redes
+
+```mermaid
+flowchart LR
+    subgraph default["red default"]
+        FE[frontend] --> BE[backend]
+        BE --> DB[(db)]
+        BE --> R[(redis)]
+        W[worker] --> DB
+        W --> R
+        B[beat] --> R
+    end
+    subgraph control["capture-control (interna)"]
+        W --> L[capture-launcher]
+        BE --> L
+    end
+    L -. socket Docker .-> C1
+    L -. socket Docker .-> VPS
+    subgraph sandbox["takedownhq-sandbox (puente tdhq-sandbox)"]
+        C1[captura directa] --> NET((Internet<br/>solo IPs públicas))
+        VPS[takedownhq-vps<br/>gluetun] --> NET
+    end
+    subgraph egress["takedownhq-egress (interna)"]
+        C2[captura por VPS] --> VPS
+    end
+    FW[sandbox-firewall<br/>red del host] -. iptables .-> sandbox
+```
+
+- **`capture-control`** (interna): el worker y el backend hablan con el lanzador. Sin salida a Internet.
+- **`takedownhq-sandbox`**: los contenedores de captura en salida directa y el túnel al VPS. Solo tienen salida a Internet. El cortafuegos rechaza destinos no públicos (RFC 1918, CGNAT, loopback, enlace local y metadatos, multicast, ULA IPv6) y todo lo que va al propio host.
+- **`takedownhq-egress`** (interna, sin gateway): los contenedores de captura que salen por el VPS. Su único camino es el proxy de `takedownhq-vps`. Si el túnel cae, la visita falla en lugar de salir por la IP del servidor.
+
+## Capas del backend
+
+```text
+api/v1/endpoints  →  services  →  models (SQLAlchemy)
+                         ↓
+                      tools  (sin BD; las llama el worker)
+workers/tool_runner  →  tools + services
+```
+
+- **`api/v1/endpoints`**: validación con Pydantic (`schemas/`) y traducción de excepciones a códigos HTTP. Sin lógica de negocio.
+- **`services`**: toda la lógica (activos, periódicas, vías de takedown, IOCs, VPS…). Asíncrona.
+- **`tools`**: una clase por herramienta. `run(snapshot, settings, params) -> ToolResult` es **síncrono y no toca la BD**. `tools` no importa de `services` (al revés sí).
+- **`workers`**: tareas de Celery. Cada tarea abre su propio engine con `NullPool` dentro de `asyncio.run()`.
+
+## Ciclo de una ejecución de herramienta
+
+```mermaid
+sequenceDiagram
+    participant UI as Frontend
+    participant API as backend
+    participant Q as Redis/Celery
+    participant W as worker
+    participant L as lanzador
+    participant C as contenedor efímero
+
+    UI->>API: alta, cambio de estado o «Ejecutar»
+    API->>API: tool_service.dispatch / run_manually<br/>(¿aplica? ¿permiso para salir directo?)
+    API->>Q: tool_runs (pending) + send_task("tools.run")
+    Q->>W: tools.run(run_id)
+    W->>W: 1. running + AssetSnapshot + config
+    opt la herramienta sale por el VPS
+        W->>L: POST /vps/ensure (fail-closed)
+    end
+    W->>W: 2. tool.run() en un hilo
+    opt la herramienta toca al objetivo
+        W->>L: POST /capture · /check · /dirb · /download
+        L->>C: docker run (endurecido)
+        C-->>L: una línea JSON en stdout
+        L-->>W: resultado
+    end
+    opt salió por el VPS
+        W->>L: GET /vps/status (si cayó, se descarta todo)
+    end
+    W->>W: 3. aplica changes (solo los de Tool.writes) + log de cambios<br/>capturas, evidencias, cambio de estado
+    W->>W: 4. si cambió el estado: dispatch(ON_STATUS_CHANGE)
+    UI->>API: polling del detalle
+```
+
+Garantías del runner ([workers/tool_runner.py](../backend/app/workers/tool_runner.py)):
+- Una ejecución **nunca queda «en curso»** indefinidamente: cualquier fallo la cierra como fallida. Si muere el proceso, `tools.reap_orphaned` la cierra.
+- Una herramienta **solo modifica las propiedades que declara** en `Tool.writes`; el resto se ignora con un aviso en el log.
+- Un cambio de estado pedido por una herramienta **solo se aplica si el analista no cambió el estado** mientras se ejecutaba.
+- Si el túnel al VPS cae durante la ejecución, **los resultados se descartan**: «no responde» sería un fallo nuestro, no del objetivo.
+
+## Periódicas
+
+```mermaid
+stateDiagram-v2
+    [*] --> EnMarcha: disparador en modo periódico<br/>o intervalo fijado en el activo
+    EnMarcha --> EnMarcha: schedule_due (cada 5 min):<br/>encola y programa la siguiente
+    EnMarcha --> Apagada: a mano · al cerrar (Retirado/Descartado) ·<br/>N días sin cambio de estado
+    Apagada --> EnMarcha: «Reanudar» · siguiente cambio de estado<br/>(solo las apagadas por inactividad)
+    EnMarcha --> [*]: «Según configuración general»<br/>(quita el ajuste del activo)
+```
+
+Hay una fila por activo y herramienta (`asset_tool_schedules`). Lo fijado en el activo (`source = asset`) tiene prioridad sobre los disparadores. `schedule_due` no lanza nada en activos descartados, con la herramienta inactiva, con una ejecución suya en cola o sin permiso para salir por la IP del servidor.
+
+## Modelo de seguridad operativa
+
+El principio es: **nada toca al objetivo por la IP del servidor sin permiso expreso**.
+
+| Capa | Mecanismo |
+|---|---|
+| Qué toca al objetivo | Solo `web`, `liveness`, `dirbuster` y `download` (`Tool.supports_vps`). WHOIS, DNS, Hosting y Subdominios consultan servicios públicos |
+| Aislamiento | Contenedor efímero por visita: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges`, límites de memoria, CPU y procesos |
+| Anti-SSRF | El runner bloquea IPs no públicas (también en cada redirección) y los service workers; el cortafuegos del host lo refuerza a nivel de red |
+| Salida por VPS | Red interna sin gateway + proxy de gluetun. Fail-closed antes, durante y después de la ejecución |
+| Permiso para salir directo | Manual: confirmación en la UI cada vez. Automática: `ToolConfig.allow_direct` o `?allow_direct=true` en la acción del usuario |
+| Secretos | La config de WireGuard se guarda cifrada con Fernet (`SECRETS_ENCRYPTION_KEY`); nunca sale por la API |
+| Evidencias | Se sirven siempre como adjunto `application/octet-stream` con `nosniff` y `CSP: sandbox` |
+| Datos en la UI | Dominios y URLs maliciosos siempre *defanged* y nunca como enlaces |
+
+**Lo que no hay:** autenticación ni configuración de producción (ver [REVISION-2026-10-20.md](REVISION-2026-10-20.md), «Riesgos conocidos»).
+
+## Almacenamiento
+
+| Dónde | Qué | Quién escribe |
+|---|---|---|
+| PostgreSQL (`pgdata`) | Todo el modelo de datos ([MODELO-DATOS.md](MODELO-DATOS.md)) | backend, worker |
+| Volumen `captures` (`/data/captures/<activo>/<host>/<ts>.png`) | Capturas de pantalla | worker (el backend lo monta en solo lectura) |
+| Volumen `evidence` (`/data/evidence/<activo>/<evidencia>`) | Evidencias, sin el nombre original | backend (subidas) y worker (ficheros de herramientas) |
+
+`docker compose down -v` borra los tres.
+
+## Frontend
+
+- **React 19 + TypeScript estricto**, Vite, Tailwind v4 y shadcn/ui. Router: `react-router`.
+- **Rutas:** `/` (lista de activos), `/assets/:assetId` (detalle), `/iocs`, `/providers`, `/settings?seccion=…`. `/tools` redirige a Configuración.
+- **Organización:** `features/<área>/` para cada funcionalidad, `services/` para los clientes de la API (`request()` de `services/api.ts`) y `types/` para los contratos (reflejo de `schemas/` del backend; se sincronizan a mano).
+- **Estado del servidor:** sin librería de caché. Hooks propios (`useAssets`, `useAppSettings`, `usePolling`…) y contadores `version`/`refreshKey` para forzar recargas.
+- **Listas grandes:** virtualizadas con TanStack Virtual (activos, IOCs).
+- **Proveedores globales** montados en `App.tsx`: `DirectEgressProvider` (avisos de salida por la IP del servidor) y el aviso de VPS caído.

@@ -62,6 +62,8 @@ export interface ToolRead {
   /** Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué. */
   needs_legit_domains: boolean;
   legit_domains_usage: string;
+  /** Criterios de la herramienta, uno por línea (ayuda en Configuración → Herramientas). */
+  criteria: string[];
 }
 
 /** schemas/tool.py → ToolWordlistRead */

@@ -4,15 +4,25 @@ Aplicación web para gestionar takedowns de contenido malicioso o fraudulento: d
 
 Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBWebAppTemplate).
 
+**Documentación de apoyo** (en `docs/`; este fichero es la referencia detallada y manda si hay diferencias):
+- [ARQUITECTURA.md](docs/ARQUITECTURA.md): servicios, redes, capas, ciclo de una ejecución y modelo de seguridad.
+- [HERRAMIENTAS.md](docs/HERRAMIENTAS.md): catálogo de herramientas, valores por defecto y cómo añadir una.
+- [API.md](docs/API.md): índice de endpoints por área.
+- [MODELO-DATOS.md](docs/MODELO-DATOS.md): tablas, relaciones y enums.
+- [PLAN.md](docs/PLAN.md): plan de trabajo de herramientas e IOCs.
+- [REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md): última revisión de código (hallazgos abiertos, pendientes y huecos de tests).
+
+Al cambiar algo que aparezca en esos documentos (una herramienta, un endpoint, una tabla), actualízalos también.
+
 ## Dominio
 
-Conceptos principales (orientativos, se concretan al diseñar los modelos):
+Conceptos principales:
 
 - **Activo (asset):** el elemento cuya retirada se solicita. En la UI y en la documentación se llama siempre «activo», nunca «objetivo». Tipos: dominio, URL, perfil de RRSS, y otros que se añadan (apps, anuncios, cuentas de mensajería…).
-- **Caso / takedown:** la solicitud de retirada de uno o varios activos, con su estado y su historial.
+- **Caso / takedown:** la solicitud de retirada de uno o varios activos, con su estado y su historial. **Aún no existe** (no hay modelo): hoy el seguimiento se hace con el estado del activo. Ver «Vías de takedown, fase 4 (casos)» en «Pendiente».
 - **Proveedor:** entidad a la que se pide la retirada (registrador, hosting, CDN, plataforma de RRSS) y su vía de contacto (email de abuse, formulario web, API).
-- **Evidencia:** capturas, WHOIS/RDAP, DNS, cabeceras HTTP y otros datos que justifican la solicitud.
-- **Estado:** el ciclo de vida del caso, por ejemplo: detectado → solicitado → en curso → retirado / rechazado. Cada cambio de estado queda registrado con su timestamp UTC.
+- **Evidencia:** ficheros que justifican la solicitud (subidos o guardados por una herramienta). Los datos técnicos (WHOIS/RDAP, DNS, capturas) quedan en el activo y en sus ejecuciones.
+- **Estado:** el ciclo de vida **del activo** (ver «Ciclo de vida» abajo). Cada cambio queda registrado con su timestamp UTC.
 
 ### Implementado
 
@@ -53,9 +63,9 @@ Conceptos principales (orientativos, se concretan al diseñar los modelos):
 - **Vistas (react-router):**
   - Barra lateral (en la lista y en el detalle): arriba, **alta rápida de activo** (`features/assets/QuickAssetForm.tsx`: solo tipo y valor; se asigna al cliente seleccionado y abre el detalle del activo creado); debajo, alta y listado de clientes. El alta completa sigue en el botón «Nuevo activo» de la lista.
   - `/`: lista de activos. Los filtros y el orden van en la URL (`?client=&type=&status=&liveness=&q=&sort=&order=`), así que se conservan al volver del detalle y se pueden compartir.
-    - **Orden por columnas** (`GET /assets?sort=&order=`, `asset_service.SORT_COLUMNS`: ID, tipo, valor, estado, plataforma, cliente, detección, WHOIS y alta): se ordena en el servidor (la lista se carga por páginas), con los vacíos siempre al final y, a igualdad, los más recientes primero. Tipo y estado siguen el orden de su enum (el estado, el del ciclo de vida). Por defecto, alta descendente (no se escribe en la URL). En la cabecera (`SortHeader` de `AssetsTable.tsx`) cada columna lleva dos flechas siempre visibles y apagadas; en la activa se ilumina la del sentido. El primer clic ordena ascendente (las fechas, descendente) y el siguiente invierte.
+    - **Orden por columnas** (`GET /assets?sort=&order=`, `asset_service.SORT_COLUMNS`: ID, tipo, valor, estado, en línea, plataforma, cliente, detección, WHOIS y alta): se ordena en el servidor (la lista se carga por páginas), con los vacíos siempre al final y, a igualdad, los más recientes primero. Tipo y estado siguen el orden de su enum (el estado, el del ciclo de vida); «En línea», en línea → fuera de línea → no se pudo comprobar, con los nunca comprobados al final. Por defecto, alta descendente (no se escribe en la URL). En la cabecera (`SortHeader` de `AssetsTable.tsx`) cada columna lleva dos flechas siempre visibles y apagadas; en la activa se ilumina la del sentido. El primer clic ordena ascendente (las fechas, descendente) y el siguiente invierte.
     - **Apagar periódicas** / **Reanudar periódicas** (botón de seguridad, en amarillo; `POST /assets/bulk/periodic {ids, enabled}`, `bulk_service.set_periodic`): apaga las periódicas en marcha de los seleccionados (`ScheduleStop.MANUAL`) y cancela sus ejecuciones periódicas pendientes (las en curso terminan; `BulkResult.cancelled_runs`), o reanuda las apagadas. No toca la configuración de las herramientas ni otros activos. Ver «Periódicas por activo».
-    - **Activos reactivados** (`status = reactivated`): la fila se resalta (fondo rojo suave y barra roja a la izquierda) y lleva un triángulo de aviso rojo delante del valor, con el tooltip «Activo reactivado… Requiere atención». Desaparece al cambiar el estado (p. ej. a Solicitado al volver a denunciarlo); no hay campo de «revisado».
+    - **Activos reactivados** (`status = reactivated`): la fila se resalta (fondo rojo suave y barra roja a la izquierda); la columna «Aviso» (tras «Estado», sin orden) muestra el texto «Vuelve tras retirada» en rojo (motivo en el tooltip; texto y no icono, decidido el 2026-10-20: los iconos no se entendían). `statusAlert` de `assetColumns.ts` decide el aviso. Desaparece al cambiar el estado (p. ej. a Solicitado al volver a denunciarlo); no hay campo de «revisado».
     - **Marca de periódicas** (columna estrecha tras la casilla, `PeriodicMark`; criterio en `features/tools/periodic.ts`, el mismo que `schedule_due`): refleja las periódicas reales de cada activo (`AssetRead.schedules`). Icono de repetición siempre visible. Con periódicas en marcha va dentro de un **círculo relleno** (para que destaque a simple vista): verde si alguna se ejecuta, amarillo si las que tiene en marcha están en pausa (herramienta inactiva, activo descartado o sin permiso para salir por la IP del servidor). Sin relleno: reloj tachado (gris) si solo tiene periódicas apagadas, y el icono muy tenue si no tiene ninguna. En el tooltip, cuáles, cada cuánto, desde qué disparador y por qué están apagadas.
     - **Anchos de columna** (`features/assets/assetColumns.ts`): ajustados al contenido de los activos cargados. Como las filas están virtualizadas (cada una es una rejilla independiente), el navegador no puede hacerlo solo: se mide con un canvas el texto más largo de cada columna con la fuente de la tabla (se recalcula cuando cargan las fuentes), con un mínimo para que quepa la cabecera con sus flechas, un margen fijo y un máximo por columna (lo que pase se recorta con «…»). Son anchos fijos, sin columnas elásticas: si sobra espacio, queda a la derecha.
     - **Acciones en masa** (`features/assets/BulkActions.tsx`, API `POST /assets/bulk/{status|patch|evidence|delete}` en `endpoints/asset_bulk.py`, registrado antes que `/assets`; `services/bulk_service.py`; máx. 2.000 activos): casilla por fila y en la cabecera (marca o desmarca todos los cargados). La selección se conserva al cargar más o reordenar y se vacía al cambiar los filtros. Con algo seleccionado aparece una barra con: **cambiar estado** (con nota; si lanzaría herramientas por la IP del servidor, se pregunta una vez para todo el lote con `DirectEgressContext.confirmAuto`), **asignar cliente**, **cambiar naturaleza** (con su historial, como el PATCH de un activo), **añadir nota** (se añade al final de las notas de cada uno con la fecha, `[AAAA-MM-DD HH:MMZ] …`; no borra lo anterior), **adjuntar evidencia** (una copia del mismo fichero por activo), **apagar periódicas** / **reanudar periódicas** (ver abajo) y **eliminar**. Cada acción reutiliza la lógica de un activo y sigue con el resto si uno falla; el resultado (`BulkResult`) dice cuántos se aplicaron y cuáles se omitieron (ya estaban así), fallaron (p. ej. ya existe el mismo activo para ese cliente) o ya no existían.
@@ -105,11 +115,14 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
     - **DNS:** NXDOMAIN o sin IPs.
     - **Estado RDAP del dominio registrado:** `client hold`, `server hold`, `redemption period`, `pending delete` o `inactive`; reutiliza `whois.fetch_domain`.
     - **HTTP:** en el contenedor aislado (`POST /check` del lanzador, sin captura). Cuenta como fuera de línea si no responde, si responde con 4xx/5xx o si muestra una página de cuenta suspendida.
+  - **URLs con una IP como host** (`tools/domains.is_ip`): no se consulta DNS ni RDAP (resolver la IP como nombre daría NXDOMAIN); decide solo el HTTP. Una IPv6 sin respuesta queda como `unknown` y no como `offline`, porque el sandbox no tiene IPv6 y no se distingue «caída» de «inalcanzable desde aquí». El lanzador (`valid_url_host`) y el runner (`_url_host_ok`) aceptan IPs literales como host de una URL; el lanzador rechaza las no públicas.
   - Escribe `liveness_state` (`online` | `offline` | `unknown`), `liveness_reason` y `liveness_checked_at`.
   - **Sugerencia** (`AssetRead.status_suggestion`, regla `liveness_suggestion` en `models/asset.py`):
     - «Retirado» si un activo confirmado, solicitado o reactivado deja de estar en línea;
     - «Reactivado» si uno retirado vuelve.
-  - **En la UI:** el detalle la muestra en «Cambiar estado», con un botón; la lista muestra un punto de color (rojo = en línea, verde = fuera de línea); y en «Detalles» está el campo «En línea».
+  - **En la UI:** el detalle la muestra en «Cambiar estado», con un botón; la lista tiene la columna «En línea» tras «Estado» (`LivenessCell`: punto de color, rojo = en línea y verde = fuera de línea, y la etiqueta; motivo y hora en el tooltip; ordenable); y en «Detalles» está el campo «En línea» («No se pudo comprobar» si es `unknown`; «Sin comprobar» si nunca se ha comprobado).
+  - **Posible caída** (sugerencia «Retirado»): la fila de la lista se resalta en verde (fondo y barra a la izquierda) y la columna «Aviso» de la lista muestra el texto «Posible caída» en verde (el motivo en el tooltip; texto y no icono, decidido el 2026-10-20), y el recuadro del detalle dice «Posible caída: ya no está en línea» con el botón «Marcar como Retirado». Desaparece al cambiar el estado o si vuelve a estar en línea. Prevalece sobre la marca roja de reactivado (un reactivado que vuelve a caer).
+  - **Criterios en la app:** `Tool.criteria` (lista de textos, `ToolRead.criteria`) se muestra plegado como «Criterios» en la tarjeta de la herramienta en Configuración → Herramientas. Si cambia la lógica de `liveness` o `liveness_suggestion`, actualizarlos.
   - **Reactivación automática (siempre):** si un activo retirado vuelve a estar en línea, la herramienta lo pasa ella misma a «Reactivado», con la nota «Automático («¿Sigue en línea?»): …» en el historial y los disparadores de cambio de estado, sin depender de `auto_status`. *Por qué:* un activo retirado que vuelve requiere atención inmediata. Para vigilar los retirados hay que configurar en Configuración → Herramientas el disparador «al pasar a Retirado» en modo periódico; la medida de seguridad de N días sin cambio de estado se mantiene (decidido el 2026-10-16), así que la vigilancia dura como mucho esos días (Configuración → General) y después se reanuda a mano.
   - **Cambio automático a «Retirado»:** solo con el parámetro `auto_status` = 1; si no, se queda en sugerencia.
   - **Sin pisar al analista:** el runner (`_apply_status_change`) solo aplica un cambio de estado de una herramienta si el activo sigue en el estado con el que la herramienta lo decidió; si el analista lo cambió mientras se ejecutaba, manda su cambio.
@@ -286,7 +299,7 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
 - **Seguridad operativa: nada toca al objetivo por la IP del servidor sin permiso expreso.** Toda acción manual que saldría por ella pide confirmación cada vez (sin «no volver a preguntar»); el alta y el cambio de estado preguntan por las herramientas automáticas que saldrían por ella; las automáticas solo se lanzan con permiso de la herramienta (`allow_direct`, desactivado por defecto) o el dado al arrancarlas. Si el VPS cae, las ejecuciones fallan (fail-closed) y se avisa para desactivar las herramientas. *Por qué:* revelar la IP del servidor al operador del sitio alerta al atacante y expone la infraestructura.
 - **Periódicas por activo, no globales.** Las arranca un disparador en modo periódico (el más reciente sustituye al anterior) o se fijan en el activo, y **lo fijado en el activo tiene prioridad**. **Una vez en marcha no se apagan solas**: a mano, al cerrar el activo (Retirado o Descartado, preguntando) o por la medida de seguridad de **N días sin cambio de estado** (30 por defecto, configurable en Configuración → General; se reanudan con el siguiente cambio). Al migrar, los activos existentes **empezaron sin periódicas**. *Por qué:* cada activo necesita un seguimiento distinto según su ciclo de vida, y una periódica olvidada no debe seguir tocando al objetivo para siempre.
 - **Las URLs tienen los mismos datos que un dominio.** Las herramientas de dominio se ejecutan sobre la URL y guardan los datos en ella (no se leen del activo dominio): WHOIS, DNS y hosting sobre el host; Subdominios sobre el dominio registrado; la captura, sobre la propia URL. Las vías de takedown de una URL usan sus propios datos. *Por qué:* el dominio de una URL suele ser una plataforma legítima (google.com) que no se quiere como activo.
-- **Subdominios en URLs, solo a mano y con límite**, y nunca sobre los **dominios legítimos**. La lista de dominios legítimos es **común** y tiene su propia pestaña en Herramientas, con «Dónde se usa» (no está dentro de una herramienta, para que se entienda que es compartida). Se filtra al leer, así que vale también para lo ya capturado.
+- **Subdominios en URLs, solo a mano y con límite**, y nunca sobre los **dominios legítimos**. La lista de dominios legítimos es **común** y tiene su propia subsección en Configuración («Dominios legítimos»), con «Dónde se usa» (no está dentro de una herramienta, para que se entienda que es compartida). Se filtra al leer, así que vale también para lo ya capturado.
 - **Las herramientas proponen y el analista decide**: no crean IOCs ni activos solas, y los cambios de estado automáticos (`auto_status`) son una opción explícita. **Excepción (2026-10-16):** «Reactivado» se aplica siempre, y la lista marca los activos reactivados hasta que cambian de estado.
 - **Borrado solo en masa y con confirmación escrita** («ELIMINAR»). Borra en cascada y los IOCs que se quedan sin avistamientos. No hay borrado por activo.
 - **ID visible incremental e inmutable** (`#12`), garantizado en la base de datos (identidad `GENERATED ALWAYS` + trigger), que nunca se reutiliza.
@@ -296,6 +309,13 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
 
 ### Pendiente
 
+- **Errores abiertos de la revisión del 2026-10-20** (detalle, archivos y arreglo propuesto en [docs/REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md)). Al arreglar uno, quitarlo de aquí y marcarlo en ese documento.
+  - **IPv6 en el sandbox:** la red `takedownhq-sandbox` no tiene IPv6, así que los dominios que solo tienen AAAA no se alcanzan y `liveness` los daría por «La web no responde». (Las URLs con una IPv6 como host ya quedan como «No se pudo comprobar».) Arreglarlo pasa por habilitar IPv6 en la red y añadir `ip6tables` al cortafuegos.
+  - **M1 · Planificador:** las periódicas vencidas que `schedule_due` descarta (herramienta inactiva, sin permiso…) no adelantan `next_run_at`; con 500 o más, ocupan todo el lote y bloquean al resto.
+  - **M2 · «30 días» fijo** en textos de la UI, aunque `schedule_inactivity_days` es configurable.
+  - **M3 · Estado en masa:** `bulk_service.change_status` no captura el error por activo; un fallo corta el lote con 500 y deja aplicados los anteriores.
+  - **Bajos:** `settings_service.get()` hace commit dentro de otras transacciones mientras no existe la fila; el lanzador no responde a un cuerpo JSON que no es un objeto; el contexto por defecto de `DirectEgressContext` confirma sin preguntar; `q` no escapa `%`/`_`; el cierre de huérfanas asume un solo worker; mensaje «Herramientas → VPS de salida» en `vps_service`; «Sin comprobar» y «Sin comprobar nunca».
+- **Tests que faltan:** `capture/` (runner, lanzador y cortafuegos) y el frontend no tienen tests; tampoco la decisión de `liveness.run`.
 - **Hoja de ruta de herramientas para URLs** (propuesta del 2026-10-15, por orden de prioridad). Siguen los principios de [docs/PLAN.md](docs/PLAN.md): lo que toca al objetivo va por el contenedor aislado (y admite «Salir por el VPS»), las claves de API van en `.env` y la herramienta queda desactivada con aviso si falta, y las herramientas proponen y el analista confirma.
   1. ✅ **Contenido descargable** (`download`, hecho el 2026-10-16; ver «Herramientas»). Pendiente: WeTransfer (necesita su API) y las descargas que lanza una página por JavaScript. La conversión de Google Drive no se ha probado con un enlace real.
   2. **Detección de plataforma** (sin red). Rellena «Plataforma» comparando el host con el catálogo de proveedores (`host_suffixes`). Ordena bien las vías: en `drive.google.com` la principal es Google, no el registrador. Se ejecuta al registrar.
@@ -335,27 +355,43 @@ TakedownHQ/
 ├── docker-compose.yml
 ├── .env.example
 ├── README.md
+├── CLAUDE.md
+├── .github/workflows/ci.yml   # CI: Ruff, Alembic, pytest, Oxlint, typecheck y build
 ├── docs/
 │   ├── LogoTakedownHQ.png     # Logo original (PNG transparente, 2400×1792)
-│   └── PLAN.md                # Plan de trabajo de herramientas e IOCs
+│   ├── PLAN.md                # Plan de trabajo de herramientas e IOCs
+│   ├── ARQUITECTURA.md        # Servicios, redes, flujos y seguridad
+│   ├── HERRAMIENTAS.md        # Catálogo de herramientas
+│   ├── API.md                 # Índice de endpoints
+│   ├── MODELO-DATOS.md        # Tablas, relaciones y enums
+│   └── REVISION-2026-10-20.md # Última revisión de código
 ├── backend/
 │   ├── app/
 │   │   ├── api/
 │   │   │   └── v1/
-│   │   │       ├── endpoints/
+│   │   │       ├── endpoints/ # Un router por área (asset_bulk.py va antes que assets.py)
 │   │   │       └── router.py
 │   │   ├── core/
 │   │   │   ├── config.py
-│   │   │   └── database.py
+│   │   │   ├── database.py
+│   │   │   └── secrets.py     # Cifrado Fernet de secretos en la BD
 │   │   ├── models/            # Modelos ORM SQLAlchemy
 │   │   ├── schemas/           # Esquemas de validación Pydantic
-│   │   ├── services/          # Lógica de negocio (parseo, ingestión, etc.)
-│   │   ├── workers/           # Tareas en segundo plano (Celery)
+│   │   ├── services/          # Lógica de negocio
+│   │   ├── tools/             # Catálogo de herramientas (sin BD; no importa de services)
+│   │   ├── workers/           # Celery: tareas, runner de herramientas y planificador
 │   │   └── main.py
 │   ├── alembic/
+│   ├── tests/                 # pytest (BD propia <POSTGRES_DB>_test)
 │   ├── Dockerfile
+│   ├── ruff.toml
 │   ├── requirements.in        # Dependencias directas (editar aquí)
 │   └── requirements.txt       # Lock generado con uv pip compile (no editar a mano)
+├── capture/
+│   ├── launcher/app.py        # Lanzador: único con el socket de Docker; túnel al VPS
+│   ├── runner/capture.py      # Imagen de captura (Chromium + Playwright): visita, dirb, descarga
+│   ├── firewall/firewall.sh   # iptables del sandbox (solo IPs públicas)
+│   └── ruff.toml              # Extiende backend/ruff.toml
 └── frontend/
     ├── src/
     │   ├── assets/

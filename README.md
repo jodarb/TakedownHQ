@@ -49,6 +49,24 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
 - **IOCs:** marca como indicador, con un clic, las IPs (IPv4 e IPv6) y la URL raíz de un dominio, los hallazgos del análisis de phishing, los dominios hermanos del certificado y el SHA-256 de los ficheros que sirve una URL. Lo que encuentran las herramientas aparece como **IOCs propuestos** en el detalle del activo, para aceptarlo con un clic (nunca se marcan solos). Cada IOC lleva TLP, confianza, etiquetas y en qué activos aparece, y se consultan en la página **IOCs**, desde donde se **exportan** a CSV, STIX 2.1 (OpenCTI) o MISP: solo los compartibles y con TLP que lo permita. El envío directo a MISP y OpenCTI está en la hoja de ruta.
 - **Evidencias:** ficheros con título y nota por activo (hasta 50 MB por defecto, configurable; con SHA-256), subidos a mano o guardados por una herramienta («Contenido descargable»), que se indica en cada uno. Se descargan siempre como adjunto, nunca se abren en el navegador.
 
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Servicios, redes, capas del backend, ciclo de una ejecución de herramienta y modelo de seguridad operativa |
+| [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md) | Catálogo de herramientas: tipos de activo, disparadores, parámetros por defecto y cómo añadir una |
+| [docs/API.md](docs/API.md) | Índice de endpoints por área (el detalle, en Swagger) |
+| [docs/MODELO-DATOS.md](docs/MODELO-DATOS.md) | Tablas, relaciones, restricciones y enums |
+| [docs/PLAN.md](docs/PLAN.md) | Plan de trabajo de herramientas e IOCs |
+| [docs/REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md) | Última revisión de código: errores abiertos, pendientes y huecos de tests |
+| [CLAUDE.md](CLAUDE.md) | Referencia detallada de cada funcionalidad, decisiones de diseño y convenciones |
+
+## Estado
+
+- **Hecho:** activos (dominios y URLs) con su ciclo de vida, 8 herramientas automáticas, periódicas por activo, salida por VPS, vías de takedown, catálogo de proveedores, IOCs con exportación, evidencias y acciones en masa.
+- **Aún no:** casos (las solicitudes de takedown como entidad con su seguimiento), alta masiva, el resto de tipos de activo y el envío directo de IOCs a MISP/OpenCTI.
+- **Errores conocidos:** ver [docs/REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md). Por ejemplo, con 500 periódicas o más descartadas a la vez, el planificador deja de lanzar el resto, y el sandbox de captura no tiene IPv6.
+
 ## Hoja de ruta
 
 El plan de trabajo está en [docs/PLAN.md](docs/PLAN.md):
@@ -134,6 +152,7 @@ docker compose up -d --build backend worker beat  # tras añadir dependencias Py
 docker compose exec backend pytest        # tests del backend
 docker compose exec backend ruff check app tests  # lint del backend (Ruff)
 docker compose exec frontend npm run lint # lint del frontend (Oxlint)
+docker compose exec frontend npm run typecheck  # typecheck del frontend (tsc)
 docker compose down                       # parar
 docker compose down -v                    # parar y borrar la base de datos
 ```
@@ -165,3 +184,5 @@ Las directrices de estilo visual, estructura y desarrollo están en [CLAUDE.md](
 ## Alcance
 
 El `docker-compose.yml` es **solo para desarrollo**: servidor de desarrollo de Vite, recarga en caliente, credenciales por defecto y puertos de Postgres/Redis expuestos. No incluye autenticación ni configuración de producción; cada proyecto las añade según sus necesidades.
+
+> **Importante:** sin autenticación, cualquiera que llegue a la API puede borrar activos, cambiar el VPS de salida o lanzar herramientas contra objetivos. No lo expongas fuera de tu equipo o de una red de confianza.

@@ -1,13 +1,9 @@
-// Estado de la herramienta «¿Sigue en línea?» (liveness) para la UI. Valores de Liveness en
-// backend/app/models/asset.py. Para un takedown, «en línea» es lo malo y «fuera de línea» lo bueno.
+// Estado de la herramienta «¿Sigue en línea?» (liveness) para la UI. Etiquetas y colores en
+// livenessMeta.ts.
 import { cn, formatUtc } from "@/lib/utils";
-import type { AssetRead, LivenessState } from "@/types/assets";
+import type { AssetRead } from "@/types/assets";
 
-const LIVENESS_META: Record<LivenessState, { label: string; dot: string; text: string }> = {
-  online: { label: "En línea", dot: "bg-destructive", text: "text-destructive" },
-  offline: { label: "Fuera de línea", dot: "bg-success", text: "text-success" },
-  unknown: { label: "Sin comprobar", dot: "bg-muted-foreground/50", text: "text-muted-foreground" },
-};
+import { LIVENESS_META, livenessLabel } from "./livenessMeta";
 
 function tooltip(asset: AssetRead): string {
   if (!asset.liveness_state) return "Aún no se ha comprobado si sigue en línea";
@@ -29,6 +25,20 @@ export function LivenessDot({ asset, className }: { asset: AssetRead; className?
       title={tooltip(asset)}
       aria-label={tooltip(asset)}
     />
+  );
+}
+
+/** Punto y etiqueta, con el motivo y la hora en el tooltip (columna «En línea» de la lista). */
+export function LivenessCell({ asset }: { asset: AssetRead }) {
+  const meta = asset.liveness_state ? LIVENESS_META[asset.liveness_state] : null;
+  return (
+    <span
+      className={cn("flex min-w-0 items-center gap-1.5 text-xs", meta?.text ?? "text-muted-foreground")}
+      title={tooltip(asset)}
+    >
+      <LivenessDot asset={asset} />
+      <span className="truncate">{livenessLabel(asset)}</span>
+    </span>
   );
 }
 

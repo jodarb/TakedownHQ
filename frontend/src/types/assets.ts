@@ -222,6 +222,7 @@ export type AssetSort =
   | "type"
   | "value"
   | "status"
+  | "liveness"
   | "platform"
   | "client"
   | "detected_at"

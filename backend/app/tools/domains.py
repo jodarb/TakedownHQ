@@ -25,6 +25,13 @@ def is_ip(host: str) -> bool:
     return True
 
 
+def is_ipv6(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).version == 6
+    except ValueError:
+        return False
+
+
 def target_host(asset_type: AssetType, value: str) -> str | None:
     """Host sobre el que trabajan las herramientas de dominio: el propio dominio o el host de una
     URL (en minúsculas y punycode; puede ser una IP). Nulo para el resto de tipos."""

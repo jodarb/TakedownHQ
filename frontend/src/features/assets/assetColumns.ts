@@ -2,6 +2,7 @@ import { defang } from "@/lib/utils";
 import type { AssetRead } from "@/types/assets";
 
 import { ASSET_STATUS_META } from "./assetStatuses";
+import { livenessLabel } from "./livenessMeta";
 import { ASSET_TYPE_META } from "./assetTypes";
 
 /**
@@ -48,6 +49,13 @@ interface Column {
   max: number;
 }
 
+/** Aviso en texto de la columna «Aviso» de la lista (ver StatusAlert de AssetsTable). */
+export function statusAlert(asset: AssetRead): { kind: "down" | "back"; label: string } | null {
+  if (asset.status_suggestion === "taken_down") return { kind: "down", label: "Posible caída" };
+  if (asset.status === "reactivated") return { kind: "back", label: "Vuelve tras retirada" };
+  return null;
+}
+
 const date = (iso: string | null, measure: ReturnType<typeof measurer>) =>
   measure(iso ? "0000-00-00" : "—", Boolean(iso));
 
@@ -62,11 +70,8 @@ const COLUMNS: Column[] = [
   },
   {
     header: "Valor",
-    // Marca de reactivado (16 + 6, si lo está) + punto de «¿Sigue en línea?» (8) + huecos (6 + 6)
-    // + valor defanged + botón copiar (16).
-    cell: (a, m) =>
-      (a.status === "reactivated" ? 16 + 6 : 0) +
-      8 + 6 + m(ASSET_TYPE_META[a.type].defang ? defang(a.value) : a.value, true) + 6 + 16,
+    // Valor defanged + hueco (6) + botón copiar (16).
+    cell: (a, m) => m(ASSET_TYPE_META[a.type].defang ? defang(a.value) : a.value, true) + 6 + 16,
     min: 160,
     max: 460,
   },
@@ -76,6 +81,23 @@ const COLUMNS: Column[] = [
     cell: (a, m) => 20 + m(ASSET_STATUS_META[a.status].label, false, 500) + 12,
     min: 80,
     max: 140,
+  },
+  {
+    header: "Aviso",
+    // Etiqueta del aviso: relleno y borde (≈ 14) + texto a 11 px (≈ 0,92 del de 12 px).
+    cell: (a, m) => {
+      const alert = statusAlert(a);
+      return alert ? 14 + m(alert.label, false, 500) * 0.92 : 0;
+    },
+    min: 50,
+    max: 160,
+  },
+  {
+    header: "En línea",
+    // Punto (8) + hueco (6) + etiqueta.
+    cell: (a, m) => 8 + 6 + m(livenessLabel(a)),
+    min: 70,
+    max: 150,
   },
   { header: "Plataforma", cell: (a, m) => m(a.platform ?? "—"), min: 60, max: 180 },
   { header: "Cliente", cell: (a, m) => m(a.client?.name ?? "Sin cliente"), min: 70, max: 220 },

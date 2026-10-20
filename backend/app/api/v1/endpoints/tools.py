@@ -31,6 +31,7 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         supports_vps=tool.supports_vps,
         needs_legit_domains=tool.needs_legit_domains,
         legit_domains_usage=tool.legit_domains_usage,
+        criteria=list(tool.criteria),
         settings_schema=[
             ToolSettingRead(
                 key=s.key,

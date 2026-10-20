@@ -1,12 +1,14 @@
 # Plan de trabajo: herramientas para dominios e IOCs
 
-Estado a 2026-10-08. Los tipos de activo habilitados son **dominio** y **URL**. Las herramientas actuales son:
+Plan redactado el 2026-10-08; las marcas ✅ de cada bloque se han ido actualizando. Los tipos de activo habilitados son **dominio** y **URL**. Las herramientas eran entonces:
 
 - WHOIS (RDAP)
 - Subdominios (CT)
 - Registros DNS
 - Hosting (IP/ASN)
 - Webs y capturas
+
+A 2026-10-20 hay además «¿Sigue en línea?» (`liveness`), «Descubrimiento de rutas» (`dirbuster`) y «Contenido descargable» (`download`). Catálogo completo en [HERRAMIENTAS.md](HERRAMIENTAS.md); errores abiertos en [REVISION-2026-10-20.md](REVISION-2026-10-20.md).
 
 Tamaños orientativos: **S** (≤1 día), **M** (2–4 días), **L** (≥1 semana).
 

@@ -70,6 +70,18 @@ async def test_ordena_por_cliente(db):
     assert [a.value for a in items] == ["a.com", "z.com", "sin.com"]
 
 
+async def test_ordena_por_estado_de_vida(db):
+    await add(db, "nunca.com")
+    await add(db, "fuera.com", liveness_state="offline")
+    await add(db, "duda.com", liveness_state="unknown")
+    await add(db, "vivo.com", liveness_state="online")
+    values = lambda items: [a.value for a in items]  # noqa: E731
+    _, items = await asset_service.list_assets(db, sort="liveness", order="asc")
+    assert values(items) == ["vivo.com", "fuera.com", "duda.com", "nunca.com"]
+    _, items = await asset_service.list_assets(db, sort="liveness", order="desc")
+    assert values(items) == ["duda.com", "fuera.com", "vivo.com", "nunca.com"]
+
+
 # --- Cambios -------------------------------------------------------------------------------
 
 

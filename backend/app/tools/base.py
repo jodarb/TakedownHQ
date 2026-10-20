@@ -96,6 +96,9 @@ class Tool(ABC):
     # `params["legit_domains"]`. `legit_domains_usage` explica en la UI para qué la usa.
     needs_legit_domains: ClassVar[bool] = False
     legit_domains_usage: ClassVar[str] = ""
+    # Criterios de la herramienta (qué decide y por qué), uno por línea. La UI los muestra como
+    # ayuda en Configuración → Herramientas.
+    criteria: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def run(
