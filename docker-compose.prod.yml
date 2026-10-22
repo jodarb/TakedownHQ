@@ -1,0 +1,60 @@
+# Producción: se aplica encima de docker-compose.yml. Pon en .env
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+# y usa `docker compose` como siempre (o pasa los dos ficheros con -f).
+#
+# Respecto a desarrollo:
+# - Solo se publica la web (nginx con la UI compilada, que reenvía /api al backend), y solo en
+#   127.0.0.1 por defecto: se sirve a través de un proxy inverso con HTTPS o una VPN.
+# - Postgres, Redis y el backend no se publican en el host.
+# - El código va dentro de las imágenes (sin montar las carpetas), sin recarga en caliente y con
+#   reinicio automático.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *restart
+    ports: !reset []
+    environment:
+      # Obligatoria: sin ella no arranca. No dejes la de ejemplo («app»).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+
+  redis:
+    <<: *restart
+    ports: !reset []
+
+  backend:
+    <<: *restart
+    command: >-
+      sh -c "alembic upgrade head && (python -m app.cli ensure-master || true)
+      && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+      --workers $${BACKEND_WORKERS:-2} --proxy-headers --forwarded-allow-ips='*'"
+    ports: !reset []
+    volumes: !override
+      - captures:/data/captures:ro
+      - evidence:/data/evidence
+
+  worker:
+    <<: *restart
+    volumes: !override
+      - captures:/data/captures
+      - evidence:/data/evidence
+
+  beat:
+    <<: *restart
+    volumes: !reset []
+
+  capture-launcher:
+    <<: *restart
+
+  frontend:
+    <<: *restart
+    build:
+      context: ./frontend
+      target: prod
+    command: !reset null
+    environment: !reset {}
+    volumes: !reset []
+    ports: !override
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-5173}:8080"

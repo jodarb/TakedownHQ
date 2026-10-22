@@ -331,9 +331,6 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
 
 - **Errores abiertos de la revisión del 2026-10-20.** Al arreglar uno, quitarlo de aquí.
   - **IPv6 en el sandbox:** la red `takedownhq-sandbox` no tiene IPv6, así que los dominios que solo tienen AAAA no se alcanzan y `liveness` los daría por «La web no responde». (Las URLs con una IPv6 como host ya quedan como «No se pudo comprobar».) Arreglarlo pasa por habilitar IPv6 en la red y añadir `ip6tables` al cortafuegos.
-  - **M1 · Planificador:** las periódicas vencidas que `schedule_due` descarta (herramienta inactiva, sin permiso…) no adelantan `next_run_at`; con 500 o más, ocupan todo el lote y bloquean al resto.
-  - **M2 · «30 días» fijo** en textos de la UI, aunque `schedule_inactivity_days` es configurable.
-  - **M3 · Estado en masa:** `bulk_service.change_status` no captura el error por activo; un fallo corta el lote con 500 y deja aplicados los anteriores.
   - **Bajos:** `settings_service.get()` hace commit dentro de otras transacciones mientras no existe la fila; el lanzador no responde a un cuerpo JSON que no es un objeto; el contexto por defecto de `DirectEgressContext` confirma sin preguntar; `q` no escapa `%`/`_`; el cierre de huérfanas asume un solo worker; mensaje «Herramientas → VPS de salida» en `vps_service`; «Sin comprobar» y «Sin comprobar nunca».
 - **Tests que faltan:** `capture/` (runner, lanzador y cortafuegos) y el frontend no tienen tests; tampoco la decisión de `liveness.run`.
 - **Hoja de ruta de herramientas para URLs** (propuesta del 2026-10-15, por orden de prioridad). Siguen los principios de [docs/PLAN.md](docs/PLAN.md): lo que toca al objetivo va por el contenedor aislado (y admite «Salir por el VPS»), las claves de API van en `.env` y la herramienta queda desactivada con aviso si falta, y las herramientas proponen y el analista confirma.
@@ -372,9 +369,11 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
 
 ```text
 TakedownHQ/
-├── docker-compose.yml
+├── docker-compose.yml         # Desarrollo (Vite, recarga en caliente)
+├── docker-compose.prod.yml    # Producción, encima del anterior (COMPOSE_FILE en .env)
 ├── .env.example
 ├── README.md
+├── CHANGELOG.md               # Cambios por versión y «Al actualizar»
 ├── CLAUDE.md
 ├── SECURITY.md              # Cómo informar de vulnerabilidades
 ├── LICENSE-MIT / LICENSE-APACHE  # Doble licencia MIT o Apache-2.0
@@ -433,7 +432,8 @@ TakedownHQ/
     │   ├── App.tsx
     │   ├── globals.css        # Tokens CSS, variables de color y fuentes
     │   └── main.tsx
-    ├── Dockerfile
+    ├── Dockerfile             # Etapas: dev (Vite), build y prod (nginx)
+    ├── nginx/                 # Configuración del nginx de producción
     ├── components.json        # Configuración de shadcn/ui
     ├── vite.config.ts         # Plugin de Tailwind v4, alias @/ y proxy /api
     └── package.json
@@ -466,8 +466,15 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 
 ## Convenciones de Desarrollo
 
+### Versiones y CHANGELOG
+- Versionado semántico con etiquetas `vX.Y.Z`. Cada cambio visible para quien usa o instala la app se anota en `CHANGELOG.md`, en «Sin publicar», en la misma sesión en que se hace; si exige algo a mano al actualizar (variables de `.env`, el proxy, pasos de migración), va en «Al actualizar».
+
+### Despliegue
+- **Dos modos:** `docker-compose.yml` es el de desarrollo; `docker-compose.prod.yml` se aplica encima en producción (con `!reset`/`!override`, Compose 2.24+): frontend compilado con nginx (`frontend/nginx/`), backend sin `--reload` y con `BACKEND_WORKERS` procesos, código dentro de las imágenes, `restart: unless-stopped` y solo la web publicada (`FRONTEND_BIND`, `127.0.0.1` por defecto). Al añadir un servicio, revisar los dos ficheros.
+- **Puertos:** Postgres y Redis se publican solo en `127.0.0.1` (en producción, nada). Las variables de puerto de `.env` llevan solo el número.
+
 ### Integración continua
-- **GitHub Actions** (`.github/workflows/ci.yml`), en cada push a `main` y en cada pull request, con los mismos comandos que en local: backend (Ruff sobre `backend` y `capture`, `alembic upgrade head` + `alembic check` y `pytest`, con un PostgreSQL 16 como servicio) y frontend (`npm ci`, Oxlint, typecheck y build). Acciones fijadas por hash de commit, con la versión en un comentario. Si el CI falla, se arregla antes de seguir.
+- **GitHub Actions** (`.github/workflows/ci.yml`), en cada push a `main` y en cada pull request, con los mismos comandos que en local: backend (Ruff sobre `backend` y `capture`, `alembic upgrade head` + `alembic check` y `pytest`, con un PostgreSQL 16 como servicio) frontend (`npm ci`, Oxlint, typecheck y build) y despliegue (los dos compose válidos y la imagen `prod` del frontend). Acciones fijadas por hash de commit, con la versión en un comentario. Si el CI falla, se arregla antes de seguir.
 
 ### Backend (FastAPI / Python)
 - **Lint:** Ruff, con la configuración en `backend/ruff.toml` (`capture/ruff.toml` la extiende) y la versión fijada en `requirements.in` (las reglas por defecto cambian entre versiones). `docker compose exec backend ruff check app tests` debe pasar limpio. Código a 100 columnas; solo se avisa a partir de 120. Las excepciones intencionadas llevan `# noqa: REGLA` con el motivo. No se usa `ruff format` (reformatearía buena parte del código).
@@ -507,6 +514,9 @@ Heredadas de la plantilla:
 ```bash
 # Iniciar servicios (FastAPI, React, Postgres, Redis, Celery)
 docker compose up -d
+
+# Modo producción (lo normal en un servidor: COMPOSE_FILE en .env lo hace por defecto)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 # Ver logs del backend y workers
 docker compose logs -f backend worker

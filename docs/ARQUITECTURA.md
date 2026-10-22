@@ -16,7 +16,7 @@ Todo se levanta con `docker compose up -d --build`.
 | `capture-launcher` | [capture/launcher/](../capture/launcher) | Único servicio con el socket de Docker. Crea un contenedor efímero y endurecido por cada visita, sondeo o descarga, y gestiona el túnel al VPS (gluetun) |
 | `capture-runner` | [capture/runner/](../capture/runner) | Solo construye la imagen de captura (Chromium + Playwright) y crea las redes; termina al momento |
 | `sandbox-firewall` | [capture/firewall/](../capture/firewall) | Reglas iptables en el host: el sandbox solo llega a IPs públicas. El lanzador no arranca sin él (fail-closed) |
-| `frontend` | [frontend/](../frontend) | Servidor de desarrollo de Vite (React 19). Hace de proxy de `/api` al backend |
+| `frontend` | [frontend/](../frontend) | En desarrollo, el servidor de Vite (React 19); en producción (`docker-compose.prod.yml`), nginx sin privilegios con la UI compilada ([frontend/nginx/](../frontend/nginx)). En los dos casos hace de proxy de `/api` al backend, y en producción es el único servicio publicado en el host (en `127.0.0.1` por defecto) |
 
 Contenedores que crea el lanzador bajo demanda (no están en el compose):
 - **Contenedores de captura**, uno por visita, de la imagen `takedownhq-capture-runner`. Se destruyen al terminar.
@@ -144,7 +144,7 @@ El principio es: **nada toca al objetivo por la IP del servidor sin permiso expr
 - **Auditoría** (`core/audit.py`, tabla `audit_log`): un middleware anota cada petición que modifica algo (también las rechazadas), los logins (también los fallidos) y las exportaciones de IOCs y descargas de evidencias. Además, el historial del activo, las evidencias y las ejecuciones manuales guardan su autor.
 - **Visibilidad por cliente** (`core/scope.py`): un lector o analista ve todos los clientes o una selección, en la que «sin cliente» es una opción más; admins y masters ven siempre todo. `ensure_visible` responde 404 (no 403) a cualquier ruta que nombre un cliente, activo, evidencia, captura o IOC fuera de su alcance, y los listados, las acciones en masa y los IOCs (y sus avistamientos, también al exportar) se filtran.
 
-**Lo que sigue haciendo falta por fuera:** HTTPS (la cookie de sesión es `Secure`) y no publicar Postgres ni Redis. Ver [Antes de instalar](../README.md#antes-de-instalar) en el README.
+**Lo que sigue haciendo falta por fuera:** HTTPS (la cookie de sesión es `Secure`), con un proxy inverso o una VPN delante de la web. Postgres y Redis escuchan solo en `127.0.0.1` en desarrollo y no se publican en producción. La IP del cliente que guarda la auditoría la da el proxy de fuera (`X-Forwarded-For`): el nginx del frontend la toma de redes privadas (`real_ip`) y uvicorn la acepta con `--proxy-headers`. Ver [Antes de instalar](../README.md#antes-de-instalar) en el README.
 
 ## Almacenamiento
 

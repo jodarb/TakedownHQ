@@ -1,5 +1,6 @@
 # Integración continua: lint, tests y build en cada push a main y en cada pull request. Mismos
-# comandos que en local (ver «Comandos habituales» en CLAUDE.md), sin Docker Compose.
+# comandos que en local (ver «Comandos habituales» en CLAUDE.md), sin levantar Docker Compose; el
+# job de despliegue solo valida los compose y compila la imagen de producción del frontend.
 # Acciones fijadas por hash de commit (la etiqueta se puede mover); al actualizarlas, cambiar el
 # hash y el comentario con la versión.
 name: CI
@@ -81,3 +82,16 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npx vite build
+
+  deploy:
+    name: Despliegue (compose de producción e imagen de nginx)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compose de desarrollo y de producción válidos
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+      - name: Imagen de producción del frontend
+        run: docker build --target prod -t takedownhq-frontend:ci frontend

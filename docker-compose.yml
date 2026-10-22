@@ -1,3 +1,5 @@
+# Entorno de desarrollo (recarga en caliente). Para un servidor, añade docker-compose.prod.yml:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml en .env (ver README).
 x-backend-env: &backend-env
   env_file: .env
   environment:
@@ -9,8 +11,9 @@ services:
   db:
     image: postgres:16-alpine
     env_file: .env
+    # Solo en la propia máquina (para herramientas locales). En producción no se publica.
     ports:
-      - "${POSTGRES_EXPOSE_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_EXPOSE_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,8 +24,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Solo en la propia máquina. En producción no se publica.
     ports:
-      - "${REDIS_EXPOSE_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_EXPOSE_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -135,7 +139,10 @@ services:
       - egress
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      # Servidor de Vite. En producción (docker-compose.prod.yml), la UI compilada con nginx.
+      target: dev
     # npm install al arrancar: tras añadir dependencias basta con `docker compose restart frontend`
     command: sh -c "npm install --no-audit --no-fund && npm run dev"
     environment:

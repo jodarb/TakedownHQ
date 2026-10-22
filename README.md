@@ -63,13 +63,13 @@ Más detalle en [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md).
 
 > **Usuarios locales con roles** (lector, analista, admin y master), sin MFA de momento. En el primer arranque se crea el usuario master: su contraseña temporal sale en `docker compose logs backend` (o pon `MASTER_PASSWORD` en `.env`) y hay que cambiarla al entrar. Aun así, **no la publiques directamente en Internet**: sírvela por HTTPS detrás de una VPN o un proxy inverso (ver [Acceso a la web](#4-acceso-a-la-web)), y no expongas Postgres ni Redis.
 
-El frontend se sirve con el servidor de Vite y el backend se reinicia solo si cambia su código. Es la configuración con la que se distribuye hoy; funciona, pero tenlo en cuenta al planificar la capacidad.
+Hay dos modos: **desarrollo** (`docker-compose.yml` solo: servidor de Vite y recarga en caliente) y **producción** (`docker-compose.yml` + `docker-compose.prod.yml`: la UI compilada servida por nginx, sin recarga, con reinicio automático y solo la web publicada). En un servidor, usa siempre el de producción.
 
 ## Requisitos
 
 | Requisito | Detalle |
 |---|---|
-| Sistema | **Linux** (x86_64 o arm64) con Docker Engine 24+ y Docker Compose v2. Docker Desktop (macOS o Windows) sirve para probarla en un equipo, no para un servidor |
+| Sistema | **Linux** (x86_64 o arm64) con Docker Engine 24+ y Docker Compose v2.24+. Docker Desktop (macOS o Windows) sirve para probarla en un equipo, no para un servidor |
 | Cortafuegos | `iptables` operativo en el host (el mismo que usa Docker). El servicio `sandbox-firewall` usa la red del host y la capacidad `NET_ADMIN` |
 | VPS de salida (opcional, recomendado) | `/dev/net/tun` disponible en el servidor, y un VPS con WireGuard (ver [Salida por un VPS](#salida-por-un-vps)) |
 | Memoria | 4 GB mínimo; 8 GB recomendado. Cada contenedor de captura puede usar hasta 1 GB y se lanzan dos a la vez |
@@ -96,6 +96,7 @@ Abre `http://localhost:5173` y entra con el usuario `master` y la contraseña te
 ```bash
 git clone https://github.com/jodarb/TakedownHQ.git
 cd TakedownHQ
+git checkout $(git describe --tags --abbrev=0)   # la última versión publicada
 cp .env.example .env
 ```
 
@@ -103,12 +104,10 @@ cp .env.example .env
 
 | Variable | Qué poner |
 |---|---|
-| `POSTGRES_PASSWORD` | Una contraseña larga y aleatoria (no dejes `app`) |
+| `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` (descomenta la línea): modo producción |
+| `POSTGRES_PASSWORD` | Una contraseña larga y aleatoria (`openssl rand -hex 32`; no dejes `app`). En producción es obligatoria |
 | `SECRETS_ENCRYPTION_KEY` | Clave para cifrar la configuración del VPS. Genérala con el comando de abajo. **Guárdala junto a las copias de seguridad:** sin ella no se puede leer lo cifrado |
-| `FRONTEND_PORT` | `127.0.0.1:5173`: la web solo en local, para publicarla a través del proxy |
-| `BACKEND_PORT` | `127.0.0.1:8000`: la API solo en local |
-| `POSTGRES_EXPOSE_PORT` | `127.0.0.1:5432`: la base de datos solo en local |
-| `REDIS_EXPOSE_PORT` | `127.0.0.1:6379`: Redis solo en local |
+| `FRONTEND_PORT` | Puerto de la web en el servidor (`5173` por defecto). Solo el número |
 | `SANDBOX_FIREWALL_ALLOW` | Vacío. Solo si tu VPS de salida está en una red privada, su rango CIDR |
 
 ```bash
@@ -116,7 +115,7 @@ cp .env.example .env
 docker run --rm python:3.12-slim sh -c "pip -q install cryptography && python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
 ```
 
-**Importante:** pon el prefijo `127.0.0.1:` en los puertos. Sin él, Docker los publica en todas las interfaces del servidor y se salta el cortafuegos del sistema (`ufw`, `firewalld`).
+En producción solo se publica la web, y solo en `127.0.0.1` (`FRONTEND_BIND`): se llega a ella a través del proxy inverso o la VPN. Postgres, Redis y la API no se publican en el host. En desarrollo, Postgres y Redis se publican solo en `127.0.0.1`.
 
 ### 3. Arranque y comprobación
 
@@ -128,10 +127,10 @@ docker compose ps
 Todos los servicios deben estar `Up`, salvo `capture-runner`, que solo construye la imagen de captura y termina al momento (`Exited (0)`). `sandbox-firewall` debe estar `healthy`: sin él no arranca `capture-launcher` ni se hace ninguna captura. Es una protección a propósito.
 
 ```bash
-curl -s http://127.0.0.1:8000/api/v1/health   # {"status":"ok","database":"ok","redis":"ok"}
+curl -s http://127.0.0.1:5173/api/v1/health   # {"status":"ok","database":"ok","redis":"ok"}
 ```
 
-La base de datos se prepara sola al arrancar.
+La base de datos se prepara sola al arrancar. El primer arranque tarda varios minutos: construye las imágenes, incluida la de captura (unos 2 GB).
 
 ### 4. Acceso a la web
 
@@ -150,12 +149,11 @@ server {
 
     location / {
         proxy_pass http://127.0.0.1:5173;
-        # El frontend rechaza (403) los nombres de host que no conoce: se le presenta como «localhost».
-        proxy_set_header Host localhost;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        # IP del cliente para el registro de auditoría. Se sustituye (no se añade) para que el
+        # cliente no pueda falsearla.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 300s;
     }
 }
@@ -167,7 +165,7 @@ La API va por la misma URL (`/api`), así que no hace falta publicar el backend.
 
 Antes de dar de alta activos, sigue este orden:
 
-1. **Estado:** el indicador de la cabecera debe mostrar PostgreSQL y Redis en verde.
+1. **Estado:** en **Configuración**, el indicador junto al título debe mostrar la API, PostgreSQL y Redis en verde.
 2. **Configuración → VPS de salida** (recomendado; ver [Salida por un VPS](#salida-por-un-vps)): pega el fichero de cliente de WireGuard, pulsa «Guardar» y luego «Probar conexión». Debe mostrar la IP pública del VPS, **no la del servidor**.
 3. **Configuración → Herramientas.** Revisa cada herramienta y pulsa «Guardar cambios» en cada una:
    - En las que visitan el sitio (**Webs y capturas**, **¿Sigue en línea?**, **Descubrimiento de rutas** y **Contenido descargable**), activa **«Salir por el VPS»**.
@@ -206,37 +204,107 @@ docker compose up -d                       # arranca
 
 ### Copias de seguridad
 
-Guarda tres cosas:
+Hay que guardar tres cosas. Las dos primeras se pueden copiar en caliente, con la aplicación en marcha:
+
+| Qué | Dónde está | Sin ella |
+|---|---|---|
+| Base de datos | Volumen `pgdata` | Se pierde todo: activos, historial, IOCs, usuarios, configuración |
+| Evidencias y capturas | Volúmenes `evidence` y `captures` | Se pierden los ficheros (la BD sigue apuntando a ellos) |
+| `.env` | Carpeta del proyecto | Sin `SECRETS_ENCRYPTION_KEY` no se puede leer la configuración del VPS (hay que volver a pegarla) |
 
 ```bash
-# Base de datos
-docker compose exec -T db pg_dump -U app -Fc app > takedownhq-$(date +%F).dump
+cd /ruta/a/TakedownHQ
+FECHA=$(date +%F)
 
-# Evidencias y capturas de pantalla (volúmenes de Docker)
-docker run --rm -v takedownhq_evidence:/e -v takedownhq_captures:/c -v "$PWD":/b alpine \
-  tar czf /b/takedownhq-ficheros-$(date +%F).tgz /e /c
+# 1. Base de datos (formato propio de pg_dump, comprimido)
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' \
+  > takedownhq-db-$FECHA.dump
+
+# 2. Evidencias y capturas (a través del worker, que monta los dos volúmenes)
+docker compose run --rm --no-deps -u root -v "$PWD":/backup worker \
+  tar czf /backup/takedownhq-ficheros-$FECHA.tgz -C /data evidence captures
+
+# 3. .env, con la clave de cifrado
+cp .env takedownhq-env-$FECHA
 ```
 
-Y la **`SECRETS_ENCRYPTION_KEY`** de `.env`, guardada aparte y de forma segura.
-- Ajusta el usuario y la base de datos si cambiaste `POSTGRES_USER` o `POSTGRES_DB`.
-- El prefijo de los volúmenes (`takedownhq_`) es el nombre de la carpeta del proyecto.
+- Guarda las copias **fuera del servidor**. Contienen datos sensibles (evidencias, cuentas de usuario) y, la de `.env`, la clave de cifrado: cífralas o guárdalas en un sitio con acceso restringido.
+- Para automatizarlo, pon esos comandos en un script y prográmalo con cron (p. ej. cada noche), borrando las copias de más de N días.
+- Comprueba de vez en cuando que una copia se puede restaurar (ver abajo), mejor en otra máquina.
 
-### Actualización
+### Restauración
+
+Sirve para recuperar el servidor o para llevar la instalación a otro. Restaura siempre con la **misma versión** de TakedownHQ que hizo la copia, o una posterior: al arrancar, el backend actualiza la base de datos, pero nunca la baja de versión.
 
 ```bash
-docker compose exec -T db pg_dump -U app -Fc app > takedownhq-antes-de-actualizar.dump
-git pull
+git clone https://github.com/jodarb/TakedownHQ.git && cd TakedownHQ
+git checkout v1.0.0                       # la versión de la copia (o una posterior)
+cp /ruta/a/takedownhq-env-AAAA-MM-DD .env
+
+# 1. Solo la base de datos, vacía
+docker compose up -d --build db
+docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" --if-exists "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' \
+  < /ruta/a/takedownhq-db-AAAA-MM-DD.dump
+
+# 2. Evidencias y capturas
+docker compose run --rm --no-deps -u root -v /ruta/a:/backup worker \
+  tar xzf /backup/takedownhq-ficheros-AAAA-MM-DD.tgz -C /data
+
+# 3. El resto
 docker compose up -d --build
 ```
 
-La base de datos se actualiza sola al arrancar. **No uses nunca `docker compose down -v`:** `-v` borra la base de datos, las evidencias y las capturas.
+Para restaurar encima de una instalación que ya funciona, para antes la aplicación (`docker compose stop backend worker beat frontend`) para que nadie esté conectado a la base de datos al borrarla. Los ficheros de la copia se añaden a los que haya y sustituyen a los que tengan el mismo nombre.
+
+### Actualización
+
+Cada versión tiene su etiqueta (`v1.0.0`, `v1.1.0`…) y sus cambios en [CHANGELOG.md](CHANGELOG.md). Antes de actualizar, lee las notas de las versiones que vas a saltar: si hay que hacer algo a mano, lo indican en «Al actualizar».
+
+```bash
+cd /ruta/a/TakedownHQ
+# 1. Copia de seguridad (ver arriba), al menos de la base de datos
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' \
+  > takedownhq-db-antes-de-actualizar.dump
+
+# 2. Nueva versión
+git fetch --tags
+git checkout v1.1.0
+
+# 3. Reconstruye y arranca
+docker compose up -d --build
+docker compose ps
+docker compose logs backend | tail -20    # las migraciones de la base de datos, si las hay
+```
+
+- La base de datos se actualiza sola al arrancar el backend (`alembic upgrade head`). La aplicación no está disponible durante unos minutos.
+- Si has tocado algún fichero del repositorio, `git checkout` se negará a cambiar de versión. Pon tus ajustes de Docker en un `docker-compose.override.yml` propio (Git lo ignora) y añádelo al final de `COMPOSE_FILE` (`…:docker-compose.prod.yml:docker-compose.override.yml`) en vez de editar los del repositorio.
+- **No uses nunca `docker compose down -v`:** `-v` borra la base de datos, las evidencias y las capturas.
+
+### Volver a la versión anterior
+
+Las migraciones solo van hacia delante: si la nueva versión cambió la base de datos, para volver hay que restaurar la copia hecha antes de actualizar.
+
+```bash
+docker compose stop backend worker beat frontend
+git checkout v1.0.0                       # la versión anterior
+docker compose up -d --build db
+docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' \
+  < takedownhq-db-antes-de-actualizar.dump
+docker compose up -d --build
+```
+
+Lo que se haya hecho en la aplicación después de la copia se pierde. Las evidencias y capturas no hace falta restaurarlas: las que se crearon después quedan en disco sin uso.
 
 ### Solución de problemas
 
 | Síntoma | Causa y solución |
 |---|---|
 | `capture-launcher` no arranca | `sandbox-firewall` no está `healthy`. Revisa `docker compose logs sandbox-firewall`: el host necesita `iptables` y permitir `NET_ADMIN` |
-| La web responde «Blocked request. This host is not allowed» | El proxy no reescribe la cabecera `Host`. Añade `proxy_set_header Host localhost;` (ver [Acceso a la web](#4-acceso-a-la-web)) |
+| La web responde «Blocked request. This host is not allowed» | Estás usando el modo de desarrollo (servidor de Vite) detrás del proxy. En un servidor usa el de producción: `COMPOSE_FILE` en `.env` (ver [Configuración](#2-configuración-env)) |
+| `docker compose` dice «Define POSTGRES_PASSWORD en .env» | En producción la contraseña de Postgres es obligatoria. Ponla en `.env` |
+| Tras actualizar, Docker da un error de puertos con `127.0.0.1:127.0.0.1:…` | Desde la 1.0, los puertos de `.env` llevan solo el número. Quita el prefijo `127.0.0.1:` de `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` y `REDIS_EXPOSE_PORT` |
 | Guardar el VPS da un error de cifrado | Falta `SECRETS_ENCRYPTION_KEY` en `.env`, o ha cambiado. Ponla y ejecuta `docker compose up -d` |
 | Las herramientas con VPS fallan con «túnel no disponible» | Revisa el VPS con «Probar conexión» y que el servidor tenga `/dev/net/tun`. Mientras tanto, esas herramientas no salen por la IP del servidor |
 | He perdido la contraseña del master | `docker compose exec backend python -m app.cli reset-password master` muestra una temporal nueva (y lo desbloquea) |
@@ -249,7 +317,8 @@ La base de datos se actualiza sola al arrancar. **No uses nunca `docker compose 
 |---|---|
 | [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md) | Cada herramienta: a qué activos aplica, qué obtiene, sus parámetros y sus valores por defecto |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Servicios, redes y aislamiento: cómo se protege el servidor al analizar sitios maliciosos |
-| [docs/API.md](docs/API.md) | Índice de la API REST. La documentación interactiva está en `http://127.0.0.1:8000/docs` |
+| [docs/API.md](docs/API.md) | Índice de la API REST. En desarrollo, la documentación interactiva está en `http://127.0.0.1:8000/docs` |
+| [CHANGELOG.md](CHANGELOG.md) | Cambios de cada versión y qué hacer al actualizar |
 
 ## Seguridad
 

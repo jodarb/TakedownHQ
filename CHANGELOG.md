@@ -1,0 +1,72 @@
+# Changelog
+
+Cambios de cada versión de TakedownHQ. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [Versionado Semántico](https://semver.org/lang/es/).
+
+Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El procedimiento general está en el README, en [Actualización](README.md#actualización).
+
+## [Sin publicar]
+
+## [1.0.0] - Sin publicar
+
+Primera versión pública.
+
+### Al actualizar (desde una instalación anterior a la 1.0)
+
+- **Puertos en `.env`: solo el número.** Postgres y Redis se publican ya siempre en `127.0.0.1`, y la web de producción en `FRONTEND_BIND` (`127.0.0.1` por defecto). Si tenías `127.0.0.1:5432` o similar en `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` o `REDIS_EXPOSE_PORT`, deja solo el puerto.
+- **En un servidor, pasa al modo de producción:** añade `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` a `.env`, y comprueba que `POSTGRES_PASSWORD` está definida (es obligatoria en producción).
+- **Proxy inverso:** ya no hace falta `proxy_set_header Host localhost` ni las cabeceras de WebSocket. Usa `proxy_set_header X-Forwarded-For $remote_addr;` para que la auditoría registre la IP real (ejemplo en el README, [Acceso a la web](README.md#4-acceso-a-la-web)).
+
+### Activos y ciclo de vida
+
+- Alta de dominios y URLs, con normalización y valores *defanged* (`hxxps://ejemplo[.]com`). Alta rápida desde la barra lateral.
+- Clientes, naturaleza del activo (registro malicioso, sitio comprometido, abuso de plataforma) y ciclo de vida: detectado → confirmado → solicitado → retirado, con las ramas rechazado, reactivado y descartado.
+- Historial de estado, cliente y naturaleza con hora UTC y autor. ID visible incremental e inmutable (`#12`), garantizado en la base de datos.
+- Lista virtualizada con filtros en la URL, orden en el servidor por cualquier columna y acciones en masa: estado, cliente, naturaleza, notas, evidencias, apagar o reanudar periódicas y borrado con confirmación escrita.
+- Evidencias por activo con SHA-256, que se descargan siempre como adjunto y nunca se abren en el navegador.
+
+### Herramientas
+
+- WHOIS (RDAP) con registrador, contacto de abuso y operador del registro del TLD; registros DNS; hosting (IP, ASN, red, país, CDN y abuso); subdominios por Certificate Transparency.
+- Webs y capturas: captura de pantalla, redirecciones, detección de cambios entre visitas, análisis de phishing (datos que pide, adónde los envía, indicadores de kit) y certificado TLS con dominios hermanos.
+- «¿Sigue en línea?» (DNS, estado RDAP y web), con sugerencia de «Retirado» y paso automático a «Reactivado» cuando un activo retirado vuelve.
+- Descubrimiento de rutas con diccionario editable y captura bajo demanda de cada ruta.
+- Contenido descargable en URLs: tipo real por firma, hashes y guardado como evidencia sin abrirlo (con soporte de Google Drive y Dropbox).
+- Disparadores al registrar y al cambiar de estado, una vez o periódicos; periódicas por activo con prioridad del ajuste del activo y apagado por cierre o por inactividad.
+- Lista común de dominios legítimos que las herramientas no tratan como sospechosos.
+
+### Seguridad operativa
+
+- Las visitas a sitios maliciosos se hacen en contenedores efímeros y endurecidos, que solo llegan a IPs públicas (cortafuegos del sandbox con iptables, fail-closed).
+- Salida opcional por un VPS propio con WireGuard; si el túnel cae, la ejecución falla y nunca sale por la IP del servidor. Configuración del VPS cifrada en la base de datos.
+- Nada contacta con un objetivo desde la IP del servidor sin permiso expreso: confirmación en cada acción manual y permiso explícito para las automáticas.
+
+### Takedown e inteligencia
+
+- Vías de takedown ordenadas según la naturaleza del activo (registrador, hosting, CDN, DNS, registro del TLD, plataforma y listas de bloqueo), con sus canales de abuso.
+- Catálogo de proveedores con reglas de reconocimiento; los descubiertos se añaden con un clic.
+- IOCs propuestos por las herramientas y aceptados por el analista, con TLP, confianza y etiquetas; exportación a CSV, STIX 2.1 (OpenCTI) y MISP, solo de los compartibles y con TLP que lo permita.
+
+### Usuarios
+
+- Usuarios locales con roles (lector, analista, admin, master) y permisos adicionales; contraseñas argon2id, bloqueo por intentos fallidos y sesiones con caducidad.
+- Visibilidad por cliente para lectores y analistas; lo que no se ve responde 404.
+- Registro de auditoría de todas las acciones que modifican algo, los inicios de sesión y las descargas sensibles.
+- Página propia de Usuarios y Auditoría en el menú de la cabecera.
+
+### Despliegue
+
+- Modo de producción (`docker-compose.prod.yml`): la UI compilada servida por nginx sin privilegios (con cabeceras de seguridad y caché de ficheros estáticos), backend sin recarga y con varios procesos, reinicio automático y solo la web publicada, en `127.0.0.1` por defecto.
+- Postgres y Redis escuchan solo en la propia máquina; en producción, ni eso.
+- La auditoría registra la IP real del cliente detrás del proxy inverso.
+- Documentación de copias de seguridad, restauración, actualización y vuelta a la versión anterior.
+- Licencia doble MIT o Apache-2.0 y política de seguridad ([SECURITY.md](SECURITY.md)) con reporte privado de vulnerabilidades.
+
+### Corregido
+
+- El planificador ya no se bloquea cuando hay muchas periódicas vencidas que no se pueden lanzar (herramienta inactiva, sin permiso…): se vuelven a mirar como mucho una hora después y dejan sitio al resto.
+- El cambio de estado en masa ya no se corta con un error 500 si falla un activo: sigue con el resto e informa de cuáles fallaron (y si el estado llegó a cambiar).
+- Los textos de la interfaz muestran los días de inactividad configurados en lugar de «30 días» fijos.
+- El indicador de estado de la API, PostgreSQL y Redis se muestra solo en Configuración.
+
+[Sin publicar]: https://github.com/jodarb/TakedownHQ/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jodarb/TakedownHQ/releases/tag/v1.0.0
