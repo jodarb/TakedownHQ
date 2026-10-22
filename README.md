@@ -250,3 +250,16 @@ La base de datos se actualiza sola al arrancar. **No uses nunca `docker compose 
 | [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md) | Cada herramienta: a qué activos aplica, qué obtiene, sus parámetros y sus valores por defecto |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Servicios, redes y aislamiento: cómo se protege el servidor al analizar sitios maliciosos |
 | [docs/API.md](docs/API.md) | Índice de la API REST. La documentación interactiva está en `http://127.0.0.1:8000/docs` |
+
+## Seguridad
+
+Para informar de una vulnerabilidad, usa el reporte privado de GitHub (pestaña **Security** → **Report a vulnerability**), nunca un issue público. Detalles en [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+Disponible bajo cualquiera de estas dos licencias, a tu elección:
+
+- [MIT](LICENSE-MIT)
+- [Apache 2.0](LICENSE-APACHE)
+
+Salvo que indiques lo contrario, cualquier contribución que envíes para incluirla en el proyecto se licencia igualmente bajo ambas, sin condiciones adicionales.

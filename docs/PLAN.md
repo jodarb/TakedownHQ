@@ -8,7 +8,7 @@ Plan redactado el 2026-10-08; las marcas ✅ de cada bloque se han ido actualiza
 - Hosting (IP/ASN)
 - Webs y capturas
 
-A 2026-10-20 hay además «¿Sigue en línea?» (`liveness`), «Descubrimiento de rutas» (`dirbuster`) y «Contenido descargable» (`download`). Catálogo completo en [HERRAMIENTAS.md](HERRAMIENTAS.md); errores abiertos en [REVISION-2026-10-20.md](REVISION-2026-10-20.md).
+A 2026-10-20 hay además «¿Sigue en línea?» (`liveness`), «Descubrimiento de rutas» (`dirbuster`) y «Contenido descargable» (`download`). Catálogo completo en [HERRAMIENTAS.md](HERRAMIENTAS.md).
 
 Tamaños orientativos: **S** (≤1 día), **M** (2–4 días), **L** (≥1 semana).
 
