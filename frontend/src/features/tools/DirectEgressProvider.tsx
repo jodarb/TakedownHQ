@@ -25,7 +25,9 @@ import type {
 import type { ToolRead } from "@/types/tools";
 
 import { settingsPath } from "../settings/settingsLinks";
+import { useAppSettings } from "../settings/useAppSettings";
 import { ASSET_STATUS_META } from "../assets/assetStatuses";
+import { inactivityText } from "./periodic";
 import { scheduleLabel } from "./toolMeta";
 import {
   autoDirectTools,
@@ -68,6 +70,7 @@ async function isVpsConfigured(): Promise<boolean | null> {
  */
 export function DirectEgressProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Pending | null>(null);
+  const inactivityDays = useAppSettings()?.schedule_inactivity_days;
   const resolver = useRef<((choice: AutoChoice) => void) | null>(null);
 
   const ask = useCallback((next: Pending) => {
@@ -185,8 +188,8 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
                 <DialogDescription>
                   <Target value={pending.target} /> ha pasado a «
                   {ASSET_STATUS_META[pending.status].label}» y tiene periódicas en marcha. Si no
-                  las apagas, seguirán ejecutándose hasta que alguien las apague (o 30 días sin
-                  cambio de estado).
+                  las apagas, seguirán ejecutándose hasta que alguien las apague (o tras{" "}
+                  {inactivityText(inactivityDays)}).
                 </DialogDescription>
               </DialogHeader>
               <ul className="grid gap-1 text-sm">

@@ -156,7 +156,21 @@ async def test_no_lanza_en_descartados_ni_sin_permiso(db, asset):
     await db.commit()
     assert await tool_service.schedule_due(db) == 0
     asset.status = AssetStatus.DETECTED
+    row.next_run_at = NOW - timedelta(minutes=1)  # La pasada sin permiso la aplazó.
     await db.commit()
+    assert await tool_service.schedule_due(db) == 1
+
+
+async def test_las_que_no_se_lanzan_no_ocupan_el_lote(db, asset, monkeypatch):
+    # Una periódica en pausa (sin permiso) vencida antes que otra que sí se puede lanzar.
+    monkeypatch.setattr(tool_service, "SCHEDULE_BATCH", 1)
+    paused = await due_row(db, asset, "liveness", next_run_at=NOW - timedelta(hours=2))
+    await due_row(db, asset, "whois")
+    assert await tool_service.schedule_due(db) == 0
+    # Se aplaza como mucho SCHEDULE_RETRY (no un intervalo entero) y deja sitio a la otra.
+    await db.refresh(paused)
+    assert paused.next_run_at <= datetime.now(UTC) + tool_service.SCHEDULE_RETRY
+    assert paused.next_run_at > datetime.now(UTC)
     assert await tool_service.schedule_due(db) == 1
 
 

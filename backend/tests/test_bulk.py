@@ -99,6 +99,39 @@ async def test_estado_en_masa_omite_los_que_ya_estaban(db):
     assert change.note == "lote"
 
 
+async def test_estado_en_masa_sigue_si_uno_falla(db, monkeypatch):
+    a = await add(db, "a.com")
+    b = await add(db, "b.com")
+    c = await add(db, "c.com")
+    ids = [a.id, b.id, c.id]  # El rollback de un fallo expira los objetos.
+    real = asset_service.change_status
+
+    async def flaky(db, asset, *args, **kwargs):
+        if asset.value == "a.com":
+            raise RuntimeError("fallo de BD")
+        await real(db, asset, *args, **kwargs)
+        if asset.value == "b.com":
+            raise RuntimeError("Redis caído")  # Tras guardar el estado, al lanzar herramientas.
+
+    monkeypatch.setattr(asset_service, "change_status", flaky)
+    result = await bulk_service.change_status(
+        db, BulkStatus(ids=ids, status=AssetStatus.CONFIRMED), False
+    )
+    assert result.applied == 2  # b (guardado aunque fallaran sus herramientas) y c.
+    failed = {f.value: f.detail for f in result.failed}
+    assert failed["a.com"].startswith("Error inesperado")
+    assert "herramientas" in failed["b.com"]
+    rows = await db.execute(
+        select(Asset.value, Asset.status).where(Asset.id.in_(ids))
+    )
+    statuses = dict(rows.tuples().all())
+    assert statuses == {
+        "a.com": AssetStatus.DETECTED,
+        "b.com": AssetStatus.CONFIRMED,
+        "c.com": AssetStatus.CONFIRMED,
+    }
+
+
 async def test_cliente_naturaleza_y_nota_en_masa(db):
     client = Client(name="Acme")
     db.add(client)

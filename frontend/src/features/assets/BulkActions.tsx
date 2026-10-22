@@ -43,6 +43,7 @@ import type { ClientRead } from "@/types/clients";
 import { useAuth } from "../auth/authContext";
 import { useAppSettings } from "../settings/useAppSettings";
 import { CLOSURE_STATUSES, DirectEgressContext } from "../tools/directEgress";
+import { inactivityText } from "../tools/periodic";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 
@@ -196,7 +197,8 @@ function ActionForm({
 }) {
   const egress = useContext(DirectEgressContext);
   // Tamaño máximo de las evidencias: Configuración → General.
-  const maxMb = useAppSettings()?.evidence_max_mb ?? null;
+  const appSettings = useAppSettings();
+  const maxMb = appSettings?.evidence_max_mb ?? null;
   const [status, setStatus] = useState<AssetStatus | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
   const { seesUnassigned } = useAuth();
@@ -428,8 +430,8 @@ function ActionForm({
 
       {action === "periodic_on" && (
         <p className="text-sm text-muted-foreground">
-          Se reanudan las periódicas apagadas de estos activos (a mano, al cerrarlos o por 30 días
-          sin cambio de estado). La siguiente ejecución de cada una, dentro de su intervalo.
+          Se reanudan las periódicas apagadas de estos activos (a mano, al cerrarlos o por{" "}
+          {inactivityText(appSettings?.schedule_inactivity_days)}). La siguiente ejecución de cada una, dentro de su intervalo.
         </p>
       )}
 

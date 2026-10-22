@@ -23,6 +23,8 @@ import type { VpsRead } from "@/types/vps";
 
 import { ASSET_STATUSES, ASSET_STATUS_META } from "../assets/assetStatuses";
 import { ASSET_TYPE_META } from "../assets/assetTypes";
+import { useAppSettings } from "../settings/useAppSettings";
+import { inactivityText } from "./periodic";
 import { ToolIcon } from "./ToolIcon";
 import { fieldLabel, SCHEDULE_OPTIONS } from "./toolMeta";
 
@@ -73,6 +75,7 @@ export function ToolsSection({
   onSaved: (tool: ToolRead) => void;
 }) {
   const shown = tools?.filter((t) => matches(t, query)) ?? [];
+  const inactivityDays = useAppSettings()?.schedule_inactivity_days;
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
@@ -111,6 +114,7 @@ export function ToolsSection({
             onShowVps={onShowVps}
             onShowLegit={onShowLegit}
             onSaved={onSaved}
+            inactivityDays={inactivityDays}
           />
         ))}
       </fieldset>
@@ -220,12 +224,15 @@ function ToolCard({
   onShowVps,
   onShowLegit,
   onSaved,
+  inactivityDays,
 }: {
   tool: ToolRead;
   vpsConfigured: boolean;
   onShowVps: () => void;
   onShowLegit: () => void;
   onSaved: (tool: ToolRead) => void;
+  /** Medida de seguridad de las periódicas (Configuración → General). */
+  inactivityDays: number | undefined;
 }) {
   const id = useId();
   const [form, setForm] = useState<ToolConfigUpdate>(() => ({
@@ -342,7 +349,7 @@ function ToolCard({
                 <p className="text-xs text-muted-foreground">
                   Cada disparador ejecuta la herramienta una vez o, en modo periódico, la ejecuta y
                   arranca una periódica en el activo, que sigue hasta que se apague (a mano, al
-                  cerrar el activo o tras 30 días sin cambio de estado). El disparador más reciente
+                  cerrar el activo o tras {inactivityText(inactivityDays)}). El disparador más reciente
                   sustituye a la periódica anterior. En el detalle de cada activo se puede fijar
                   otra periodicidad, que tiene prioridad.
                 </p>

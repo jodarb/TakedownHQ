@@ -48,13 +48,37 @@ async def change_status(
     assets, missing = await _load(db, data.ids, scope)
     result = BulkResult(applied=0, missing=missing)
     update = AssetStatusUpdate(status=data.status, note=data.note)
-    for asset in assets:
-        if asset.status == data.status:
-            result.skipped.append(BulkItem(id=asset.id, value=asset.value, detail="Ya estaba en ese estado"))
+    for asset_id in [a.id for a in assets]:
+        # Se vuelve a leer cada uno: un fallo anterior hace rollback y expira la sesión.
+        asset = await asset_service.get_asset(db, asset_id)
+        if asset is None:
+            result.missing.append(asset_id)
             continue
-        await asset_service.change_status(
-            db, asset, update, allow_direct=allow_direct, actor=actor
-        )
+        value = asset.value
+        if asset.status == data.status:
+            result.skipped.append(BulkItem(id=asset_id, value=value, detail="Ya estaba en ese estado"))
+            continue
+        try:
+            await asset_service.change_status(
+                db, asset, update, allow_direct=allow_direct, actor=actor
+            )
+        except (ConflictError, ValueError) as e:
+            await db.rollback()
+            result.failed.append(BulkItem(id=asset_id, value=value, detail=str(e)))
+            continue
+        except Exception:  # Un activo que falla no corta el lote.
+            logger.exception("Cambio de estado en masa: falló el activo %s", asset_id)
+            await db.rollback()
+            # El cambio se guarda antes de lanzar los disparadores: si lo que falló fue lanzarlos,
+            # el estado ya está aplicado.
+            current = await asset_service.get_asset(db, asset_id)
+            if current is not None and current.status == data.status:
+                result.applied += 1
+                detail = "Estado cambiado, pero no se pudieron lanzar sus herramientas"
+            else:
+                detail = "Error inesperado; el estado no ha cambiado"
+            result.failed.append(BulkItem(id=asset_id, value=value, detail=detail))
+            continue
         result.applied += 1
     return result
 

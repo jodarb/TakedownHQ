@@ -11,7 +11,7 @@ export interface AssetPeriodic {
   /** En marcha pero no se lanzan: la herramienta está inactiva, o toca al objetivo sin VPS y sin
    * permiso para salir por la IP del servidor. */
   paused: AssetToolSchedule[];
-  /** Apagadas (a mano, al cerrar el activo o por 30 días sin cambio de estado). */
+  /** Apagadas (a mano, al cerrar el activo o por N días sin cambio de estado). */
   stopped: AssetToolSchedule[];
 }
 
@@ -37,8 +37,16 @@ export function assetPeriodic(tools: ToolRead[], asset: AssetRead): AssetPeriodi
 const STOP_LABELS = {
   manual: "apagada a mano",
   closure: "apagada al cerrar el activo",
-  inactivity: "apagada por 30 días sin cambio de estado",
+  inactivity: "apagada por inactividad (días sin cambio de estado)",
 } as const;
+
+/** «30 días sin cambio de estado», con el valor de Configuración → General
+ * (`schedule_inactivity_days`); mientras no se conoce, sin número. */
+export function inactivityText(days: number | null | undefined): string {
+  return days
+    ? `${days} ${days === 1 ? "día" : "días"} sin cambio de estado`
+    : "los días sin cambio de estado de la configuración general";
+}
 
 /** «Cada 6 horas · desde que pasó a Solicitado» / «fijada en el activo» / «apagada a mano». */
 export function describeSchedule(s: AssetToolSchedule): string {

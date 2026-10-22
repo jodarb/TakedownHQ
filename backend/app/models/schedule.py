@@ -22,7 +22,8 @@ class ScheduleStop(str, enum.Enum):
     MANUAL = "manual"
     # Al pasar el activo a un estado de cierre, a petición del usuario.
     CLOSURE = "closure"
-    # Medida de seguridad: 30 días sin cambio de estado. Se reanuda con el siguiente cambio.
+    # Medida de seguridad: N días sin cambio de estado (`schedule_inactivity_days`, 30 por
+    # defecto). Se reanuda con el siguiente cambio.
     INACTIVITY = "inactivity"
 
 
@@ -32,7 +33,7 @@ class AssetToolSchedule(TimestampMixin, Base):
     La arranca un disparador en modo periódico (`source = trigger`; el más reciente sustituye al
     anterior) o la fija el usuario en el activo (`source = asset`, con prioridad: los disparadores
     no la tocan). `interval_hours` nulo con `source = asset` = «desactivada en este activo». Una vez
-    en marcha no se apaga sola, salvo por la medida de seguridad de 30 días sin cambio de estado.
+    en marcha no se apaga sola, salvo por la medida de seguridad de N días sin cambio de estado.
     """
 
     __tablename__ = "asset_tool_schedules"
@@ -50,7 +51,7 @@ class AssetToolSchedule(TimestampMixin, Base):
     trigger: Mapped[str | None] = mapped_column(String(32), default=None)
     interval_hours: Mapped[int | None] = mapped_column(Integer, default=None)
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    # Desde cuándo está en marcha (cuenta para la medida de 30 días sin cambio de estado).
+    # Desde cuándo está en marcha (cuenta para la medida de N días sin cambio de estado).
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # Permiso expreso del usuario para salir por la IP del servidor si la herramienta toca al
     # objetivo sin VPS (se pide al arrancarla).

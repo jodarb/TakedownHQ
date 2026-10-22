@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 # Máximo de ejecuciones periódicas que se encolan en cada pasada del planificador.
 SCHEDULE_BATCH = 500
+# Una periódica vencida que no se lanza (en pausa u ocupada) se vuelve a mirar como mucho tras este
+# tiempo. Si no se adelantara, las que no se pueden lanzar ocuparían el lote para siempre.
+SCHEDULE_RETRY = timedelta(hours=1)
 # Ejecuciones pendientes que, pasado este tiempo, se dan por perdidas. Holgado: con muchos activos,
 # la cola de periódicas puede tardar horas en vaciarse.
 STALE_PENDING = timedelta(hours=12)
@@ -170,7 +173,8 @@ async def dispatch(
     permiso expreso (`auto_allowed`): `allow_direct` es el del usuario para esta acción (lo pide la
     UI al dar de alta o cambiar de estado) y queda guardado en la periódica.
 
-    Un cambio de estado reanuda además las periódicas que apagó la medida de 30 días sin cambios."""
+    Un cambio de estado reanuda además las periódicas que apagó la medida de N días sin cambios
+    (`schedule_inactivity_days`)."""
     configs = await get_configs(db)
     if trigger == ToolTrigger.ON_STATUS_CHANGE:
         await schedule_service.resume(db, [asset.id], [ScheduleStop.INACTIVITY])
@@ -260,10 +264,12 @@ async def _resolve_run_params(
 
 async def schedule_due(db: AsyncSession) -> int:
     """Encola las periódicas vencidas (asset_tool_schedules). Lo llama Celery Beat cada pocos
-    minutos. Antes aplica la medida de seguridad: apaga las de activos sin cambio de estado en 30
-    días. No lanza una periódica si la herramienta está inactiva o ya no aplica, si el activo está
-    descartado, si hay una ejecución suya en cola o en curso o si saldría por la IP del servidor sin
-    permiso (de la herramienta o el que se dio al arrancarla)."""
+    minutos. Antes aplica la medida de seguridad: apaga las de activos sin cambio de estado en N
+    días (`schedule_inactivity_days`). No lanza una periódica si la herramienta está inactiva o ya
+    no aplica, si el activo está descartado, si hay una ejecución suya en cola o en curso o si
+    saldría por la IP del servidor sin permiso (de la herramienta o el que se dio al arrancarla);
+    esas se vuelven a mirar tras SCHEDULE_RETRY, para que no ocupen el lote de las que sí se
+    pueden lanzar."""
     now = datetime.now(UTC)
     await schedule_service.stop_inactive(db, now)
     configs = await get_configs(db)
@@ -290,6 +296,7 @@ async def schedule_due(db: AsyncSession) -> int:
             or not auto_allowed(tool, config, row.allow_direct)
             or (asset.id, row.tool_key) in busy
         ):
+            row.next_run_at = now + min(timedelta(hours=row.interval_hours or 0), SCHEDULE_RETRY)
             continue
         row.next_run_at = now + timedelta(hours=row.interval_hours or 0)
         targets.append((row.tool_key, asset.id))
