@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { History, Lock, Server, ShieldCheck, SlidersHorizontal, Users, Wrench } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Lock, Server, ShieldCheck, SlidersHorizontal, Wrench } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router";
 
+import { HealthIndicator } from "@/components/common/HealthIndicator";
+import { SectionTab } from "@/components/common/SectionTab";
 import { cn } from "@/lib/utils";
 import { legitDomainsApi } from "@/services/legitDomains";
 import { toolsApi } from "@/services/tools";
@@ -10,12 +12,11 @@ import type { ToolRead } from "@/types/tools";
 import type { VpsRead } from "@/types/vps";
 
 import { useAuth } from "../auth/authContext";
-import { AuditSection } from "../auth/AuditSection";
-import { UsersSection } from "../auth/UsersSection";
 import { LegitDomainsSection } from "../tools/LegitDomainsSection";
 import { ToolsSection } from "../tools/ToolsSection";
 import { VpsSection } from "../tools/VpsSection";
 import { GeneralSection } from "./GeneralSection";
+import { usersPath } from "../auth/usersLinks";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settingsLinks";
 
 const NO_VPS: VpsRead = {
@@ -32,21 +33,18 @@ const NO_VPS: VpsRead = {
 /**
  * Configuración de la aplicación, en subsecciones (en la URL: `?seccion=`, ver
  * `settingsLinks.ts`): General (lo que no es de una herramienta concreta), Herramientas (con su
- * buscador, `?q=`), VPS de salida, Dominios legítimos (lista común a varias herramientas) y, para
- * admins, Usuarios y Auditoría. Sin permiso para cambiar la configuración, todo se ve en solo
- * lectura (el backend lo impide igualmente).
+ * buscador, `?q=`), VPS de salida y Dominios legítimos (lista común a varias herramientas). Sin
+ * permiso para cambiar la configuración, todo se ve en solo lectura (el backend lo impide
+ * igualmente). Usuarios y Auditoría tienen su propia página (/users); los antiguos
+ * `?seccion=usuarios|auditoria` redirigen a ella.
  */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const { can } = useAuth();
   const canManage = can("settings.manage");
-  const allowed = SETTINGS_SECTIONS.filter(
-    (s) =>
-      (s !== "usuarios" || can("user.manage")) && (s !== "auditoria" || can("audit.read")),
-  );
   const requested = params.get("seccion") as SettingsSection | null;
   const section: SettingsSection =
-    requested && allowed.includes(requested) ? requested : "general";
+    requested && SETTINGS_SECTIONS.includes(requested) ? requested : "general";
   const query = params.get("q") ?? "";
 
   const [tools, setTools] = useState<ToolRead[] | null>(null);
@@ -81,17 +79,25 @@ export function SettingsPage() {
     setParams(next, { replace: true });
   }
 
+  const legacy = params.get("seccion");
+  if (legacy === "usuarios") return <Navigate to="/users" replace />;
+  if (legacy === "auditoria") return <Navigate to={usersPath("auditoria")} replace />;
+
   const usingVps = tools?.filter((t) => t.supports_vps && t.config.use_vps) ?? [];
 
   return (
     <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-4xl gap-4 p-4 sm:p-6">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">Configuración</h2>
-          <p className="text-sm text-muted-foreground">
-            Ajustes generales de la aplicación, de cada herramienta, del VPS de salida y de la
-            lista de dominios legítimos.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Configuración</h2>
+            <p className="text-sm text-muted-foreground">
+              Ajustes generales de la aplicación, de cada herramienta, del VPS de salida y de la
+              lista de dominios legítimos.
+            </p>
+          </div>
+          {/* Estado de la API, PostgreSQL y Redis: solo aquí, no en la cabecera de la app. */}
+          <HealthIndicator />
         </div>
 
         {!canManage && (
@@ -147,31 +153,9 @@ export function SettingsPage() {
               <span className="text-xs text-muted-foreground">{legitCount}</span>
             )}
           </SectionTab>
-          {allowed.includes("usuarios") && (
-            <SectionTab
-              active={section === "usuarios"}
-              onClick={() => show("usuarios")}
-              icon={<Users className="size-4" />}
-            >
-              Usuarios
-            </SectionTab>
-          )}
-          {allowed.includes("auditoria") && (
-            <SectionTab
-              active={section === "auditoria"}
-              onClick={() => show("auditoria")}
-              icon={<History className="size-4" />}
-            >
-              Auditoría
-            </SectionTab>
-          )}
         </div>
 
-        {section === "usuarios" ? (
-          <UsersSection />
-        ) : section === "auditoria" ? (
-          <AuditSection />
-        ) : section === "general" ? (
+        {section === "general" ? (
           // Un fieldset desactivado desactiva todos los controles que contiene.
           <fieldset disabled={!canManage} className="contents">
             <GeneralSection />
@@ -212,35 +196,5 @@ export function SettingsPage() {
         )}
       </div>
     </section>
-  );
-}
-
-function SectionTab({
-  active,
-  onClick,
-  icon,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-        active
-          ? "bg-background text-foreground shadow-sm"
-          : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {icon}
-      {children}
-    </button>
   );
 }

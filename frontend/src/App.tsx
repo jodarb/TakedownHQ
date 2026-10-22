@@ -1,9 +1,10 @@
 // Punto de entrada de la UI: alta rápida de activos y clientes a la izquierda; a la derecha, la
 // lista de activos (/), el detalle de uno (/assets/:assetId), el catálogo de proveedores
-// (/providers), los IOCs (/iocs) o la configuración (/settings: general, herramientas, VPS de
-// salida y dominios legítimos).
+// (/providers), los IOCs (/iocs), la configuración (/settings: general, herramientas, VPS de
+// salida y dominios legítimos) o, para admins, los usuarios y la
+// auditoría (/users).
 import type { ReactNode } from "react";
-import { BookUser, Crosshair, Layers, Settings } from "lucide-react";
+import { BookUser, Crosshair, Layers, Settings, Users } from "lucide-react";
 import {
   Link,
   Navigate,
@@ -15,11 +16,11 @@ import {
   useSearchParams,
 } from "react-router";
 
-import { HealthIndicator } from "@/components/common/HealthIndicator";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { useAuth } from "@/features/auth/authContext";
 import { UserMenu } from "@/features/auth/UserMenu";
+import { UsersPage } from "@/features/auth/UsersPage";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
 import { QuickAssetForm } from "@/features/assets/QuickAssetForm";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
@@ -88,10 +89,14 @@ export default function App() {
             <NavItem to="/settings" icon={<Settings />} active={pathname === "/settings"}>
               Configuración
             </NavItem>
+            {(can("user.manage") || can("audit.read")) && (
+              <NavItem to="/users" icon={<Users />} active={pathname === "/users"}>
+                Usuarios
+              </NavItem>
+            )}
           </nav>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <HealthIndicator />
           <ThemeToggle />
           <UserMenu />
         </div>
@@ -138,6 +143,7 @@ export default function App() {
           <Route path="providers" element={<ProvidersPage />} />
           <Route path="iocs" element={<IocsPage clients={clients ?? []} />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="users" element={<UsersPage />} />
           {/* Antigua página de herramientas (enlaces guardados): a su subsección. */}
           <Route path="tools" element={<LegacyToolsRedirect />} />
           <Route

@@ -10,7 +10,6 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
 - [API.md](docs/API.md): índice de endpoints por área.
 - [MODELO-DATOS.md](docs/MODELO-DATOS.md): tablas, relaciones y enums.
 - [PLAN.md](docs/PLAN.md): plan de trabajo de herramientas e IOCs.
-- [REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md): última revisión de código (hallazgos abiertos, pendientes y huecos de tests).
 
 Al cambiar algo que aparezca en esos documentos (una herramienta, un endpoint, una tabla), actualízalos también.
 
@@ -73,6 +72,7 @@ Conceptos principales:
   - `/assets/:assetId`: detalle de un activo, con sus datos, fechas, cambio de estado con nota e historial. Bajo la cabecera y «Cambiar estado», la columna izquierda empieza por el **diagrama del ciclo de vida** (para verlo al decidir un cambio de estado) y sigue con «Detalles»; a la derecha, el historial de estados, que mide lo mismo que esas dos cajas juntas y, si no cabe, hace scroll por dentro. Debajo, a todo el ancho: Evidencias, IOCs, IOCs propuestos, vías de takedown, Webs, herramientas y registro de cambios.
   - `/iocs`: lista de IOCs (ver «IOCs»).
   - `/settings`: Configuración (ver «Configuración»).
+  - `/users`: usuarios y auditoría, con `user.manage` o `audit.read` (ver «Usuarios, permisos, visibilidad y auditoría»).
 - **Tipos de activo:** de momento solo se pueden dar de alta **`domain` y `url`** (`ENABLED_ASSET_TYPES` en `models/asset.py` y `ASSET_TYPES` en `features/assets/assetTypes.ts`; `AssetCreate` rechaza el resto). Se irán habilitando uno a uno. Los demás (`ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other`) siguen en el enum, en la BD y en el código (normalizadores, vías de plataforma, Hosting para IPs), ocultos. Para habilitar uno: añadirlo a las dos listas y revisar su lógica.
 - **Normalización** (`schemas/asset.py`): el valor se valida y normaliza según el tipo antes de guardarse. Se aceptan valores defanged, que se guardan refanged; los dominios en minúsculas y punycode, las IPs en forma canónica y los teléfonos en formato internacional compacto.
 
@@ -87,12 +87,12 @@ Para añadir un tipo de activo hay que tocar tres sitios a la vez: el enum `Asse
 - **Master inicial** (`app/cli.py`): `python -m app.cli ensure-master` en cada arranque del backend (compose, tras las migraciones; si falla, el backend arranca igual). Usa `MASTER_USERNAME` (`master`) y `MASTER_PASSWORD`; sin contraseña, genera una y la muestra una vez en el log. Siempre como contraseña temporal. Nunca toca un usuario que ya existe. Recuperación: `python -m app.cli reset-password <usuario> [--master]`.
 - **Auditoría** (`core/audit.py`, tabla `audit_log`, `GET /audit`): un middleware anota cada petición que modifica algo de un usuario con sesión (también las rechazadas), los logins (también los fallidos, con el usuario intentado) y las lecturas de `AUDITED_READS` (exportar IOCs, descargar evidencias). `action` es el nombre de la función del endpoint (la UI le pone etiqueta en `AuditSection.tsx`, `ACTION_LABELS`: **al añadir un endpoint, añadir su etiqueta**). Nunca guarda el cuerpo; un endpoint añade datos con `audit.note(request, …)` (p. ej. los ids borrados en masa). `SKIPPED`: `/vps/check` (la UI lo llama cada minuto).
 - **Autoría** (`actor_id` + `actor_name`, el nombre en ese momento; `models/user.actor_fields`): en el historial del activo, las evidencias subidas y las ejecuciones manuales. Los servicios reciben `actor: User | None` (nulo = sistema: herramientas, planificador). En la UI, «· nombre» junto a la fecha.
-- **Frontend:** `features/auth/AuthGate.tsx` (en `main.tsx`) pide `GET /auth/me` y muestra el login, el cambio obligatorio de contraseña o la app; un 401 de `request()` (evento `UNAUTHORIZED_EVENT`) vuelve al login. `useAuth()`/`useCan(perm)` (`authContext.ts`) ocultan lo que el usuario no puede hacer: alta rápida y «Nuevo activo», acciones en masa (casillas solo si puede alguna), menú de estado, cliente, naturaleza, notas y fecha en solo lectura (`readOnly` de `SearchableSelect`, `InlineNotes`, `InlineDateTime`), «+ Activo», «Ejecutar», periodicidad, «Buscar rutas», «Capturar», botones IOC, alta de clientes y proveedores, «Desactivar» del aviso de VPS caído. Configuración se ve en solo lectura sin `settings.manage` (`<fieldset disabled>`), y las pestañas **Usuarios** (`UsersSection.tsx`) y **Auditoría** (`AuditSection.tsx`) solo con su permiso. Menú de usuario en la cabecera (`UserMenu.tsx`): cambiar contraseña y cerrar sesión. Ocultar es comodidad: **la seguridad está en el backend**.
+- **Frontend:** `features/auth/AuthGate.tsx` (en `main.tsx`) pide `GET /auth/me` y muestra el login, el cambio obligatorio de contraseña o la app; un 401 de `request()` (evento `UNAUTHORIZED_EVENT`) vuelve al login. `useAuth()`/`useCan(perm)` (`authContext.ts`) ocultan lo que el usuario no puede hacer: alta rápida y «Nuevo activo», acciones en masa (casillas solo si puede alguna), menú de estado, cliente, naturaleza, notas y fecha en solo lectura (`readOnly` de `SearchableSelect`, `InlineNotes`, `InlineDateTime`), «+ Activo», «Ejecutar», periodicidad, «Buscar rutas», «Capturar», botones IOC, alta de clientes y proveedores, «Desactivar» del aviso de VPS caído. Configuración se ve en solo lectura sin `settings.manage` (`<fieldset disabled>`). **Usuarios** tiene página propia (`/users`, `UsersPage.tsx`; enlaces con `usersPath()` de `usersLinks.ts`), con entrada «Usuarios» en el menú de la cabecera junto a Configuración y dos pestañas: **Usuarios** (`UsersSection.tsx`, con `user.manage`) y **Auditoría** (`?seccion=auditoria`, `AuditSection.tsx`, con `audit.read`). Los antiguos `/settings?seccion=usuarios|auditoria` redirigen a ella. Menú de usuario en la cabecera (`UserMenu.tsx`): cambiar contraseña y cerrar sesión. Ocultar es comodidad: **la seguridad está en el backend**.
 - **Visibilidad por cliente** (fase B, 2026-10-20; `core/scope.py`, migración `0028`): un lector o analista ve todos los clientes (`User.all_clients`, por defecto y en los usuarios que ya existían) o una selección (tabla `user_clients`); **«sin cliente» es una opción más de la selección** (`User.see_unassigned`). **Admins y masters ven siempre todo** (`permissions.sees_all_clients`). Un cliente nuevo no lo ve ningún restringido hasta que se le añade.
   - **Dónde se aplica:** `api/deps.ensure_visible`, en todos los routers con sesión, responde **404 (nunca 403)** si la ruta nombra un `client_id`, `asset_id`, `evidence_id`, `capture_id` o `ioc_id` que el usuario no ve; así cubre todo lo que cuelga de un activo sin tocar cada endpoint. Lo que no va en la ruta se filtra con `ClientScope` (dependencia `client_scope`; los servicios lo reciben con `FULL` por defecto, así que worker, planificador y tests ven todo): lista de activos y de clientes, ids de las acciones en masa (los no visibles salen en `missing`), cliente al dar de alta o cambiar (uno que no ve es «no existe»; sin ver «sin cliente», no puede dejar un activo sin cliente), dominio de una URL, webs ya registradas, dominio enlazado en las vías de takedown e IOCs.
   - **IOCs:** solo los que tienen algún avistamiento visible, y **solo esos avistamientos** (`ioc_service.restrict`, con `set_committed_value`: no toca la BD), también al exportar (el recuento de avistamientos cuenta solo los visibles). Los filtros por activo o cliente miran solo avistamientos visibles. Un restringido no puede marcar un IOC sin activo.
   - **Al añadir algo:** un parámetro de ruta con otro nombre que apunte a datos de un cliente se añade a `_SCOPED_PARAMS` y `_visible` de `api/deps.py`; una consulta nueva de activos que no venga de la ruta se filtra con `scope.where(...)`.
-  - **UI:** «Sin cliente» (filtro de la barra lateral y opción de los selectores de cliente) solo si lo ve (`useAuth().seesUnassigned`); sin él, el alta exige cliente. En Configuración → Usuarios: «Ve todos los clientes» o la lista de clientes más «Activos sin cliente» (no aparece para admins y masters).
+  - **UI:** «Sin cliente» (filtro de la barra lateral y opción de los selectores de cliente) solo si lo ve (`useAuth().seesUnassigned`); sin él, el alta exige cliente. En Usuarios (`/users`): «Ve todos los clientes» o la lista de clientes más «Activos sin cliente» (no aparece para admins y masters).
 - **Tests:** `tests/test_auth.py` y `tests/test_scope.py` (API con `httpx.ASGITransport` y `get_db` sustituido por la BD de pruebas).
 
 ### Herramientas
@@ -329,7 +329,7 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
 
 - **Usuarios, más adelante:** MFA, SSO/LDAP, tokens de API para integraciones, limpieza periódica de sesiones caducadas (hoy se borran al hacer login) y retención del registro de auditoría.
 
-- **Errores abiertos de la revisión del 2026-10-20** (detalle, archivos y arreglo propuesto en [docs/REVISION-2026-10-20.md](docs/REVISION-2026-10-20.md)). Al arreglar uno, quitarlo de aquí y marcarlo en ese documento.
+- **Errores abiertos de la revisión del 2026-10-20.** Al arreglar uno, quitarlo de aquí.
   - **IPv6 en el sandbox:** la red `takedownhq-sandbox` no tiene IPv6, así que los dominios que solo tienen AAAA no se alcanzan y `liveness` los daría por «La web no responde». (Las URLs con una IPv6 como host ya quedan como «No se pudo comprobar».) Arreglarlo pasa por habilitar IPv6 en la red y añadir `ip6tables` al cortafuegos.
   - **M1 · Planificador:** las periódicas vencidas que `schedule_due` descarta (herramienta inactiva, sin permiso…) no adelantan `next_run_at`; con 500 o más, ocupan todo el lote y bloquean al resto.
   - **M2 · «30 días» fijo** en textos de la UI, aunque `schedule_inactivity_days` es configurable.
@@ -376,6 +376,8 @@ TakedownHQ/
 ├── .env.example
 ├── README.md
 ├── CLAUDE.md
+├── SECURITY.md              # Cómo informar de vulnerabilidades
+├── LICENSE-MIT / LICENSE-APACHE  # Doble licencia MIT o Apache-2.0
 ├── .github/workflows/ci.yml   # CI: Ruff, Alembic, pytest, Oxlint, typecheck y build
 ├── docs/
 │   ├── LogoTakedownHQ.png     # Logo original (PNG transparente, 2400×1792)
@@ -383,8 +385,7 @@ TakedownHQ/
 │   ├── ARQUITECTURA.md        # Servicios, redes, flujos y seguridad
 │   ├── HERRAMIENTAS.md        # Catálogo de herramientas
 │   ├── API.md                 # Índice de endpoints
-│   ├── MODELO-DATOS.md        # Tablas, relaciones y enums
-│   └── REVISION-2026-10-20.md # Última revisión de código
+│   └── MODELO-DATOS.md        # Tablas, relaciones y enums
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -492,7 +493,7 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
 
 Heredadas de la plantilla:
 
-- `GET /api/v1/health`: estado de PostgreSQL y Redis (`components/common/HealthIndicator.tsx` lo muestra en la UI).
+- `GET /api/v1/health`: estado de PostgreSQL y Redis (`components/common/HealthIndicator.tsx` lo muestra en la UI, solo en la cabecera de Configuración).
 - `hooks/useTheme.ts` + `components/common/ThemeToggle.tsx`: botón que alterna claro/oscuro (oscuro por defecto, persistido en `localStorage`, script anti-parpadeo en `index.html`).
 - `components/common/StatusBadge.tsx`: badge de estado con los colores semánticos.
 - `hooks/usePolling.ts`, `hooks/useDebouncedValue.ts`.

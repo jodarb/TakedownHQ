@@ -4,17 +4,13 @@ export type SettingsSection =
   | "general"
   | "herramientas"
   | "vps"
-  | "legitimos"
-  | "usuarios"
-  | "auditoria";
+  | "legitimos";
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   "general",
   "herramientas",
   "vps",
   "legitimos",
-  "usuarios",
-  "auditoria",
 ];
 
 /** Ruta de una subsección; en Herramientas, `query` filtra por nombre (`?q=`). */
