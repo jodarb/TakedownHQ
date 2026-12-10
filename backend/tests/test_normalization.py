@@ -69,7 +69,7 @@ def test_url_sin_esquema_valido_o_sin_host(raw):
 
 
 def test_tipos_no_habilitados_se_rechazan_en_el_alta():
-    with pytest.raises(ValidationError, match="no disponible"):
+    with pytest.raises(ValidationError, match="no admitido"):
         AssetCreate(type=AssetType.IP, value="8.8.8.8")
 
 

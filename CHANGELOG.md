@@ -32,9 +32,11 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 ### Interfaz
 
 - El estado se cambia en el diagrama del ciclo de vida: al pasar el cursor por un estado se ve con una flecha animada el cambio que se haría, y al pulsarlo se abre una ventana para añadir una nota y confirmar o cancelar. Desaparece la caja «Cambiar estado» y la cabecera del activo ocupa todo el ancho; el aviso de «¿Sigue en línea?» pasa a la caja del ciclo de vida. El historial de estados, más estrecho, va junto al ciclo de vida y con su mismo alto, y «Detalles» ocupa todo el ancho, en 2 columnas con título: «Dato del artefacto» a la izquierda y, a la derecha, «Dato del estado» (fechas) y «Dato del proveedor» (plataforma, registrador, registro del TLD y hosting).
-- Al crear una solicitud, el canal se elige en un solo desplegable: los automáticos (detectados en la vía) y los manuales (email, formulario, web o teléfono, escritos a mano).
+- Al crear una solicitud, el canal se elige en un solo desplegable (email, formulario web, web o teléfono) y su valor se rellena con el que ya conoce la vía (p. ej. el buzón de abuso del registrador en el «Para»), editable.
 - «Email manual» admite arrastrar o adjuntar el correo ya enviado (`.eml`): rellena destinatarios, asunto, texto y fecha de envío, y marca las evidencias que iban adjuntas. El correo no se guarda.
 - En la auditoría, las acciones de casos y solicitudes tienen ya su nombre.
+- Al crear una solicitud se pueden anexar ficheros nuevos: se guardan como evidencias del caso y quedan adjuntos a la solicitud.
+- El correo `.eml` usado para rellenar una solicitud se guarda también como evidencia del caso.
 - En las URLs, «Dominio» se muestra como un árbol: del dominio registrado hacia abajo, nivel a nivel, hasta el host de la URL, sin etiquetas: el nombre enlaza al activo si ya existe y, si no, un botón «+» lo da de alta.
 - Nueva estética, común a todos los proyectos (la de IntelChecker): paleta pizarra azulada con primario azul, nombre «TAKEDOWNHQ» a dos tonos con el lema, Configuración y Usuarios a la derecha de la cabecera y Activos, Proveedores e IOCs como pestañas debajo. La fuente de la interfaz pasa a ser la del sistema.
 

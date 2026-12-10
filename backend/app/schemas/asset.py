@@ -139,7 +139,7 @@ class AssetCreate(AssetUpdate):
     @model_validator(mode="after")
     def enabled_type(self) -> "AssetCreate":
         if self.type not in ENABLED_ASSET_TYPES:
-            raise ValueError("Tipo de activo no disponible todavía: de momento, dominio o URL")
+            raise ValueError("Tipo de activo no admitido: solo dominio o URL")
         return self
 
 

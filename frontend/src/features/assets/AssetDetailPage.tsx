@@ -756,6 +756,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             onCreated={(updated) => {
               setTakedownCase(updated);
               setRequestRoute(null);
+              // La solicitud puede haber guardado evidencias nuevas (ficheros o el correo).
+              setVersion((v) => v + 1);
             }}
           />
 
