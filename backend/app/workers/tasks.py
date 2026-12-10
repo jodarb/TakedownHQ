@@ -72,6 +72,11 @@ def purge_captures(asset_ids: list[str]) -> int:
     return removed
 
 
+@celery_app.task(name="audit.purge_access_log")
+def purge_access_log() -> int:
+    return asyncio.run(tool_runner.purge_access_log())
+
+
 @worker_ready.connect
 def _reap_on_start(sender, **_kwargs) -> None:
     """Al arrancar un worker se cierra lo que dejó a medias el anterior (p. ej. tras

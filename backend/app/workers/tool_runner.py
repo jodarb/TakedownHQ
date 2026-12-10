@@ -23,9 +23,11 @@ from app.models.asset_status_change import AssetStatusChange
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.web_capture import WebCapture
 from app.services import (
+    audit_service,
     evidence_service,
     legit_domain_service,
     provider_service,
+    settings_service,
     tool_service,
     vps_service,
     web_capture_service,
@@ -408,3 +410,10 @@ async def schedule_due() -> int:
 async def reap_orphaned(active_run_ids: set[uuid.UUID] | None, checked_at: datetime) -> int:
     async with _sessions() as Session, Session() as db:
         return await tool_service.reap_orphaned_runs(db, active_run_ids, checked_at)
+
+
+async def purge_access_log() -> int:
+    """Borra del registro de acceso lo que tenga más días que los de la configuración general."""
+    async with _sessions() as Session, Session() as db:
+        days = (await settings_service.get(db)).access_log_days
+        return await audit_service.purge_access(db, days)

@@ -8,6 +8,7 @@ from app.models.ioc import Tlp
 INACTIVITY_DAYS = (1, 365)
 RECENT_DAYS = (1, 3650)
 EVIDENCE_MB = (1, 500)
+ACCESS_LOG_DAYS = (1, 365)
 
 
 class AppSettingsUpdate(BaseModel):
@@ -15,6 +16,7 @@ class AppSettingsUpdate(BaseModel):
     recent_registration_days: int = Field(ge=RECENT_DAYS[0], le=RECENT_DAYS[1])
     evidence_max_mb: int = Field(ge=EVIDENCE_MB[0], le=EVIDENCE_MB[1])
     ioc_default_tlp: Tlp
+    access_log_days: int = Field(ge=ACCESS_LOG_DAYS[0], le=ACCESS_LOG_DAYS[1])
 
 
 class AppSettingsRead(AppSettingsUpdate):

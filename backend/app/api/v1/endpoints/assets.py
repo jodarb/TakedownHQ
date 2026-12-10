@@ -270,10 +270,13 @@ async def list_asset_web_assets(
 async def get_asset_domain(
     asset_id: uuid.UUID, scope: ClientScope = SCOPE, db: AsyncSession = Depends(get_db)
 ) -> AssetDomainLink:
-    """Dominios de una URL (host y dominio registrado) y si ya están registrados como activos."""
+    """Dominios de una URL o de un dominio (host, intermedios ya registrados y dominio registrado) y
+    si ya están registrados como activos."""
     asset = await _get_asset_or_404(asset_id, db)
-    if asset.type != AssetType.URL:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Solo para activos de tipo URL")
+    if asset.type not in (AssetType.URL, AssetType.DOMAIN):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Solo para activos de tipo URL o dominio"
+        )
     return await asset_service.domain_link(db, asset, scope)
 
 

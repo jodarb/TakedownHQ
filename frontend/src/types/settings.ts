@@ -12,6 +12,8 @@ export interface AppSettingsUpdate {
   evidence_max_mb: number;
   /** TLP de los IOCs nuevos. */
   ioc_default_tlp: Tlp;
+  /** Días que se guarda el registro de acceso (Auditoría → Acceso). */
+  access_log_days: number;
 }
 
 /** schemas/app_settings.py → AppSettingsRead */

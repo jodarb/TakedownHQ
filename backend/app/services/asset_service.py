@@ -146,10 +146,10 @@ async def get_asset(db: AsyncSession, asset_id: uuid.UUID) -> Asset | None:
 async def domain_link(
     db: AsyncSession, asset: Asset, scope: ClientScope = FULL
 ) -> AssetDomainLink:
-    """Dominios de una URL para darlos de alta como activos: el host, su dominio registrado y los
-    intermedios ya registrados, cada uno con el activo que lo registra (si hay varios, el del mismo
-    cliente que la URL)."""
-    host = urlsplit(asset.value).hostname
+    """Dominios de una URL o de un dominio, para darlos de alta como activos: el host (en un dominio,
+    el propio activo), su dominio registrado y los intermedios ya registrados, cada uno con el activo
+    que lo registra (si hay varios, el del mismo cliente; en un dominio, él mismo)."""
+    host = asset.value if asset.type == AssetType.DOMAIN else urlsplit(asset.value).hostname
     if not host:
         return AssetDomainLink(host=None, items=[])
     try:
@@ -175,6 +175,8 @@ async def domain_link(
     for a in result.scalars().all():
         if a.value not in found or a.client_id == asset.client_id:
             found[a.value] = a
+    if asset.type == AssetType.DOMAIN:
+        found[asset.value] = asset
     items = [
         DomainCandidate(
             value=c,

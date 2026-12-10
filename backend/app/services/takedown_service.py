@@ -617,6 +617,7 @@ def _domain_routes(
 
 PLATFORM_REASONS = {
     AssetType.URL: "La URL está en un servicio de {name}: puede retirar ese contenido concreto.",
+    AssetType.DOMAIN: "El dominio es un sitio alojado en {name}: puede retirarlo directamente.",
     AssetType.SOCIAL_PROFILE: "{name} puede suspender el perfil por suplantación o fraude.",
     AssetType.SOCIAL_POST: "{name} puede retirar la publicación o el anuncio.",
     AssetType.MOBILE_APP: "{name} puede retirar la app de su tienda.",
@@ -649,6 +650,42 @@ def _platform_suffixes(host: str | None) -> list[str]:
         return []
     known = known_platform(host)
     return [known.suffix] if known else [registrable_domain(host)]
+
+
+def _domain_platform_routes(asset: Asset, catalog: Catalog) -> list[TakedownRoute]:
+    """Dominio alojado en una plataforma (banco.netlify.app): la plataforma va primero, antes que
+    el registrador del dominio de la plataforma. Sale si el activo tiene «Plataforma» o su dominio
+    es de un proveedor del catálogo o de una plataforma conocida."""
+    host = asset.value
+    platform = catalog.by_platform(asset.platform) or catalog.by_host(host)
+    known = known_platform(host) if not platform else None
+    name = platform.name if platform else asset.platform or (known.name if known else None)
+    if not name:
+        return []
+    if platform:
+        reason = PLATFORM_REASONS[AssetType.DOMAIN].format(name=platform.name)
+    else:
+        reason = (
+            f"El dominio es un sitio alojado en {name}, que no está en el catálogo de proveedores: "
+            "añádelo con su canal de denuncia para completar esta vía."
+        )
+    return [
+        _route(
+            "platform",
+            0,
+            platform,
+            name=name,
+            reason=reason,
+            channels=_channels(platform),
+            suggest_provider=None
+            if platform
+            else _suggest(
+                name,
+                ProviderKind.PLATFORM,
+                {"platforms": [name], "host_suffixes": _platform_suffixes(host)},
+            ),
+        )
+    ]
 
 
 async def _dependent_routes(
@@ -744,6 +781,7 @@ async def routes_for(
     missing: list[str] = []
     if asset.type == AssetType.DOMAIN:
         routes, context, missing = _domain_routes(asset, catalog, asset.nature)
+        routes = _domain_platform_routes(asset, catalog) + routes
     elif asset.type == AssetType.IP:
         routes, cdns = _hosting_routes(asset, catalog, asset.nature)
         context = TakedownContext(nature=asset.nature, behind_cdn=cdns)

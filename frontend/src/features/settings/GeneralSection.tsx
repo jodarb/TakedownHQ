@@ -26,12 +26,13 @@ const LIMITS: Record<NumberField, [number, number]> = {
   schedule_inactivity_days: [1, 365],
   recent_registration_days: [1, 3650],
   evidence_max_mb: [1, 500],
+  access_log_days: [1, 365],
 };
 
 /**
  * Configuración general de la aplicación (no de una herramienta concreta): medida de seguridad de
- * las periódicas, aviso de registro reciente, tamaño máximo de las evidencias y TLP de los IOCs
- * nuevos. Se guarda todo junto.
+ * las periódicas, aviso de registro reciente, tamaño máximo de las evidencias, TLP de los IOCs
+ * nuevos y retención del registro de acceso. Se guarda todo junto.
  */
 export function GeneralSection() {
   const [saved, setSaved] = useState<AppSettingsRead | null>(null);
@@ -47,6 +48,7 @@ export function GeneralSection() {
       schedule_inactivity_days: String(data.schedule_inactivity_days),
       recent_registration_days: String(data.recent_registration_days),
       evidence_max_mb: String(data.evidence_max_mb),
+      access_log_days: String(data.access_log_days),
       ioc_default_tlp: data.ioc_default_tlp,
     });
   }
@@ -86,6 +88,7 @@ export function GeneralSection() {
           schedule_inactivity_days: Number(form.schedule_inactivity_days),
           recent_registration_days: Number(form.recent_registration_days),
           evidence_max_mb: Number(form.evidence_max_mb),
+          access_log_days: Number(form.access_log_days),
           ioc_default_tlp: form.ioc_default_tlp,
         }),
       );
@@ -184,6 +187,23 @@ export function GeneralSection() {
               </Select>
             )}
           </Setting>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Auditoría</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <NumberSetting
+            field="access_log_days"
+            label="Guardar el registro de acceso"
+            unit="días"
+            help="Cada petición a la API queda en Auditoría → Acceso. Lo más antiguo se borra una vez al día. Los registros de actividad, administración y usuarios se guardan siempre."
+            value={form.access_log_days}
+            invalid={invalid.includes("access_log_days")}
+            onChange={set}
+          />
         </CardContent>
       </Card>
 

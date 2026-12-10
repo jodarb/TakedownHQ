@@ -16,7 +16,6 @@ import { LegitDomainsSection } from "../tools/LegitDomainsSection";
 import { ToolsSection } from "../tools/ToolsSection";
 import { VpsSection } from "../tools/VpsSection";
 import { GeneralSection } from "./GeneralSection";
-import { usersPath } from "../auth/usersLinks";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settingsLinks";
 
 const NO_VPS: VpsRead = {
@@ -81,7 +80,7 @@ export function SettingsPage() {
 
   const legacy = params.get("seccion");
   if (legacy === "usuarios") return <Navigate to="/users" replace />;
-  if (legacy === "auditoria") return <Navigate to={usersPath("auditoria")} replace />;
+  if (legacy === "auditoria") return <Navigate to="/audit" replace />;
 
   const usingVps = tools?.filter((t) => t.supports_vps && t.config.use_vps) ?? [];
 

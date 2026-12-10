@@ -70,6 +70,9 @@ export interface UserUpdate {
   client_ids?: string[];
 }
 
+/** models/audit.py → AuditCategory: registro al que va cada acción. */
+export type AuditCategory = "activity" | "admin" | "users";
+
 /** schemas/audit.py → AuditEventRead */
 export interface AuditEvent {
   id: string;
@@ -77,6 +80,7 @@ export interface AuditEvent {
   user_id: string | null;
   username: string | null;
   action: string;
+  category: AuditCategory;
   method: string;
   path: string;
   status_code: number;
@@ -88,6 +92,34 @@ export interface AuditEvent {
 export interface AuditPage {
   total: number;
   items: AuditEvent[];
+}
+
+/** schemas/audit.py → AccessLogRead: una petición a la API, como el access.log de Apache. */
+export interface AccessLogEntry {
+  id: string;
+  at: string;
+  ip: string | null;
+  user_id: string | null;
+  /** Nulo = sin sesión. */
+  username: string | null;
+  method: string;
+  /** Ruta con la query. */
+  path: string;
+  http_version: string;
+  status_code: number;
+  /** Bytes de la respuesta; nulo si no se conoce. */
+  size: number | null;
+  duration_ms: number;
+  referer: string | null;
+  user_agent: string | null;
+  /** La entrada en formato combined de Apache, con la duración (ms) al final. */
+  line: string;
+}
+
+/** schemas/audit.py → AccessLogPage */
+export interface AccessLogPage {
+  total: number;
+  items: AccessLogEntry[];
 }
 
 /** schemas/user.py → PASSWORD_MIN */

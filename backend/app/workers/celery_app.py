@@ -21,5 +21,7 @@ celery_app.conf.update(
         "tools-schedule-due": {"task": "tools.schedule_due", "schedule": 300.0},
         # Cierra las ejecuciones que quedaron «en curso» o «pendientes» sin worker que las procese.
         "tools-reap-orphaned": {"task": "tools.reap_orphaned", "schedule": 600.0},
+        # Borra lo que tenga más días que `AppSettings.access_log_days` del registro de acceso.
+        "audit-purge-access-log": {"task": "audit.purge_access_log", "schedule": 86400.0},
     },
 )

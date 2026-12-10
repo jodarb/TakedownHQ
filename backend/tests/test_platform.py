@@ -14,10 +14,12 @@ from app.tools.platforms import KNOWN_PLATFORMS, detect
 TOOL = TOOLS["platform"]
 
 
-def url(value: str, platform: str | None = None) -> AssetSnapshot:
+def url(
+    value: str, platform: str | None = None, type: AssetType = AssetType.URL
+) -> AssetSnapshot:
     return AssetSnapshot(
         id=uuid.uuid4(),
-        type=AssetType.URL,
+        type=type,
         value=value,
         status=AssetStatus.DETECTED,
         whois_created_at=None,
@@ -33,8 +35,8 @@ def run(value: str, platform: str | None = None, catalog: list | None = None):
     return TOOL.run(url(value, platform), {}, {"platform_catalog": catalog or []})
 
 
-def test_solo_urls_sin_red_y_al_registrar():
-    assert TOOL.asset_types == {AssetType.URL}
+def test_urls_y_dominios_sin_red_y_al_registrar():
+    assert TOOL.asset_types == {AssetType.URL, AssetType.DOMAIN}
     assert TOOL.writes == ("platform",)
     assert TOOL.needs_platform_catalog
     assert not TOOL.supports_vps
@@ -156,3 +158,33 @@ async def test_url_en_plataforma_conocida_no_propone_registrar_su_dominio(no_db)
     assert [r.kind for r in all_routes] == ["platform"]
     assert all_routes[0].provider == "Google Drive"
     assert not any(r.suggest_domain for r in all_routes)
+
+
+def test_dominio_alojado_en_una_plataforma():
+    snap = url("banco-demo.netlify.app", type=AssetType.DOMAIN)
+    result = TOOL.run(snap, {}, {"platform_catalog": []})
+    assert result.changes == {"platform": "Netlify"}
+    other = url("banco-falso.com", type=AssetType.DOMAIN)
+    assert TOOL.run(other, {}, {"platform_catalog": []}).changes == {}
+
+
+async def test_dominio_en_plataforma_conocida_lleva_su_via_primero(no_db):
+    asset = Asset(
+        id=uuid.uuid4(),
+        type=AssetType.DOMAIN,
+        value="banco-demo.netlify.app",
+        registrar="Name.com, Inc.",
+    )
+    result = await routes_for(None, asset)
+    first = result.routes[0]
+    assert first.kind == "platform"
+    assert first.provider == "Netlify"
+    assert first.suggest_provider.match_rules.host_suffixes == ["netlify.app"]
+    # El resto de vías del dominio se mantienen detrás.
+    assert any(r.kind == "registrar" for r in result.routes + result.without_channel)
+
+
+async def test_dominio_propio_no_lleva_via_de_plataforma(no_db):
+    asset = Asset(id=uuid.uuid4(), type=AssetType.DOMAIN, value="banco-falso.com")
+    result = await routes_for(None, asset)
+    assert not any(r.kind == "platform" for r in result.routes + result.without_channel)

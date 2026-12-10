@@ -3,22 +3,24 @@ de pruebas: `get_db` se sustituye por la fixture `db`)."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.core import security
+from app.core.audit import category_for
 from app.core.config import settings
 from app.core.database import get_db
 from app.main import app
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.asset_status_change import AssetStatusChange
-from app.models.audit import AuditEvent
+from app.models.audit import AccessLogEntry, AuditCategory, AuditEvent
 from app.models.ioc import Ioc, IocSighting
 from app.models.user import User, UserRole
 from app.schemas.asset import AssetStatusUpdate
-from app.services import asset_service, tool_service, user_service
+from app.services import asset_service, audit_service, tool_service, user_service
 
 PASSWORD = "contraseña-de-prueba"
 
@@ -294,3 +296,80 @@ async def test_aviso_contrasena_por_defecto_en_me(api, db, monkeypatch):
             json={"current_password": "admin", "new_password": "otra-clave-muy-larga"},
         )
         assert res.status_code == 200 and res.json()["default_password"] is False
+
+
+# --- Registros de auditoría y de acceso -----------------------------------------------
+
+
+def test_cada_accion_a_su_registro():
+    assert category_for("login") == AuditCategory.USERS
+    assert category_for("create_user") == AuditCategory.USERS
+    assert category_for("put_settings") == AuditCategory.ADMIN
+    assert category_for("update_tool_config") == AuditCategory.ADMIN
+    assert category_for("create_client") == AuditCategory.ADMIN
+    assert category_for("create_asset") == AuditCategory.ACTIVITY
+    assert category_for("run_asset_tool") == AuditCategory.ACTIVITY
+
+
+async def test_registros_por_categoria_y_acceso(api, db):
+    await add_user(db, "jefa", UserRole.ADMIN)
+    async with client() as c:
+        await c.get("/api/v1/assets")  # sin sesión: 401, solo en acceso
+    async with login("jefa") as c:
+        await c.post("/api/v1/clients", json={"name": "Acme"})
+        await c.post("/api/v1/assets", json={"type": "domain", "value": "phish.example"})
+        await c.get("/api/v1/assets?q=phish", headers={"User-Agent": "prueba/1.0"})
+
+        users = (await c.get("/api/v1/audit", params={"category": "users"})).json()
+        assert [e["action"] for e in users["items"]] == ["login"]
+        admin = (await c.get("/api/v1/audit", params={"category": "admin"})).json()
+        assert [e["action"] for e in admin["items"]] == ["create_client"]
+        activity = (await c.get("/api/v1/audit", params={"category": "activity"})).json()
+        assert [e["action"] for e in activity["items"]] == ["create_asset"]
+        assert (await c.get("/api/v1/audit/actions", params={"category": "admin"})).json() == [
+            "create_client"
+        ]
+
+        access = (await c.get("/api/v1/audit/access", params={"q": "q=phish"})).json()
+        [entry] = access["items"]
+        assert entry["method"] == "GET" and entry["status_code"] == 200
+        assert entry["username"] == "jefa" and entry["user_agent"] == "prueba/1.0"
+        assert entry["line"].startswith("127.0.0.1 - jefa [")
+        assert '"GET /api/v1/assets?q=phish HTTP/1.1" 200' in entry["line"]
+
+        anonymous = (await c.get("/api/v1/audit/access", params={"anonymous": "true"})).json()
+        assert [(e["path"], e["status_code"]) for e in anonymous["items"]] == [
+            ("/api/v1/assets", 401)
+        ]
+        errors = (await c.get("/api/v1/audit/access", params={"status": "4xx"})).json()
+        assert {e["status_code"] for e in errors["items"]} == {401}
+
+        res = await c.get("/api/v1/audit/access/export", params={"status": "4xx"})
+        assert res.status_code == 200
+        assert res.headers["content-disposition"].startswith('attachment; filename="access-')
+        assert res.text.splitlines()[0].startswith('127.0.0.1 - - [')
+        assert '"GET /api/v1/assets HTTP/1.1" 401' in res.text
+
+
+async def test_solo_admins(api, db):
+    await add_user(db, "ana", UserRole.ANALYST)
+    async with login("ana") as c:
+        assert (await c.get("/api/v1/audit")).status_code == 403
+        assert (await c.get("/api/v1/audit/access")).status_code == 403
+        assert (await c.get("/api/v1/audit/access/export")).status_code == 403
+
+
+async def test_limpieza_del_registro_de_acceso(db):
+    now = datetime.now(UTC)
+    db.add_all(
+        [
+            AccessLogEntry(at=now - timedelta(days=40), method="GET", path="/a", status_code=200),
+            AccessLogEntry(at=now - timedelta(days=5), method="GET", path="/b", status_code=200),
+        ]
+    )
+    await db.commit()
+    assert await audit_service.purge_access(db, 30, now=now) == 1
+    rest = (await db.execute(select(AccessLogEntry.path))).scalars().all()
+    assert rest == ["/b"]
+    # La auditoría no se toca.
+    assert (await db.execute(select(AuditEvent))).scalars().all() == []

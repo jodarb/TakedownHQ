@@ -5,7 +5,15 @@
 // salida y dominios legítimos) o, para admins, los usuarios y la
 // auditoría (/users).
 import type { ReactNode } from "react";
-import { BookUser, Crosshair, FolderOpen, Layers, Settings, Users } from "lucide-react";
+import {
+  BookUser,
+  Crosshair,
+  FolderOpen,
+  Layers,
+  ScrollText,
+  Settings,
+  Users,
+} from "lucide-react";
 import {
   Link,
   Navigate,
@@ -23,6 +31,7 @@ import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { useAuth } from "@/features/auth/authContext";
 import { DefaultPasswordWarning } from "@/features/auth/DefaultPasswordWarning";
 import { UserMenu } from "@/features/auth/UserMenu";
+import { AuditPage } from "@/features/audit/AuditPage";
 import { UsersPage } from "@/features/auth/UsersPage";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
 import { CasesPage } from "@/features/cases/CasesPage";
@@ -63,7 +72,7 @@ export default function App() {
     <DirectEgressProvider>
     <div className="flex h-dvh flex-col">
       {/* Cabecera común a todos los proyectos (como IntelChecker): logo y nombre a dos tonos con
-          el lema; a la derecha, Configuración, Usuarios, tema y sesión. Las áreas de trabajo van
+          el lema; a la derecha, Configuración, Usuarios, Auditoría, tema y sesión. Las áreas de trabajo van
           como pestañas debajo. */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-6">
         {/* Marca, con el aviso de contraseña por defecto justo debajo del logo */}
@@ -90,8 +99,9 @@ export default function App() {
         </div>
         <div className="flex items-center gap-1">
           <HeaderLink to={settingsPath("general")} icon={<Settings />} label="Configuración" />
-          {(can("user.manage") || can("audit.read")) && (
-            <HeaderLink to="/users" icon={<Users />} label="Usuarios" />
+          {can("user.manage") && <HeaderLink to="/users" icon={<Users />} label="Usuarios" />}
+          {can("audit.read") && (
+            <HeaderLink to="/audit" icon={<ScrollText />} label="Auditoría" />
           )}
           <ThemeToggle />
           <div className="ml-2 flex items-center border-l pl-2">
@@ -161,6 +171,7 @@ export default function App() {
           <Route path="iocs" element={<IocsPage clients={clients ?? []} />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="users" element={<UsersPage />} />
+          <Route path="audit" element={<AuditPage />} />
           {/* Antigua página de herramientas (enlaces guardados): a su subsección. */}
           <Route path="tools" element={<LegacyToolsRedirect />} />
           <Route

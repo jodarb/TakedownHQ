@@ -1,4 +1,4 @@
-"""Dominios de una URL para darlos de alta como activos (asset_service.domain_link)."""
+"""Dominios de una URL o de un dominio para darlos de alta como activos (asset_service.domain_link)."""
 
 from app.models.asset import Asset, AssetType
 from app.models.client import Client
@@ -56,3 +56,18 @@ async def test_url_con_ip_no_tiene_dominios(db):
     link = await domain_link(db, url)
     assert link.host == "203.0.113.5"
     assert link.items == []
+
+
+async def test_subdominio_de_tipo_dominio_es_el_mismo_y_su_dominio_registrado(db):
+    sub = await add(db, AssetType.DOMAIN, "login.banco-falso.com")
+    link = await domain_link(db, sub)
+    assert summary(link) == [
+        ("login.banco-falso.com", False, True),
+        ("banco-falso.com", True, False),
+    ]
+    assert link.items[0].asset_id == sub.id
+
+
+async def test_dominio_registrado_de_tipo_dominio_es_un_solo_nivel(db):
+    base = await add(db, AssetType.DOMAIN, "banco-falso.com")
+    assert summary(await domain_link(db, base)) == [("banco-falso.com", True, True)]

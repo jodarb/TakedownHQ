@@ -2,7 +2,7 @@
 
 Cambios de cada versión de TakedownHQ. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [Versionado Semántico](https://semver.org/lang/es/).
 
-Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El procedimiento general está en el README, en [Actualización](README.md#actualización).
+Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El procedimiento general está en [docs/INSTALACION.md](docs/INSTALACION.md#actualización).
 
 ## [Sin publicar]
 
@@ -35,6 +35,11 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 - Al crear una solicitud, el canal se elige en un solo desplegable (email, formulario web, web o teléfono) y su valor se rellena con el que ya conoce la vía (p. ej. el buzón de abuso del registrador en el «Para»), editable.
 - «Email manual» admite arrastrar o adjuntar el correo ya enviado (`.eml`): rellena destinatarios, asunto, texto y fecha de envío, y marca las evidencias que iban adjuntas. El correo no se guarda.
 - En la auditoría, las acciones de casos y solicitudes tienen ya su nombre.
+- README con el mismo formato que el de IntelChecker; la instalación en un servidor y la operación pasan a [docs/INSTALACION.md](docs/INSTALACION.md).
+- **Auditoría con página propia** (cabecera → «Auditoría», solo admins y masters), con cuatro registros: actividad (activos, herramientas, casos, IOCs…), administración (cambios de configuración), usuarios (altas, cambios, contraseñas y autenticación) y acceso (cada petición a la API, como el `access.log` de Apache). Filtros por periodo, usuario, IP, texto, acción, resultado, método y código; el de acceso se descarga en formato de Apache. La pestaña de auditoría de Usuarios desaparece (sus enlaces llevan a la nueva página).
+- Configuración → General: días que se guarda el registro de acceso (30 por defecto).
+- Los dominios también detectan la plataforma (p. ej. `banco.netlify.app` → Netlify): «Plataforma» aparece en su detalle y la vía de la plataforma va la primera.
+- Los dominios que son subdominios muestran también el árbol de dominio, con su dominio registrado y el botón «+» para darlo de alta.
 - Al crear una solicitud se pueden anexar ficheros nuevos: se guardan como evidencias del caso y quedan adjuntos a la solicitud.
 - El correo `.eml` usado para rellenar una solicitud se guarda también como evidencia del caso.
 - En las URLs, «Dominio» se muestra como un árbol: del dominio registrado hacia abajo, nivel a nivel, hasta el host de la URL, sin etiquetas: el nombre enlaza al activo si ya existe y, si no, un botón «+» lo da de alta.
@@ -48,7 +53,7 @@ Primera versión pública.
 
 - **Puertos en `.env`: solo el número.** Postgres y Redis se publican ya siempre en `127.0.0.1`, y la web de producción en `FRONTEND_BIND` (`127.0.0.1` por defecto). Si tenías `127.0.0.1:5432` o similar en `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` o `REDIS_EXPOSE_PORT`, deja solo el puerto.
 - **En un servidor, pasa al modo de producción:** añade `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` a `.env`, y comprueba que `POSTGRES_PASSWORD` está definida (es obligatoria en producción).
-- **Proxy inverso:** ya no hace falta `proxy_set_header Host localhost` ni las cabeceras de WebSocket. Usa `proxy_set_header X-Forwarded-For $remote_addr;` para que la auditoría registre la IP real (ejemplo en el README, [Acceso a la web](README.md#4-acceso-a-la-web)).
+- **Proxy inverso:** ya no hace falta `proxy_set_header Host localhost` ni las cabeceras de WebSocket. Usa `proxy_set_header X-Forwarded-For $remote_addr;` para que la auditoría registre la IP real (ejemplo en [docs/INSTALACION.md](docs/INSTALACION.md#4-acceso-a-la-web)).
 
 ### Activos y ciclo de vida
 

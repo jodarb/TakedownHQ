@@ -25,3 +25,5 @@ class AppSettings(TimestampMixin, Base):
     evidence_max_mb: Mapped[int] = mapped_column(Integer, default=50, server_default="50")
     # TLP de los IOCs nuevos (marcados a mano o aceptados de las propuestas).
     ioc_default_tlp: Mapped[str] = mapped_column(String(8), default="amber", server_default="amber")
+    # Días que se guarda el registro de acceso (Auditoría → Acceso); lo más antiguo se borra.
+    access_log_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")

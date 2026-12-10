@@ -41,7 +41,10 @@ Convenciones:
 | GET · POST | `/users` | Listar · alta con contraseña temporal (`role`, `extra_permissions`) |
 | PATCH | `/users/{id}` | Nombre, rol, permisos adicionales, `is_active`, visibilidad (`all_clients`, `see_unassigned`, `client_ids`). Solo un master gestiona masters; nadie cambia su rol ni se desactiva; siempre queda un master activo |
 | POST | `/users/{id}/password` | Contraseña temporal; desbloquea y cierra sus sesiones |
-| GET | `/audit` | Registro de auditoría paginado. Filtros: `user_id`, `action`, `q`, `since`, `until`, `failed` |
+| GET | `/audit` | Registro de auditoría paginado. `category` (`activity`, `admin`, `users`) y filtros `user_id`, `action`, `ip` (prefijo), `q` (usuario o ruta), `since`, `until`, `failed` |
+| GET | `/audit/actions` | Acciones que aparecen en un registro (`category`), para filtrar |
+| GET | `/audit/access` | Registro de acceso (cada petición a la API) paginado, cada entrada también como línea de Apache (`line`). Filtros: `user_id`, `anonymous`, `ip`, `method`, `status` (`404` o `4xx`), `q` (ruta o user-agent), `since`, `until` |
+| GET | `/audit/access/export` | Lo mismo filtrado como texto en formato *combined* de Apache (+ duración en ms), adjunto `access-<fecha>.log`; hasta 100.000 líneas |
 
 ## Salud
 
@@ -67,7 +70,7 @@ Convenciones:
 | POST | `/assets/{id}/status` | Cambio de estado con nota. Lanza los disparadores de ese estado. `?allow_direct` |
 | GET | `/assets/{id}/history` | Historial de estado, cliente y naturaleza |
 | GET | `/assets/{id}/subdomains` | Subdominios guardados |
-| GET | `/assets/{id}/domain` | Solo URLs: host, dominio registrado y si ya son activos |
+| GET | `/assets/{id}/domain` | URLs y dominios: host (en un dominio, él mismo), intermedios ya registrados, dominio registrado y si ya son activos |
 | GET | `/assets/{id}/takedown-routes` | Vías de takedown (se calculan al pedirlas) |
 
 ### Acciones en masa

@@ -13,6 +13,7 @@ class AuditEventRead(BaseModel):
     user_id: uuid.UUID | None
     username: str | None
     action: str
+    category: str
     method: str
     path: str
     status_code: int
@@ -23,3 +24,28 @@ class AuditEventRead(BaseModel):
 class AuditPage(BaseModel):
     total: int
     items: list[AuditEventRead]
+
+
+class AccessLogRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    at: datetime
+    ip: str | None
+    user_id: uuid.UUID | None
+    username: str | None
+    method: str
+    path: str
+    http_version: str
+    status_code: int
+    size: int | None
+    duration_ms: int
+    referer: str | None
+    user_agent: str | None
+    # La misma entrada en formato de Apache (combined + duración en ms).
+    line: str
+
+
+class AccessLogPage(BaseModel):
+    total: int
+    items: list[AccessLogRead]

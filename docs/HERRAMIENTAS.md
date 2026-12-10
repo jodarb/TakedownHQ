@@ -16,7 +16,7 @@ Los valores de esta página son los **por defecto** del código (`default_config
 | `liveness` | ¿Sigue en línea? | dominio, URL | **Sí** | al registrar (una vez) y al pasar a Solicitado (cada 6 h) | `liveness_state`, `liveness_reason`, `liveness_checked_at` (+ cambio de estado) |
 | `dirbuster` | Descubrimiento de rutas | dominio, URL | **Sí** | solo a mano, por web | — (filas en `web_captures` con `path`) |
 | `download` | Contenido descargable | URL | **Sí** | al registrar | — (evidencias + IOC propuesto) |
-| `platform` | Detección de plataforma | URL | No (sin red) | al registrar | `platform` (solo si está vacía) |
+| `platform` | Detección de plataforma | Dominio, URL | No (sin red) | al registrar | `platform` (solo si está vacía) |
 
 «Toca al objetivo» = `Tool.supports_vps`. Estas herramientas van siempre por el contenedor aislado, admiten «Salir por el VPS» y **no se lanzan solas por la IP del servidor sin permiso** (ver [ARQUITECTURA.md](ARQUITECTURA.md#modelo-de-seguridad-operativa)).
 

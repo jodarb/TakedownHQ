@@ -57,7 +57,7 @@ import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
 import { TakedownRoutesCard } from "./TakedownRoutesCard";
-import { UrlDomainField } from "./UrlDomainField";
+import { DomainTreeField } from "./DomainTreeField";
 import { WebsCard } from "./WebsCard";
 import { backSearch } from "./useAssetFilters";
 
@@ -465,15 +465,15 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     <Field label="Valor">
                       <span className="font-mono text-sm break-all">{shown}</span>
                     </Field>
-                    {asset.type === "url" && (
-                      <Field label="Dominio">
-                        <UrlDomainField
-                          assetId={asset.id}
-                          url={asset.value}
-                          clientId={asset.client?.id ?? null}
-                          onRegistered={() => setDomainsVersion((v) => v + 1)}
-                        />
-                      </Field>
+                    {domainLike && (
+                      <DomainTreeField
+                        label="Dominio"
+                        assetId={asset.id}
+                        assetType={asset.type}
+                        value={asset.value}
+                        clientId={asset.client?.id ?? null}
+                        onRegistered={() => setDomainsVersion((v) => v + 1)}
+                      />
                     )}
                     <Field label="En línea">
                       <span className="flex flex-wrap items-start gap-2">
@@ -628,7 +628,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     Dato del proveedor
                   </h3>
                   <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
-                    {isUrl && (
+                    {/* En dominios, solo si está alojado en una plataforma (banco.netlify.app). */}
+                    {(isUrl || asset.platform) && (
                       <Field label="Plataforma">
                         <span className="flex flex-wrap items-center gap-2">
                           {asset.platform ?? <Empty />}

@@ -24,7 +24,7 @@ erDiagram
     tool_runs ||--o{ ioc_sightings : origen
 ```
 
-`users` se relaciona con `user_sessions` (en cascada) y, sin cascada (`SET NULL`), con `audit_log` y con el autor (`actor_id`) de `asset_status_changes`, `evidence` y `tool_runs`; no se dibuja para no cargar el diagrama.
+`users` se relaciona con `user_sessions` (en cascada) y, sin cascada (`SET NULL`), con `audit_log`, `access_log` y con el autor (`actor_id`) de `asset_status_changes`, `evidence` y `tool_runs`; no se dibuja para no cargar el diagrama.
 
 `tool_configs`, `tool_wordlists`, `legit_domains`, `providers`, `app_settings` y `vps_connection` no tienen claves foráneas: se relacionan con las herramientas por `tool_key` (la clave del catálogo `TOOLS`, que vive en el código).
 
@@ -86,13 +86,14 @@ Propiedades de `assets` que escriben las herramientas:
 | `users` | `id` | `username` (minúsculas), `display_name`, `role` (texto: `reader`, `analyst`, `admin`, `master`), `extra_permissions` (JSONB), `password_hash` (argon2id), `is_active`, `must_change_password`, `failed_logins`, `locked_until`, `last_login_at`, `password_changed_at`, `created_by_id`, visibilidad (`all_clients`, `see_unassigned`) | `username` único. No se borran: se desactivan |
 | `user_clients` | `(user_id, client_id)` | Clientes que ve un usuario sin `all_clients` | En cascada con el usuario y con el cliente |
 | `user_sessions` | `id` | `user_id`, `token_hash` (SHA-256 del token de la cookie), `created_at`, `last_seen_at`, `expires_at`, `ip`, `user_agent` | `token_hash` único |
-| `audit_log` | `id` | `at`, `user_id`, `username` (en ese momento o el intentado), `action` (endpoint), `method`, `path`, `status_code`, `ip`, `detail` (JSONB: parámetros de ruta y query, y lo que añada el endpoint; nunca el cuerpo) | Solo se añaden filas |
+| `access_log` | `id` | `at`, `ip`, `user_id` (`SET NULL`), `username` (nulo = sin sesión), `method`, `path` (con query), `http_version`, `status_code`, `size`, `duration_ms`, `referer`, `user_agent` | Una fila por petición a la API; se borra lo que tenga más de `app_settings.access_log_days` |
+| `audit_log` | `id` | `at`, `user_id`, `username` (en ese momento o el intentado), `action` (endpoint), `category` (`activity`, `admin`, `users`), `method`, `path`, `status_code`, `ip`, `detail` (JSONB: parámetros de ruta y query, y lo que añada el endpoint; nunca el cuerpo) | Solo se añaden filas |
 
 ### Configuración y catálogo
 
 | Tabla | Clave | Contenido |
 |---|---|---|
-| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`). La fila se crea al primer uso |
+| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30). La fila se crea al primer uso |
 | `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
 | `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`), `config` cifrada (`enc:v1:…`) |
 

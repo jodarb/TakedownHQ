@@ -164,17 +164,18 @@ class PlatformTool(Tool):
     key = "platform"
     name = "Detección de plataforma"
     description = (
-        "Rellena «Plataforma» de una URL a partir de su host: primero con los dominios de los "
+        "Rellena «Plataforma» de una URL o un dominio a partir de su host (p. ej. un sitio en "
+        "netlify.app): primero con los dominios de los "
         "proveedores del catálogo y, si no, con una lista integrada de servicios conocidos (Google "
         "Drive, Firebase, GitHub Pages, Netlify, Telegram…). No sale a la red y nunca cambia una "
         "plataforma ya puesta."
     )
-    asset_types = frozenset({AssetType.URL})
+    asset_types = frozenset({AssetType.URL, AssetType.DOMAIN})
     writes = ("platform",)
     default_config = DefaultConfig(enabled=True, trigger_on_create=True)
     needs_platform_catalog = True
     criteria = (
-        "Compara el host de la URL (sin mirar la ruta) con los dominios del servicio "
+        "Compara el host de la URL (sin mirar la ruta) o el dominio con los dominios del servicio "
         "(«host_suffixes») de los proveedores activos del catálogo.",
         "Si ninguno coincide, usa la lista integrada de plataformas conocidas.",
         "Dentro de cada fuente gana el dominio más largo: sites.google.com antes que google.com.",

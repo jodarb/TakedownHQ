@@ -1,6 +1,14 @@
-import type { AuditPage, Me, UserCreate, UserRead, UserUpdate } from "@/types/auth";
+import type {
+  AccessLogPage,
+  AuditCategory,
+  AuditPage,
+  Me,
+  UserCreate,
+  UserRead,
+  UserUpdate,
+} from "@/types/auth";
 
-import { request, toSearchParams } from "./api";
+import { API_BASE, request, toSearchParams } from "./api";
 
 export const authApi = {
   me: () => request<Me>("/auth/me"),
@@ -27,15 +35,39 @@ export const usersApi = {
     }),
 };
 
-export interface AuditFilters {
+/** Filtros comunes de los registros (fechas en ISO 8601, UTC). */
+interface LogFilters {
   user_id?: string;
+  ip?: string;
   q?: string;
-  failed?: "true" | "false";
+  since?: string;
+  until?: string;
   limit?: number;
   offset?: number;
+}
+
+export interface AuditFilters extends LogFilters {
+  category: AuditCategory;
+  action?: string;
+  failed?: "true" | "false";
+}
+
+export interface AccessFilters extends LogFilters {
+  /** "true" = sin sesión; "false" = con sesión. */
+  anonymous?: "true" | "false";
+  method?: string;
+  /** Código («404») o clase («4xx»). */
+  status?: string;
 }
 
 export const auditApi = {
   list: (filters: AuditFilters) =>
     request<AuditPage>(`/audit${toSearchParams({ ...filters })}`),
+  actions: (category: AuditCategory) =>
+    request<string[]>(`/audit/actions${toSearchParams({ category })}`),
+  access: (filters: AccessFilters) =>
+    request<AccessLogPage>(`/audit/access${toSearchParams({ ...filters })}`),
+  /** URL de descarga del registro de acceso filtrado, en formato de Apache. */
+  accessExportUrl: (filters: AccessFilters) =>
+    `${API_BASE}/audit/access/export${toSearchParams({ ...filters, limit: undefined, offset: undefined })}`,
 };
