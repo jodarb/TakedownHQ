@@ -506,7 +506,19 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           )}
                         </>
                       )}
-                      {isUrl && <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>}
+                      {isUrl && (
+                        <Field label="Plataforma">
+                          <span className="flex flex-wrap items-center gap-2">
+                            {asset.platform ?? <Empty />}
+                            <ToolMarker
+                              field="platform"
+                              current={asset.platform}
+                              changes={propertyChanges}
+                              toolNames={toolNames}
+                            />
+                          </span>
+                        </Field>
+                      )}
                       {domainLike ? (
                         <Field label="Registrador">
                           <span className="grid gap-0.5">

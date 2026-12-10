@@ -16,6 +16,7 @@ Los valores de esta página son los **por defecto** del código (`default_config
 | `liveness` | ¿Sigue en línea? | dominio, URL | **Sí** | al registrar (una vez) y al pasar a Solicitado (cada 6 h) | `liveness_state`, `liveness_reason`, `liveness_checked_at` (+ cambio de estado) |
 | `dirbuster` | Descubrimiento de rutas | dominio, URL | **Sí** | solo a mano, por web | — (filas en `web_captures` con `path`) |
 | `download` | Contenido descargable | URL | **Sí** | al registrar | — (evidencias + IOC propuesto) |
+| `platform` | Detección de plataforma | URL | No (sin red) | al registrar | `platform` (solo si está vacía) |
 
 «Toca al objetivo» = `Tool.supports_vps`. Estas herramientas van siempre por el contenedor aislado, admiten «Salir por el VPS» y **no se lanzan solas por la IP del servidor sin permiso** (ver [ARQUITECTURA.md](ARQUITECTURA.md#modelo-de-seguridad-operativa)).
 
@@ -44,6 +45,7 @@ Además, en cada herramienta:
 |---|---|---|
 | Dominios legítimos (`legit_domains`) | `subdomains` (no los consulta), `web` (resumen sin hermanos legítimos) | `params["legit_domains"]` (`Tool.needs_legit_domains`) |
 | Diccionario (`tool_wordlists`) | `dirbuster` | `params["paths"]` (`Tool.needs_wordlist`) |
+| Dominios de servicio del catálogo (`host_suffixes` de los proveedores activos) | `platform` | `params["platform_catalog"]` = `[{name, host_suffixes}]` (`Tool.needs_platform_catalog`) |
 | Salida por el VPS | `web`, `liveness`, `dirbuster`, `download` | `params["egress"]` (`proxy`, `net`, `name`) |
 | Resolvers DNS públicos (`DNS_RESOLVERS`) | `dns`, `hosting`, `liveness` | `settings.dns_resolvers` (por defecto 1.1.1.1 y 8.8.8.8) |
 
@@ -55,6 +57,7 @@ Además, en cada herramienta:
 | `subdomains` | crt.sh y, si falla, Cert Spotter (≈10 peticiones/h sin clave) | No |
 | `hosting` | DNS de Team Cymru (ASN) y RDAP del RIR | No |
 | `dns` | Resolvers públicos | No |
+| `platform` | Nada: el catálogo y la lista integrada `KNOWN_PLATFORMS` ([tools/platforms.py](../backend/app/tools/platforms.py)) | No |
 | `web`, `liveness`, `dirbuster`, `download` | El propio objetivo, desde el contenedor aislado | — |
 
 ## Qué devuelve una herramienta

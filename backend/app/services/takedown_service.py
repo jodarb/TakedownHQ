@@ -29,6 +29,7 @@ from app.schemas.provider import ProviderChannel, ProviderCreate, ProviderMatchR
 from app.schemas.takedown import TakedownChannel, TakedownContext, TakedownRoute, TakedownRoutes
 from app.services import provider_service, settings_service
 from app.tools.domains import is_ip, registrable_domain
+from app.tools.platforms import known_platform
 from app.tools.providers import IANA_TLD_PREFIX, ICANN_COMPLAINT, Channel, iana_tld_page
 
 # Solo informativo (aviso de «registro reciente» en la UI): no cambia la naturaleza ni el orden. Se
@@ -640,14 +641,27 @@ async def _linked_domain(db: AsyncSession, host: str, scope: ClientScope) -> Ass
     return next((found[c] for c in candidates if c in found), None)
 
 
+def _platform_suffixes(host: str | None) -> list[str]:
+    """Regla para dar de alta la plataforma de un host: el dominio del servicio si es una
+    plataforma conocida (drive.google.com, no google.com, que abarcaría todo Google); si no, el
+    dominio registrado."""
+    if not host:
+        return []
+    known = known_platform(host)
+    return [known.suffix] if known else [registrable_domain(host)]
+
+
 async def _dependent_routes(
     db: AsyncSession, asset: Asset, catalog: Catalog, scope: ClientScope
 ) -> tuple[list[TakedownRoute], TakedownContext, list[str]]:
     host = _host_of(asset.value)
     platform = catalog.by_platform(asset.platform) or catalog.by_host(host)
+    # Plataforma conocida (lista integrada) que aún no está en el catálogo: en URLs también lleva su
+    # vía de plataforma, con la propuesta de alta.
+    known = known_platform(host) if asset.type == AssetType.URL and not platform else None
     routes: list[TakedownRoute] = []
-    if platform or asset.type != AssetType.URL:
-        name = platform.name if platform else asset.platform
+    if platform or asset.type != AssetType.URL or asset.platform or known:
+        name = platform.name if platform else asset.platform or (known.name if known else None)
         if platform:
             reason = PLATFORM_REASONS[asset.type].format(name=platform.name)
         elif name:
@@ -676,7 +690,7 @@ async def _dependent_routes(
                         ProviderKind.PLATFORM,
                         {
                             "platforms": [name] if name else [],
-                            "host_suffixes": [registrable_domain(host)] if host else [],
+                            "host_suffixes": _platform_suffixes(host),
                         },
                     ),
                 )
@@ -700,7 +714,9 @@ async def _dependent_routes(
                 r.via_asset_id = domain_asset.id
                 r.via_asset_value = domain_asset.value
             routes += domain_routes
-        else:
+        elif not known:
+            # En una plataforma conocida (drive.google.com) no se propone registrar su dominio:
+            # sería registrar google.com como activo.
             base = registrable_domain(host)
             routes.append(
                 TakedownRoute(

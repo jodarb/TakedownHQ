@@ -1,4 +1,181 @@
-# Plan de trabajo: herramientas para dominios e IOCs
+# Plan de trabajo
+
+Este documento tiene dos partes:
+
+1. **Plan en curso** (desde el 2026-12-10): casos de takedown, herramientas para URLs y lo que queda del plan de herramientas. Es el que se sigue ahora, etapa a etapa.
+2. **Plan original de herramientas e IOCs** (2026-10-08), más abajo: el diseño de cada fase y lo que se hizo. Las etapas del plan en curso remiten a él donde hace falta.
+
+Lo que no entra en el plan en curso (errores abiertos, tests, alta masiva, usuarios…) está en [todo.md](../todo.md).
+
+---
+
+# 1 · Plan en curso (desde el 2026-12-10)
+
+**Cómo seguirlo.** Las etapas van en orden. Al terminar un punto, márcalo con `[x]` y la fecha. Si algo se decide distinto sobre la marcha, anótalo en «Decisiones» o en el propio punto. Cada etapa se cierra con estas 4 tareas:
+
+- actualizar CLAUDE.md, [HERRAMIENTAS.md](HERRAMIENTAS.md), [API.md](API.md) y [MODELO-DATOS.md](MODELO-DATOS.md) si aplica;
+- añadir una entrada en el CHANGELOG, en «[Sin publicar]»;
+- añadir los tests;
+- pasar Ruff, pytest, `tsc` y oxlint.
+
+Tamaños: **S** = un día o menos, **M** = de 2 a 4 días, **L** = una semana o más.
+
+## Decisiones (2026-12-10)
+
+- **Un caso por activo**, de momento. El modelo deja un caso con un único activo. Pasar a varios activos por caso queda para más adelante, y conviene que la migración no lo impida.
+- **Envío manual** de las solicitudes. La app prepara el texto, lo deja listo para copiar o abrir en el cliente de correo o en el formulario web, y el analista lo marca como enviado. Sin SMTP por ahora.
+- **Claves de API: solo las fuentes gratuitas básicas.**
+  - Sin clave: OpenPhish (feed de la comunidad) y crt.sh.
+  - Con clave gratuita: URLhaus (Auth-Key de abuse.ch), Google Safe Browsing, VirusTotal (API pública) y urlscan.io.
+  - Quedan fuera:
+    - las de pago (SecurityTrails, Validin, relaciones de VirusTotal), anotadas en todo.md;
+    - PhishTank, porque no admite registros nuevos de clave;
+    - Netcraft, porque no tiene API pública de consulta.
+  - **Ojo:** las condiciones gratuitas de Google Safe Browsing y de VirusTotal son para uso no comercial. Para un uso comercial, Google ofrece Web Risk. Revisarlo antes de producción.
+- **Sin periódicas por cliente.** La comprobación de dominios parecidos se lanza **a mano** desde la ficha del cliente. Las periódicas siguen siendo solo por activo.
+
+## Etapa 0 · Detección de plataforma · S
+
+- [x] **0.1 Herramienta `platform`** («Detección de plataforma»), solo para URLs y sin red · hecho el 2026-12-10
+  - Se lanza al registrar (una vez) y también a mano.
+  - Compara el host de la URL con dos fuentes, en este orden:
+    1. los `host_suffixes` de los proveedores activos del catálogo;
+    2. si ninguno coincide, una lista integrada de plataformas conocidas (`KNOWN_PLATFORMS` en `tools/platforms.py`: Google Drive, Firebase, GitHub Pages, Netlify, Telegram…).
+  - **El catálogo manda** para que el nombre de la plataforma coincida con el proveedor que usan las vías. Dentro de cada fuente gana el sufijo más largo: `sites.google.com` antes que `google.com`.
+  - Rellena «Plataforma» solo si está vacía: nunca pisa lo que haya puesto el analista. Si ya tiene una y detecta otra, lo dice en la salida.
+  - El worker le pasa el catálogo en `params["platform_catalog"]`, igual que con los dominios legítimos.
+- [x] **0.2 Motor de vías** · hecho el 2026-12-10
+  - En URLs, si la URL tiene «Plataforma» o su host es de una plataforma conocida que no está en el catálogo, sale la vía de plataforma con su propuesta de alta.
+  - Antes, solo salía si la plataforma estaba en el catálogo: una URL de drive.google.com solo proponía registrar google.com como activo.
+  - La propuesta lleva el sufijo de la plataforma (`drive.google.com`) en vez del dominio registrado (`google.com`).
+  - En una plataforma conocida ya no se propone registrar su dominio.
+- [x] **0.3 Cierre:** tests (`tests/test_platform.py`), documentación y CHANGELOG · hecho el 2026-12-10
+- [ ] **0.4 (opcional) Volver a ejecutarla al cambiar el catálogo:** al guardar un proveedor con `host_suffixes`, lanzarla sobre los activos URL sin plataforma cuyo host coincida. Hoy hay que relanzarla a mano.
+
+> El motor de vías ya reconocía la plataforma por el host al consultarse (`Catalog.by_host`). Lo que aporta esta etapa es rellenar el campo «Plataforma» (se ve, se filtra y se busca en la lista), reconocer las plataformas que todavía no están en el catálogo y proponer su alta con la regla correcta.
+
+## Etapa 1 · Casos de takedown (fase 4) · L
+
+Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las **solicitudes** enviadas a cada vía para retirar un activo.
+
+- [ ] **1a. Modelo y registro manual · M**
+  - **Tabla `takedown_cases`:**
+    - `asset_id`, con un solo caso abierto por activo;
+    - estado (`open` | `closed`), motivo del cierre, notas;
+    - `opened_at`, `closed_at` y autor.
+  - **Tabla `takedown_requests`**, una fila por solicitud a una vía:
+    - caso;
+    - `provider_id`, que puede ser nulo;
+    - una copia de la vía tal como estaba (tipo, nombre y motivo), porque el motor de vías no guarda nada;
+    - el canal usado (`email` | `form` | `phone` | `web` y su valor);
+    - el asunto y el cuerpo enviados;
+    - las evidencias adjuntas (IDs);
+    - la referencia o ticket del proveedor;
+    - el estado: `draft` → `sent` → `acknowledged` → `resolved`, o `rejected`, o `no_response`;
+    - `sent_at` y `last_activity_at`.
+  - **Tabla `takedown_request_events`:** la cronología de cada solicitud (enviada, respuesta, recordatorio, nota, cambio de estado), con su autor.
+  - **API:**
+    - `GET`/`POST /assets/{id}/case`;
+    - `POST /cases/{id}/requests`;
+    - `PATCH /requests/{id}`;
+    - `POST /requests/{id}/events`;
+    - `GET /cases` (lista con filtros).
+  - **Interfaz:**
+    - Pestaña **«Casos»** junto a Activos, Proveedores e IOCs.
+    - En el detalle del activo, una caja «Caso» con sus solicitudes.
+    - Botón **«Crear solicitud»** en cada vía de `TakedownRoutesCard`.
+  - **Relación con el estado del activo:** solo se proponen cambios, nunca se aplican solos.
+    - Al marcar enviada la primera solicitud, se propone pasar el activo a «Solicitado».
+    - Si una solicitud se marca resuelta y «¿Sigue en línea?» lo da por caído, se propone «Retirado».
+    - Al cerrar el activo (Retirado o Descartado), se pregunta si cerrar el caso.
+  - **Permisos:** el analista crea y gestiona; el lector solo ve. Todo pasa por la auditoría y la visibilidad por cliente.
+- [ ] **1b. Plantillas por proveedor · M**
+  - **Tabla `request_templates`:** nombre, idioma (`es` | `en`), asunto y cuerpo.
+    - Cada plantilla es de un proveedor concreto (`provider_id`) o genérica por tipo de vía (`route_kind`: registrador, hosting, CDN, plataforma, DNS, lista de bloqueo…).
+    - Se usa la del proveedor si existe y, si no, la genérica.
+  - **Variables:** activo (valor *defanged* y sin *defang*), tipo, cliente, naturaleza, WHOIS (registrador, fecha de creación), IPs, ASN y hosting, URL final, evidencias (nombre y SHA-256), IOCs del activo, fecha y firma.
+  - **Plantillas:** se rellenan con Jinja2 en `SandboxedEnvironment` y hay vista previa antes de crear la solicitud.
+  - **Semilla en la migración:** una plantilla genérica por tipo de vía, en español y en inglés.
+  - **Edición:** en Configuración → «Plantillas», con la plantilla del proveedor accesible también desde su ficha.
+- [ ] **1c. Envío manual · S**
+  - **Emails:** «Copiar asunto», «Copiar cuerpo» y un enlace `mailto:` con el asunto y el cuerpo. Si es muy largo, solo el asunto y aviso de pegar el cuerpo.
+  - **Formularios web:** abrir el formulario en una pestaña nueva con el texto listo para copiar.
+  - **Evidencias:** botón para descargar las adjuntas.
+  - **«Marcar como enviada»:** guarda la fecha y, si se da, la referencia del proveedor.
+- [ ] **1d. Seguimiento y tiempos de respuesta · M**
+  - **Recordatorios:** una tarea de Beat marca «sin respuesta» las solicitudes enviadas sin actividad en N días, configurables en Configuración → General (7 por defecto). Se ven en la lista de casos y en la columna «Aviso» de la lista de activos.
+  - **Tiempos por proveedor:** mediana del envío a la primera respuesta y del envío a «Retirado», con el número de solicitudes. Se muestran en la ficha del proveedor y junto a la vía en `TakedownRoutesCard`.
+
+## Etapa 2 · Herramientas para URLs
+
+- [ ] **2.1 Reputación (`reputation`) · M** (es el bloque 4.1 del plan original)
+  - **Fuentes:**
+    - OpenPhish: el feed de la comunidad se descarga y se guarda en caché unas horas, no se consulta por activo.
+    - URLhaus.
+    - Google Safe Browsing (Lookup API v4).
+    - VirusTotal: informe de la URL y del dominio, respetando el límite de la API pública (4 consultas por minuto).
+    - urlscan.io: búsqueda de escaneos públicos.
+  - **Sin clave:** cada fuente con clave queda desactivada con un aviso si falta su clave en `.env`, y la herramienta funciona con las demás.
+  - **Aplica a** dominios y URLs. Nunca toca el objetivo: solo consulta servicios de terceros desde el worker.
+  - **Resultado:** en qué listas está, con su veredicto y desde cuándo. Se guarda en una propiedad nueva del activo, `reputation`, y la ejecución sirve como evidencia que se puede citar en las solicitudes.
+  - **Motor de vías:** las listas de bloqueo del catálogo donde ya aparece se marcan como «ya incluida» y no se proponen.
+  - **Disparadores:** al registrar, y al enviar una solicitud a una lista de bloqueo (enlaza con la etapa 1), con una periódica diaria para saber cuándo la incluyen.
+- [ ] **2.2 Expansión de acortadores · S**
+  - **Lista editable** de acortadores (bit.ly, t.co, cutt.ly, tinyurl…), guardada en `tool_wordlists`.
+  - **Sin red:** usa la cadena de redirecciones de la última captura de la URL. Si no hay captura, propone lanzar «Webs y capturas».
+  - **Resultado:** muestra el destino final y propone darlo de alta como activo URL, con un botón. No lo da de alta sola.
+- [ ] **2.3 Wayback Machine · S–M**
+  - **«Save Page Now»:** guarda la URL en archive.org, que es quien la visita, no tu servidor. El enlace al archivo queda como evidencia externa con fecha.
+  - **Consulta CDX:** fecha del primer archivado, que sirve para fechar la campaña.
+  - **Ritmo:** la herramienta es solo manual, o se lanza al pasar a «Confirmado», con reintentos porque «Save Page Now» limita las peticiones.
+- [ ] **2.4 Pivote en urlscan.io · M**
+  - **Búsqueda:** escaneos públicos con la misma ruta o el mismo hash de página en otros dominios, es decir, el mismo kit.
+  - **Resultado:** propone esos dominios o URLs como activos relacionados.
+  - **Diseño:** es el primer «proveedor conectable» de la etapa 4.2, así que se diseña ya con esa interfaz.
+
+## Etapa 3 · Lo que queda del análisis del phishing (bloque 3.1 del plan original)
+
+- [ ] **3.1 HTML y registro de red de la captura como evidencia,** con su hash · S
+- [ ] **3.2 Destinos de los datos** (Telegram, Discord, Firebase…) propuestos como activos o vías, con su plataforma del catálogo · S–M
+- [ ] **3.3 Datos de marca por cliente:** dominios oficiales y palabras de marca, en la ficha del cliente · S. Lo necesitan la 3.4 y la 4.1.
+- [ ] **3.4 Marca suplantada · M**
+  - Compara el título, los textos y el favicon de la captura con los datos de marca de los clientes.
+  - Si el activo no tiene cliente, lo propone.
+- [ ] **3.5 Envío de prueba con datos ficticios** · M. Opcional, desactivado por defecto y lo último, porque es lo más intrusivo.
+
+## Etapa 4 · Dominios parecidos e infraestructura relacionada
+
+- [ ] **4.1 Dominios parecidos (typosquatting, fase 6 del plan original) · M**
+  - **Variantes:** se generan a partir de los dominios de marca del cliente (de la etapa 3.3): omisión, repetición, transposición, sustitución, homoglifos/IDN, cambio de TLD, guiones y palabras añadidas. Evaluar dnstwist como librería; su licencia es Apache-2.0.
+  - **Comprobación:** DNS (A, MX, NS) y RDAP para cada variante. **Se lanza a mano** desde la ficha del cliente: sin periódicas por cliente (ver «Decisiones»).
+  - **Tabla `watched_variants`:** cliente, variante, si está registrada, si resuelve, si tiene MX, fecha de alta y última comprobación.
+  - **Página por cliente:** variantes vigiladas, lo nuevo o cambiado desde la última comprobación y un botón para darlas de alta como activo.
+- [ ] **4.2 Infraestructura relacionada (fase 7 del plan original), solo con fuentes gratuitas · M**
+  - **Proveedores conectables:** se usa el que tenga clave configurada.
+  - **Fuentes:**
+    - pivote por certificado (SAN y número de serie) en crt.sh;
+    - urlscan.io (de la etapa 2.4);
+    - IP inversa con una fuente gratuita, a elegir en ese momento, con un aviso en CDN y hosting compartido.
+  - **Resultado:** propuestas de activos o IOCs con la relación indicada: «misma IP», «mismo certificado» o «mismo NS».
+
+## Orden
+
+| # | Punto | Tamaño | Estado |
+|---|---|---|---|
+| 1 | 0 · Detección de plataforma | S | ✅ 2026-12-10 (falta la 0.4, opcional) |
+| 2 | 1a–1d · Casos | L | — |
+| 3 | 2.1 · Reputación | M | — |
+| 4 | 2.2 · Acortadores | S | — |
+| 5 | 2.3 · Wayback Machine | S–M | — |
+| 6 | 3.1–3.2 · Evidencias HTML/HAR y destinos | S + S–M | — |
+| 7 | 3.3–3.4 · Marca del cliente y marca suplantada | S + M | — |
+| 8 | 4.1 · Dominios parecidos | M | — |
+| 9 | 2.4 + 4.2 · urlscan.io e infraestructura relacionada | M + M | — |
+| 10 | 3.5 · Envío de prueba (opcional) | M | — |
+
+---
+
+# 2 · Plan original de herramientas e IOCs (2026-10-08)
 
 Plan redactado el 2026-10-08; las marcas ✅ de cada bloque se han ido actualizando. Los tipos de activo habilitados son **dominio** y **URL**. Las herramientas eran entonces:
 

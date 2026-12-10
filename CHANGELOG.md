@@ -14,6 +14,14 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 - Mientras el usuario use la contraseña por defecto, la cabecera muestra un aviso bajo el logo con «Cambiar contraseña», y el log del backend lo recuerda en cada arranque. Cámbiala antes de pasar a producción.
 
+### Herramientas
+
+- **Detección de plataforma** (nueva, solo URLs, sin red): al registrar una URL, rellena «Plataforma» con el proveedor del catálogo cuyo dominio de servicio coincide con el host o, si no hay, con una lista integrada de plataformas conocidas (Google Drive, Firebase, GitHub Pages, Netlify, Telegram…). Nunca cambia una plataforma ya puesta.
+
+### Vías de takedown
+
+- Las URLs de una plataforma conocida que no está en el catálogo tienen ya su vía de plataforma, con la propuesta de alta con el dominio del servicio (`drive.google.com`, no `google.com`), y ya no proponen registrar el dominio de la plataforma como activo.
+
 ### Interfaz
 
 - Nueva estética, común a todos los proyectos (la de IntelChecker): paleta pizarra azulada con primario azul, nombre «TAKEDOWNHQ» a dos tonos con el lema, Configuración y Usuarios a la derecha de la cabecera y Activos, Proveedores e IOCs como pestañas debajo. La fuente de la interfaz pasa a ser la del sistema.

@@ -25,6 +25,7 @@ from app.models.web_capture import WebCapture
 from app.services import (
     evidence_service,
     legit_domain_service,
+    provider_service,
     tool_service,
     vps_service,
     web_capture_service,
@@ -132,6 +133,7 @@ async def execute(run_id: uuid.UUID) -> None:
                     subdomain_count=asset.subdomain_count,
                     subdomains=asset.subdomains,
                     dns_records=asset.dns_records,
+                    platform=asset.platform,
                 )
                 config = await db.get(ToolConfig, tool_key)
                 tool_settings = (
@@ -145,6 +147,13 @@ async def execute(run_id: uuid.UUID) -> None:
                     tool_params["paths"] = wordlist.content.splitlines() if wordlist else []
                 if tool is not None and tool.needs_legit_domains:
                     tool_params["legit_domains"] = await legit_domain_service.domains(db)
+                if tool is not None and tool.needs_platform_catalog:
+                    providers = await provider_service.list_providers(db, active_only=True)
+                    tool_params["platform_catalog"] = [
+                        {"name": p.name, "host_suffixes": p.match_rules.get("host_suffixes", [])}
+                        for p in providers
+                        if (p.match_rules or {}).get("host_suffixes")
+                    ]
                 use_vps = bool(tool and tool.supports_vps and config and config.use_vps)
         except Exception as e:
             logger.exception("Error preparando la ejecución %s", run_id)

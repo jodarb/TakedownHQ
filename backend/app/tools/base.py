@@ -20,6 +20,8 @@ class AssetSnapshot:
     subdomain_count: int | None
     subdomains: list[str] | None
     dns_records: dict[str, list[str]] | None
+    # Plataforma puesta en el activo (a mano o por «Detección de plataforma»).
+    platform: str | None = None
 
 
 @dataclass
@@ -96,6 +98,9 @@ class Tool(ABC):
     # `params["legit_domains"]`. `legit_domains_usage` explica en la UI para qué la usa.
     needs_legit_domains: ClassVar[bool] = False
     legit_domains_usage: ClassVar[str] = ""
+    # Usa los dominios de servicio de los proveedores activos del catálogo: el worker se los pasa en
+    # `params["platform_catalog"]` = [{name, host_suffixes}] (ver tools/platforms.py).
+    needs_platform_catalog: ClassVar[bool] = False
     # Criterios de la herramienta (qué decide y por qué), uno por línea. La UI los muestra como
     # ayuda en Configuración → Herramientas.
     criteria: ClassVar[tuple[str, ...]] = ()

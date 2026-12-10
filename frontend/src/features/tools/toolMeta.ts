@@ -2,6 +2,7 @@
 // y formato de las propiedades que modifican.
 import {
   Activity,
+  AppWindow,
   Camera,
   FileDown,
   FolderSearch,
@@ -26,6 +27,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   liveness: Activity,
   dirbuster: FolderSearch,
   download: FileDown,
+  platform: AppWindow,
 };
 
 export function toolIcon(key: string): LucideIcon {
@@ -70,6 +72,7 @@ const FIELD_META: Record<string, { label: string; datetime?: boolean }> = {
   registry_url: { label: "Web del registro del TLD" },
   liveness_state: { label: "En línea" },
   liveness_reason: { label: "Motivo de la comprobación de vida" },
+  platform: { label: "Plataforma" },
 };
 
 export function fieldLabel(field: string): string {
@@ -168,6 +171,11 @@ const OUTPUT_LABELS: Record<string, string> = {
   sha1: "SHA-1",
   md5: "MD5",
   evidence: "Evidencia",
+  // Detección de plataforma
+  host: "Host",
+  detected_platform: "Plataforma detectada",
+  platform_source: "Fuente",
+  matched_suffix: "Dominio reconocido",
   // Subdominios
   skipped: "Omitido",
   truncated: "Aviso",

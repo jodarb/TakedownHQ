@@ -13,6 +13,7 @@ from app.tools.dns import DnsTool
 from app.tools.download import DownloadTool
 from app.tools.hosting import HostingTool
 from app.tools.liveness import LivenessTool
+from app.tools.platforms import PlatformTool
 from app.tools.subdomains import SubdomainsTool
 from app.tools.web import WebTool
 from app.tools.whois import WhoisTool
@@ -28,6 +29,7 @@ TOOLS: dict[str, Tool] = {
         LivenessTool(),
         DirbusterTool(),
         DownloadTool(),
+        PlatformTool(),
     ]
 }
 
