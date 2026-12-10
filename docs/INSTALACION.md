@@ -247,7 +247,7 @@ Lo que se haya hecho en la aplicación después de la copia se pierde. Las evide
 | `capture-launcher` no arranca | `sandbox-firewall` no está `healthy`. Revisa `docker compose logs sandbox-firewall`: el host necesita `iptables` y permitir `NET_ADMIN` |
 | La web responde «Blocked request. This host is not allowed» | Estás usando el modo de desarrollo (servidor de Vite) detrás del proxy. En un servidor usa el de producción: `COMPOSE_FILE` en `.env` (ver [Configuración](#2-configuración-env)) |
 | `docker compose` dice «Define POSTGRES_PASSWORD en .env» | En producción la contraseña de Postgres es obligatoria. Ponla en `.env` |
-| Tras actualizar, Docker da un error de puertos con `127.0.0.1:127.0.0.1:…` | Desde la 1.0, los puertos de `.env` llevan solo el número. Quita el prefijo `127.0.0.1:` de `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` y `REDIS_EXPOSE_PORT` |
+| Tras actualizar, Docker da un error de puertos con `127.0.0.1:127.0.0.1:…` | Los puertos de `.env` llevan solo el número. Quita el prefijo `127.0.0.1:` de `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` y `REDIS_EXPOSE_PORT` |
 | Guardar el VPS da un error de cifrado | Falta `SECRETS_ENCRYPTION_KEY` en `.env`, o ha cambiado. Ponla y ejecuta `docker compose up -d` |
 | Las herramientas con VPS fallan con «túnel no disponible» | Revisa el VPS con «Probar conexión» y que el servidor tenga `/dev/net/tun`. Mientras tanto, esas herramientas no salen por la IP del servidor |
 | He perdido la contraseña del master | `docker compose exec backend python -m app.cli reset-password admin` (o tu usuario master) muestra una temporal nueva (y lo desbloquea) |

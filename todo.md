@@ -5,7 +5,7 @@ Pendientes que quedan fuera del plan de trabajo en curso (casos de takedown, her
 ## Antes de producción
 
 - [ ] Cambiar la contraseña del usuario inicial `admin` / `admin`.
-- [ ] Publicar la 1.0.0: poner fecha en el CHANGELOG y decidir si lo que hay en «[Sin publicar]» (estética de IntelChecker, usuario `admin`) entra en la 1.0.0 o en la 1.0.1.
+- [ ] Publicar la 1.0.0 cuando esté cerrada: pasar «[Sin publicar]» del CHANGELOG a `## [1.0.0] - <fecha>` (con sus enlaces de comparación) y crear la etiqueta `v1.0.0` y su release en GitHub.
 
 ## Errores abiertos (revisión del 2026-10-20)
 

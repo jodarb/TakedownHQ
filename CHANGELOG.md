@@ -6,11 +6,9 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 ## [Sin publicar]
 
-## [1.0.0] - 2026-12-10
+Primera versión, aún en desarrollo.
 
-Primera versión pública.
-
-### Al actualizar (desde una instalación anterior a la 1.0)
+### Al actualizar (desde una instalación anterior)
 
 - **Puertos en `.env`: solo el número.** Postgres y Redis se publican ya siempre en `127.0.0.1`, y la web de producción en `FRONTEND_BIND` (`127.0.0.1` por defecto). Si tenías `127.0.0.1:5432` o similar en `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` o `REDIS_EXPOSE_PORT`, deja solo el puerto.
 - **En un servidor, pasa al modo de producción:** añade `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` a `.env`, y comprueba que `POSTGRES_PASSWORD` está definida (es obligatoria en producción).
@@ -80,5 +78,4 @@ Primera versión pública.
 - Los textos de la interfaz muestran los días de inactividad configurados en lugar de «30 días» fijos.
 - El indicador de estado de la API, PostgreSQL y Redis se muestra solo en Configuración.
 
-[Sin publicar]: https://github.com/jodarb/TakedownHQ/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/jodarb/TakedownHQ/releases/tag/v1.0.0
+[Sin publicar]: https://github.com/jodarb/TakedownHQ/commits/main
