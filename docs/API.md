@@ -45,6 +45,7 @@ Convenciones:
 | GET | `/audit/actions` | Acciones que aparecen en un registro (`category`), para filtrar |
 | GET | `/audit/access` | Registro de acceso (cada petición a la API) paginado, cada entrada también como línea de Apache (`line`). Filtros: `user_id`, `anonymous`, `ip`, `method`, `status` (`404` o `4xx`), `q` (ruta o user-agent), `since`, `until` |
 | GET | `/audit/access/export` | Lo mismo filtrado como texto en formato *combined* de Apache (+ duración en ms), adjunto `access-<fecha>.log`; hasta 100.000 líneas |
+| GET | `/audit/download` | Un registro entero o un rango (`log`: `activity`, `admin`, `users`, `access` o `all`; `since` incluido, `until` excluido), sin los demás filtros ni límite y en orden cronológico: acceso en formato de Apache (`.log`), los demás en JSON Lines (`.jsonl`), `all` en un ZIP con los cuatro |
 
 ## Salud
 

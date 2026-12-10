@@ -1,11 +1,14 @@
 """Lectura de los registros de auditoría (`audit_log`, por registro) y de acceso (`access_log`),
 con sus filtros, la exportación del de acceso en formato de Apache y su limpieza por antigüedad."""
 
+import json
+import tempfile
 import uuid
-from collections.abc import Iterable
+import zipfile
+from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit import AccessLogEntry, AuditCategory, AuditEvent
@@ -184,6 +187,79 @@ async def export_access(db: AsyncSession, **filters) -> Iterable[str]:
     en formato de Apache."""
     _, rows = await list_access(db, limit=EXPORT_MAX, offset=0, **filters)
     return (apache_line(e) + "\n" for e in reversed(rows))
+
+
+# Descarga de los registros completos o de un rango de tiempo (sin los demás filtros ni límite de
+# líneas): leídos por lotes en orden cronológico, para no cargar millones de filas en memoria.
+DOWNLOAD_LOGS = ("activity", "admin", "users", "access")
+_BATCH = 2000
+
+
+def log_filename(log: str) -> str:
+    """Nombre del fichero de un registro dentro de la descarga: el de acceso en formato de Apache
+    (`.log`) y el resto en JSON Lines (`.jsonl`, una entrada por línea)."""
+    return "access.log" if log == "access" else f"audit-{log}.jsonl"
+
+
+def event_line(e: AuditEvent) -> str:
+    """Una entrada de auditoría como una línea JSON."""
+    return json.dumps(
+        {
+            "at": e.at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            "category": e.category,
+            "action": e.action,
+            "username": e.username,
+            "user_id": str(e.user_id) if e.user_id else None,
+            "ip": e.ip,
+            "method": e.method,
+            "path": e.path,
+            "status": e.status_code,
+            "detail": e.detail,
+        },
+        ensure_ascii=False,
+    )
+
+
+async def iter_log(
+    db: AsyncSession, log: str, since: datetime | None, until: datetime | None
+) -> AsyncIterator[str]:
+    """Las líneas de un registro (`DOWNLOAD_LOGS`) entre `since` (incluido) y `until` (excluido),
+    de la más antigua a la más reciente, cada una con su salto de línea."""
+    model = AccessLogEntry if log == "access" else AuditEvent
+    conditions = [] if log == "access" else [AuditEvent.category == log]
+    if since is not None:
+        conditions.append(model.at >= since)
+    if until is not None:
+        conditions.append(model.at < until)
+    last: tuple[datetime, uuid.UUID] | None = None
+    while True:
+        query = select(model).where(*conditions)
+        if last is not None:
+            query = query.where(tuple_(model.at, model.id) > tuple_(*last))
+        rows = list(
+            (await db.execute(query.order_by(model.at, model.id).limit(_BATCH))).scalars().all()
+        )
+        for e in rows:
+            yield (apache_line(e) if log == "access" else event_line(e)) + "\n"
+        if len(rows) < _BATCH:
+            return
+        last = (rows[-1].at, rows[-1].id)
+
+
+async def zip_logs(
+    db: AsyncSession, since: datetime | None, until: datetime | None
+) -> AsyncIterator[bytes]:
+    """Los cuatro registros en un ZIP. Se escribe primero en un temporal (en memoria hasta 32 MB,
+    después en disco) y luego se envía por trozos."""
+    with tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024) as tmp:
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for log in DOWNLOAD_LOGS:
+                with archive.open(log_filename(log), "w", force_zip64=True) as member:
+                    async for line in iter_log(db, log, since, until):
+                        member.write(line.encode())
+        tmp.seek(0)
+        while chunk := tmp.read(1024 * 1024):
+            yield chunk
 
 
 async def purge_access(db: AsyncSession, days: int, now: datetime | None = None) -> int:

@@ -28,6 +28,7 @@ import { auditApi, usersApi, type AccessFilters, type AuditFilters } from "@/ser
 import type { AccessLogEntry, AuditEvent, UserRead } from "@/types/auth";
 
 import { useAuth } from "../auth/authContext";
+import { DownloadLogsDialog } from "./DownloadLogsDialog";
 import {
   actionLabel,
   AUDIT_TABS,
@@ -66,6 +67,7 @@ export function AuditPage() {
   const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const [users, setUsers] = useState<UserRead[]>([]);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     usersApi.list().then(setUsers).catch(() => setUsers([]));
@@ -104,12 +106,19 @@ export function AuditPage() {
   return (
     <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">Auditoría</h2>
-          <p className="text-sm text-muted-foreground">
-            Quién hizo qué, cuándo y desde dónde. Las horas, en UTC.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Auditoría</h2>
+            <p className="text-sm text-muted-foreground">
+              Quién hizo qué, cuándo y desde dónde. Las horas, en UTC.
+            </p>
+          </div>
+          <Button type="button" variant="outline" onClick={() => setDownloading(true)}>
+            <Download />
+            Descargar registros
+          </Button>
         </div>
+        <DownloadLogsDialog open={downloading} onOpenChange={setDownloading} tab={tab} />
 
         <div
           role="tablist"

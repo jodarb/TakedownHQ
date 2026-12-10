@@ -4,8 +4,9 @@ Apache). Ver core/audit.py."""
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -115,4 +116,37 @@ async def export_access_log(
         iter(lines),
         media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="access-{stamp}.log"'},
+    )
+
+
+def _stamp(value: datetime | None) -> str:
+    return value.astimezone(UTC).strftime("%Y%m%d-%H%M%S") if value else ""
+
+
+@router.get("/download")
+async def download_audit_log(
+    log: Literal["activity", "admin", "users", "access", "all"],
+    since: datetime | None = None,
+    until: datetime | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """Un registro completo, o entre `since` (incluido) y `until` (excluido), sin los demás filtros
+    ni límite de líneas y en orden cronológico: el de acceso en formato de Apache y los demás en
+    JSON Lines. `all` los descarga los cuatro en un ZIP."""
+    if since and until and since >= until:
+        raise HTTPException(status_code=422, detail="El inicio del rango debe ser anterior al fin")
+    span = f"{_stamp(since) or 'inicio'}_{_stamp(until) or _stamp(datetime.now(UTC))}"
+    if log == "all":
+        return StreamingResponse(
+            audit_service.zip_logs(db, since, until),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="takedownhq-registros-{span}.zip"'
+            },
+        )
+    name, ext = audit_service.log_filename(log).rsplit(".", 1)
+    return StreamingResponse(
+        audit_service.iter_log(db, log, since, until),
+        media_type="text/plain; charset=utf-8" if log == "access" else "application/x-ndjson",
+        headers={"Content-Disposition": f'attachment; filename="{name}-{span}.{ext}"'},
     )

@@ -21,6 +21,8 @@ Hecha para equipos de protección de marca, antifraude y CTI que gestionan a dia
 
 </div>
 
+<img src="docs/captura-detalle.png" alt="Ficha de un activo en TakedownHQ: ciclo de vida, historial de estados y detalles del artefacto, del estado y del proveedor" width="100%" />
+
 ## Por qué TakedownHQ
 
 Retirar una web de phishing a mano es abrir WHOIS en una pestaña, el DNS en otra, buscar el contacto de abuso del hosting, hacer capturas, copiar el correo de denuncia de la última vez y apuntar en una hoja de cálculo cuándo lo enviaste. Y visitar la web desde tu red le dice al atacante quién le está mirando.
@@ -62,7 +64,20 @@ Cada activo recorre un **ciclo de vida** que se cambia pulsando el diagrama de s
 
 Las herramientas **proponen y el analista decide**: sugieren «Solicitado» cuando envías la primera solicitud y «Retirado» cuando el sitio cae, proponen IOCs y proveedores para el catálogo, pero no cambian nada por su cuenta. La única excepción es «Reactivado»: un activo retirado que vuelve a estar en línea se marca solo, porque requiere atención inmediata.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/captura-vias.png" alt="Vías de takedown de un activo: registrador, hosting, DNS y listas de bloqueo con sus canales" /></td>
+    <td width="50%"><img src="docs/captura-caso.png" alt="Caso de un activo con dos solicitudes enviadas y sus evidencias" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Vías de takedown, ordenadas y con su canal de abuso</sub></td>
+    <td align="center"><sub>El caso: solicitudes a cada vía y evidencias</sub></td>
+  </tr>
+</table>
+
 ## ✨ Funcionalidades
+
+<img src="docs/captura-lista.png" alt="Lista de activos con estado, aviso de posible caída o reactivación, plataforma y cliente" width="100%" />
 
 | | |
 |---|---|

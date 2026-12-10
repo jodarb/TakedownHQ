@@ -1,6 +1,9 @@
 """Autenticación, permisos por rol, gestión de usuarios y auditoría, a través de la API (con la BD
 de pruebas: `get_db` se sustituye por la fixture `db`)."""
 
+import io
+import json
+import zipfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -8,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core import security
 from app.core.audit import category_for
@@ -357,6 +361,77 @@ async def test_solo_admins(api, db):
         assert (await c.get("/api/v1/audit")).status_code == 403
         assert (await c.get("/api/v1/audit/access")).status_code == 403
         assert (await c.get("/api/v1/audit/access/export")).status_code == 403
+        res = await c.get("/api/v1/audit/download", params={"log": "all"})
+        assert res.status_code == 403
+
+
+async def test_descarga_de_registros(api, db, monkeypatch):
+    # Lotes pequeños para comprobar que la lectura por lotes no pierde ni repite filas.
+    monkeypatch.setattr(audit_service, "_BATCH", 2)
+    # Una sesión por petición, como en producción: la descarga sigue leyendo mientras el
+    # middleware de auditoría escribe, y con la sesión compartida de `api` chocarían.
+    sessions = async_sessionmaker(db.bind, expire_on_commit=False)
+
+    async def per_request() -> AsyncIterator:
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = per_request
+    await add_user(db, "jefa", UserRole.ADMIN)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    db.add_all(
+        [
+            AuditEvent(
+                at=base + timedelta(days=i), action="create_asset", category="activity",
+                method="POST", path=f"/api/v1/assets/{i}", status_code=201, username="ana",
+            )
+            for i in range(5)
+        ]
+        + [
+            AccessLogEntry(
+                at=base + timedelta(days=i), method="GET", path=f"/p{i}", status_code=200,
+                ip="10.0.0.1",
+            )
+            for i in range(5)
+        ]
+    )
+    await db.commit()
+    async with login("jefa") as c:
+        res = await c.get("/api/v1/audit/download", params={"log": "activity"})
+        assert res.status_code == 200
+        assert 'filename="audit-activity-inicio_' in res.headers["content-disposition"]
+        lines = [json.loads(x) for x in res.text.splitlines()]
+        assert [x["path"] for x in lines] == [f"/api/v1/assets/{i}" for i in range(5)]
+        assert lines[0]["at"] == "2026-01-01T00:00:00Z" and lines[0]["username"] == "ana"
+
+        rango = {
+            "since": (base + timedelta(days=1)).isoformat(),
+            "until": (base + timedelta(days=3)).isoformat(),
+        }
+        res = await c.get("/api/v1/audit/download", params={"log": "access", **rango})
+        assert 'filename="access-20260102-000000_20260104-000000.log"' in (
+            res.headers["content-disposition"]
+        )
+        assert [line.split('"')[1] for line in res.text.splitlines()] == [
+            "GET /p1 HTTP/1.1", "GET /p2 HTTP/1.1"
+        ]
+
+        res = await c.get("/api/v1/audit/download", params={"log": "all", **rango})
+        archive = zipfile.ZipFile(io.BytesIO(res.content))
+        assert sorted(archive.namelist()) == [
+            "access.log", "audit-activity.jsonl", "audit-admin.jsonl", "audit-users.jsonl"
+        ]
+        assert len(archive.read("audit-activity.jsonl").splitlines()) == 2
+        assert archive.read("audit-admin.jsonl") == b""
+
+        al_reves = {"since": rango["until"], "until": rango["since"]}
+        res = await c.get("/api/v1/audit/download", params={"log": "users", **al_reves})
+        assert res.status_code == 422
+    # La descarga queda en el registro de administración.
+    actions = (
+        await db.execute(select(AuditEvent.action).where(AuditEvent.category == "admin"))
+    ).scalars().all()
+    assert "download_audit_log" in actions
 
 
 async def test_limpieza_del_registro_de_acceso(db):

@@ -10,6 +10,10 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 - **Usuario inicial `admin` / `admin`.** En una instalación nueva sin `MASTER_PASSWORD`, el master inicial es ahora `admin` con la contraseña `admin` (antes, `master` con una contraseña generada). Las instalaciones que ya tienen un master no cambian. Si tu `.env` copia el ejemplo antiguo, `MASTER_USERNAME=master` se mantiene.
 
+### Documentación
+
+- El README lleva capturas de la ficha de un activo, sus vías de takedown, su caso y la lista de activos (`docs/captura-*.png`, hechas con datos ficticios).
+
 ### Usuarios
 
 - Mientras el usuario use la contraseña por defecto, la cabecera muestra un aviso bajo el logo con «Cambiar contraseña», y el log del backend lo recuerda en cada arranque. Cámbiala antes de pasar a producción.
@@ -36,7 +40,7 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 - «Email manual» admite arrastrar o adjuntar el correo ya enviado (`.eml`): rellena destinatarios, asunto, texto y fecha de envío, y marca las evidencias que iban adjuntas. El correo no se guarda.
 - En la auditoría, las acciones de casos y solicitudes tienen ya su nombre.
 - README con el mismo formato que el de IntelChecker; la instalación en un servidor y la operación pasan a [docs/INSTALACION.md](docs/INSTALACION.md).
-- **Auditoría con página propia** (cabecera → «Auditoría», solo admins y masters), con cuatro registros: actividad (activos, herramientas, casos, IOCs…), administración (cambios de configuración), usuarios (altas, cambios, contraseñas y autenticación) y acceso (cada petición a la API, como el `access.log` de Apache). Filtros por periodo, usuario, IP, texto, acción, resultado, método y código; el de acceso se descarga en formato de Apache. La pestaña de auditoría de Usuarios desaparece (sus enlaces llevan a la nueva página).
+- **Auditoría con página propia** (cabecera → «Auditoría», solo admins y masters), con cuatro registros: actividad (activos, herramientas, casos, IOCs…), administración (cambios de configuración), usuarios (altas, cambios, contraseñas y autenticación) y acceso (cada petición a la API, como el `access.log` de Apache). Filtros por periodo, usuario, IP, texto, acción, resultado, método y código; el de acceso se descarga en formato de Apache. «Descargar registros» baja cualquiera de los cuatro, o todos en un ZIP, entero o en un rango de fechas, sin límite de líneas (acceso en formato de Apache, el resto en JSON Lines). La pestaña de auditoría de Usuarios desaparece (sus enlaces llevan a la nueva página).
 - Configuración → General: días que se guarda el registro de acceso (30 por defecto).
 - Los dominios también detectan la plataforma (p. ej. `banco.netlify.app` → Netlify): «Plataforma» aparece en su detalle y la vía de la plataforma va la primera.
 - Los dominios que son subdominios muestran también el árbol de dominio, con su dominio registrado y el botón «+» para darlo de alta.

@@ -5,7 +5,8 @@
 - todas las peticiones que modifican algo (POST, PUT, PATCH, DELETE) de un usuario con sesión,
   también las rechazadas (403, 409…);
 - los intentos de login, con el usuario intentado;
-- las lecturas sensibles de `AUDITED_READS` (exportar IOCs, descargar evidencias).
+- las lecturas sensibles de `AUDITED_READS` (exportar IOCs, descargar evidencias, exportar o descargar
+registros).
 
 Cada acción va a un registro (`category_for`): **administración** (configuración), **usuarios**
 (cuentas y sesiones) o **actividad** (el resto: activos, herramientas, casos, IOCs…). No se anotan
@@ -30,7 +31,9 @@ from app.models.audit import AccessLogEntry, AuditCategory, AuditEvent
 
 logger = logging.getLogger(__name__)
 
-AUDITED_READS = frozenset({"export_iocs", "download_evidence", "export_access_log"})
+AUDITED_READS = frozenset(
+    {"export_iocs", "download_evidence", "export_access_log", "download_audit_log"}
+)
 # La UI llama a /vps/check cada minuto para pintar el estado del VPS.
 SKIPPED = frozenset({"check_vps"})
 _UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -65,6 +68,7 @@ _CATEGORIES: dict[str, AuditCategory] = {
             "update_client",
             "delete_client",
             "export_access_log",
+            "download_audit_log",
         ),
         AuditCategory.ADMIN,
     ),

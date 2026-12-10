@@ -51,6 +51,7 @@ export const ACTION_LABELS: Record<string, string> = {
   add_legit_domain: "Alta de dominio legítimo",
   remove_legit_domain: "Baja de dominio legítimo",
   export_access_log: "Exportación del registro de acceso",
+  download_audit_log: "Descarga de registros",
 };
 
 

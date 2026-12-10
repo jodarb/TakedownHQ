@@ -60,6 +60,9 @@ export interface AccessFilters extends LogFilters {
   status?: string;
 }
 
+/** Registro que se puede descargar entero o por rango (`GET /audit/download`). */
+export type DownloadLog = "activity" | "admin" | "users" | "access";
+
 export const auditApi = {
   list: (filters: AuditFilters) =>
     request<AuditPage>(`/audit${toSearchParams({ ...filters })}`),
@@ -70,4 +73,7 @@ export const auditApi = {
   /** URL de descarga del registro de acceso filtrado, en formato de Apache. */
   accessExportUrl: (filters: AccessFilters) =>
     `${API_BASE}/audit/access/export${toSearchParams({ ...filters, limit: undefined, offset: undefined })}`,
+  /** URL de descarga de un registro (o de los cuatro, `all`, en un ZIP), entero o por rango. */
+  downloadUrl: (log: DownloadLog | "all", since?: string, until?: string) =>
+    `${API_BASE}/audit/download${toSearchParams({ log, since, until })}`,
 };
