@@ -139,14 +139,6 @@ docker compose up -d --build
 
 La base de datos se actualiza sola al arrancar. Antes, haz una copia de seguridad y lee en [CHANGELOG.md](CHANGELOG.md) las notas «Al actualizar» de las versiones que saltas. **Nunca uses `docker compose down -v`**: `-v` borra la base de datos, las evidencias y las capturas.
 
-## 🔑 Secretos
-
-TakedownHQ no necesita claves de API. El único secreto propio es la **configuración de WireGuard del VPS de salida**, que incluye su clave privada: se pega en **Configuración → VPS de salida**, nunca vuelve a salir por la API y se guarda **cifrada** en la base de datos con `SECRETS_ENCRYPTION_KEY` de `.env`.
-
-Esa clave nunca va a la base de datos. **Guárdala junto a las copias de seguridad**: sin ella no se puede leer lo cifrado y habría que volver a pegar la configuración del VPS. Admite varias claves separadas por comas para rotarla. Cómo generarla: [docs/INSTALACION.md](docs/INSTALACION.md#2-configuración-env).
-
-Las contraseñas de los usuarios se guardan con argon2id, y la sesión es una cookie `HttpOnly`, `Secure` y `SameSite=Strict`.
-
 ## 🕵️ Qué sale de tu red
 
 - **Consultas a servicios públicos** (RDAP, DNS, Team Cymru, crt.sh, Cert Spotter): salen siempre directas, porque no tocan al objetivo. El servicio ve qué dominio o IP consultas.

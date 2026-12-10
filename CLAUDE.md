@@ -9,7 +9,7 @@ Construida sobre la plantilla [AJBWebAppTemplate](https://github.com/jodarb/AJBW
 - [HERRAMIENTAS.md](docs/HERRAMIENTAS.md): catálogo de herramientas, valores por defecto y cómo añadir una.
 - [API.md](docs/API.md): índice de endpoints por área.
 - [MODELO-DATOS.md](docs/MODELO-DATOS.md): tablas, relaciones y enums.
-- [INSTALACION.md](docs/INSTALACION.md): instalación en un servidor y operación (copias, restauración, actualización, problemas). El README es la presentación, con el mismo formato y secciones que el de IntelChecker.
+- [INSTALACION.md](docs/INSTALACION.md): instalación en un servidor y operación (copias, restauración, actualización, problemas). El README es la presentación, con el mismo formato y secciones que el de IntelChecker, salvo «Secretos» (no aplica: TakedownHQ no usa claves de API).
 - [PLAN.md](docs/PLAN.md): plan de trabajo en curso (casos, herramientas para URLs y el resto del plan de herramientas) y, debajo, el plan original de herramientas e IOCs.
 - [todo.md](todo.md): pendientes fuera del plan en curso (errores abiertos, tests, alta masiva, usuarios…).
 
