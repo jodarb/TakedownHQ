@@ -43,6 +43,8 @@ export interface Me extends UserRead {
   permissions: Perm[];
   /** Admin, master o con «todos los clientes». */
   sees_all_clients: boolean;
+  /** Sigue con la contraseña por defecto del master inicial (`admin`): la cabecera avisa. */
+  default_password: boolean;
 }
 
 /** schemas/user.py → UserCreate */

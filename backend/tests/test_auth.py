@@ -255,13 +255,42 @@ async def test_autor_en_el_historial(db):
     assert (change.actor_id, change.actor_name) == (user.id, "Ana Pérez")
 
 
-async def test_master_inicial(db, monkeypatch):
-    monkeypatch.setattr(settings, "master_username", "jefe")
+async def test_master_inicial_por_defecto(db, monkeypatch):
+    """Sin MASTER_PASSWORD: admin / admin, sin obligar a cambiarla pero con aviso."""
+    monkeypatch.setattr(settings, "master_username", "admin")
     monkeypatch.setattr(settings, "master_password", None)
-    username, generated = await user_service.ensure_master(db)
-    assert username == "jefe" and generated
+    assert await user_service.ensure_master(db) == ("admin", True)
     user = (await db.execute(select(User))).scalar_one()
-    assert user.role == "master" and user.must_change_password
-    assert security.verify_password(user.password_hash, generated)
+    assert user.role == "master" and not user.must_change_password
+    assert security.verify_password(user.password_hash, "admin")
+    assert user_service.uses_default_password(user)
+    assert await user_service.default_password_users(db) == ["admin"]
     # Idempotente: con un master activo no hace nada.
     assert await user_service.ensure_master(db) is None
+
+
+async def test_master_inicial_con_contrasena(db, monkeypatch):
+    monkeypatch.setattr(settings, "master_username", "jefe")
+    monkeypatch.setattr(settings, "master_password", "una-clave-muy-larga")
+    assert await user_service.ensure_master(db) == ("jefe", False)
+    user = (await db.execute(select(User))).scalar_one()
+    assert user.must_change_password
+    assert security.verify_password(user.password_hash, "una-clave-muy-larga")
+    assert not user_service.uses_default_password(user)
+    assert await user_service.default_password_users(db) == []
+
+
+async def test_aviso_contrasena_por_defecto_en_me(api, db, monkeypatch):
+    monkeypatch.setattr(settings, "master_username", "admin")
+    monkeypatch.setattr(settings, "master_password", None)
+    await user_service.ensure_master(db)
+    async with client() as c:
+        assert (await c.post(
+            "/api/v1/auth/login", json={"username": "admin", "password": "admin"}
+        )).status_code == 200
+        assert (await c.get("/api/v1/auth/me")).json()["default_password"] is True
+        res = await c.post(
+            "/api/v1/auth/password",
+            json={"current_password": "admin", "new_password": "otra-clave-muy-larga"},
+        )
+        assert res.status_code == 200 and res.json()["default_password"] is False

@@ -107,3 +107,5 @@ class Me(UserRead):
     permissions: list[Perm]
     # Admins y masters, o con «todos los clientes».
     sees_all_clients: bool
+    # Sigue con la contraseña por defecto del master inicial (`admin`): la UI avisa.
+    default_password: bool = False

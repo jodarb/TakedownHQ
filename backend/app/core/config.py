@@ -41,9 +41,9 @@ class Settings(BaseSettings):
     secrets_encryption_key: str | None = None
 
     # Usuario master que se crea en el despliegue (`python -m app.cli ensure-master`) si no hay
-    # ninguno. Sin contraseña, se genera una y se muestra una vez en el log. Siempre hay que
-    # cambiarla al entrar por primera vez.
-    master_username: str = "master"
+    # ninguno. Sin contraseña, `admin` / `admin` (como IntelChecker): no obliga a cambiarla, pero la
+    # UI y el log avisan mientras se use. Con MASTER_PASSWORD, hay que cambiarla al entrar.
+    master_username: str = "admin"
     master_password: str | None = None
 
     # Sesiones: caducan tras N horas sin actividad y, como mucho, a los N días del login.

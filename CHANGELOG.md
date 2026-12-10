@@ -6,6 +6,14 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 ## [Sin publicar]
 
+### Al actualizar
+
+- **Usuario inicial `admin` / `admin`.** En una instalación nueva sin `MASTER_PASSWORD`, el master inicial es ahora `admin` con la contraseña `admin` (antes, `master` con una contraseña generada). Las instalaciones que ya tienen un master no cambian. Si tu `.env` copia el ejemplo antiguo, `MASTER_USERNAME=master` se mantiene.
+
+### Usuarios
+
+- Mientras el usuario use la contraseña por defecto, la cabecera muestra un aviso bajo el logo con «Cambiar contraseña», y el log del backend lo recuerda en cada arranque. Cámbiala antes de pasar a producción.
+
 ### Interfaz
 
 - Nueva estética, común a todos los proyectos (la de IntelChecker): paleta pizarra azulada con primario azul, nombre «TAKEDOWNHQ» a dos tonos con el lema, Configuración y Usuarios a la derecha de la cabecera y Activos, Proveedores e IOCs como pestañas debajo. La fuente de la interfaz pasa a ser la del sistema.

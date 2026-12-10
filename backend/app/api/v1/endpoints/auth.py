@@ -12,7 +12,7 @@ from app.core.permissions import permissions, sees_all_clients
 from app.models.user import User
 from app.schemas.auth import LoginRequest, PasswordChange
 from app.schemas.user import Me, UserRead
-from app.services import auth_service
+from app.services import auth_service, user_service
 
 router = APIRouter()
 
@@ -22,6 +22,7 @@ def _me(user: User) -> Me:
         **UserRead.model_validate(user).model_dump(),
         permissions=sorted(permissions(user), key=lambda p: p.value),
         sees_all_clients=sees_all_clients(user),
+        default_password=user_service.uses_default_password(user),
     )
 
 

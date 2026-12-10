@@ -61,7 +61,7 @@ Más detalle en [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md).
 
 ## Antes de instalar
 
-> **Usuarios locales con roles** (lector, analista, admin y master), sin MFA de momento. En el primer arranque se crea el usuario master: su contraseña temporal sale en `docker compose logs backend` (o pon `MASTER_PASSWORD` en `.env`) y hay que cambiarla al entrar. Aun así, **no la publiques directamente en Internet**: sírvela por HTTPS detrás de una VPN o un proxy inverso (ver [Acceso a la web](#4-acceso-a-la-web)), y no expongas Postgres ni Redis.
+> **Usuarios locales con roles** (lector, analista, admin y master), sin MFA de momento. En el primer arranque se crea el usuario master **`admin` / `admin`** (o pon `MASTER_USERNAME` y `MASTER_PASSWORD` en `.env`); mientras siga con esa contraseña, la web muestra un aviso: cámbiala antes de pasar a producción. Aun así, **no la publiques directamente en Internet**: sírvela por HTTPS detrás de una VPN o un proxy inverso (ver [Acceso a la web](#4-acceso-a-la-web)), y no expongas Postgres ni Redis.
 
 Hay dos modos: **desarrollo** (`docker-compose.yml` solo: servidor de Vite y recarga en caliente) y **producción** (`docker-compose.yml` + `docker-compose.prod.yml`: la UI compilada servida por nginx, sin recarga, con reinicio automático y solo la web publicada). En un servidor, usa siempre el de producción.
 
@@ -87,7 +87,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Abre `http://localhost:5173` y entra con el usuario `master` y la contraseña temporal que muestra `docker compose logs backend`. La primera vez tarda varios minutos (construye las imágenes y descarga la de captura). Para instalarla en un servidor, sigue la sección siguiente.
+Abre `http://localhost:5173` y entra con el usuario `admin` y la contraseña `admin` (la web te avisará hasta que la cambies). La primera vez tarda varios minutos (construye las imágenes y descarga la de captura). Para instalarla en un servidor, sigue la sección siguiente.
 
 ## Instalación en un servidor
 
@@ -307,7 +307,7 @@ Lo que se haya hecho en la aplicación después de la copia se pierde. Las evide
 | Tras actualizar, Docker da un error de puertos con `127.0.0.1:127.0.0.1:…` | Desde la 1.0, los puertos de `.env` llevan solo el número. Quita el prefijo `127.0.0.1:` de `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` y `REDIS_EXPOSE_PORT` |
 | Guardar el VPS da un error de cifrado | Falta `SECRETS_ENCRYPTION_KEY` en `.env`, o ha cambiado. Ponla y ejecuta `docker compose up -d` |
 | Las herramientas con VPS fallan con «túnel no disponible» | Revisa el VPS con «Probar conexión» y que el servidor tenga `/dev/net/tun`. Mientras tanto, esas herramientas no salen por la IP del servidor |
-| He perdido la contraseña del master | `docker compose exec backend python -m app.cli reset-password master` muestra una temporal nueva (y lo desbloquea) |
+| He perdido la contraseña del master | `docker compose exec backend python -m app.cli reset-password admin` (o tu usuario master) muestra una temporal nueva (y lo desbloquea) |
 | El login no se queda (vuelve a pedir usuario) | Entras por HTTP a una dirección que no es `localhost`: la cookie de sesión es `Secure`. Usa HTTPS o pon `SESSION_COOKIE_SECURE=false` en `.env` |
 | Docker avisa de que la red `takedownhq-sandbox` no coincide | Recréala: `docker compose down && docker compose up -d --build`. Sin `-v` no se borran datos |
 

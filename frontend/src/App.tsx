@@ -20,6 +20,7 @@ import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { useAuth } from "@/features/auth/authContext";
+import { DefaultPasswordWarning } from "@/features/auth/DefaultPasswordWarning";
 import { UserMenu } from "@/features/auth/UserMenu";
 import { UsersPage } from "@/features/auth/UsersPage";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
@@ -63,6 +64,8 @@ export default function App() {
           el lema; a la derecha, Configuración, Usuarios, tema y sesión. Las áreas de trabajo van
           como pestañas debajo. */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-6">
+        {/* Marca, con el aviso de contraseña por defecto justo debajo del logo */}
+        <div className="flex min-w-0 flex-col items-start gap-1.5">
         <Link
           to="/"
           aria-label="TakedownHQ: inicio"
@@ -81,6 +84,8 @@ export default function App() {
             </span>
           </span>
         </Link>
+        <DefaultPasswordWarning />
+        </div>
         <div className="flex items-center gap-1">
           <HeaderLink to={settingsPath("general")} icon={<Settings />} label="Configuración" />
           {(can("user.manage") || can("audit.read")) && (

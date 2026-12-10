@@ -1,9 +1,10 @@
 """Comandos de administración: `python -m app.cli <comando>`.
 
 - `ensure-master`: crea el master inicial si no hay ningún master activo (se ejecuta en cada
-  arranque del backend, tras las migraciones). Usuario `MASTER_USERNAME` y contraseña
-  `MASTER_PASSWORD` de `.env`; sin contraseña, genera una y la muestra aquí una sola vez. Nunca
-  cambia la contraseña de un usuario que ya existe. Un fallo no impide arrancar el backend.
+  arranque del backend, tras las migraciones). Usuario `MASTER_USERNAME` (`admin`) y contraseña
+  `MASTER_PASSWORD` de `.env`; sin contraseña, `admin`. Nunca cambia la contraseña de un usuario
+  que ya existe. En cada arranque avisa si algún usuario sigue con la contraseña por defecto. Un
+  fallo no impide arrancar el backend.
 - `reset-password <usuario> [--master]`: recuperación de acceso. Pone una contraseña temporal
   (la muestra), desbloquea y reactiva el usuario y cierra sus sesiones; con `--master` lo hace
   además master."""
@@ -28,26 +29,35 @@ async def _ensure_master() -> int:
     try:
         async with SessionLocal() as db:
             created = await user_service.ensure_master(db)
+            defaults = await user_service.default_password_users(db)
     except user_service.UserValidationError as e:
         print(f"ensure-master: {e}", file=sys.stderr)
         return 0
     if created is None:
         print("ensure-master: ya hay un master activo")
-        return 0
-    username, generated = created
-    if generated is None:
-        _banner(
-            [
-                f"Creado el usuario master «{username}» con MASTER_PASSWORD.",
-                "Hay que cambiar la contraseña al entrar por primera vez.",
-            ]
-        )
     else:
+        username, default = created
+        if default:
+            _banner(
+                [
+                    f"Creado el usuario master «{username}» con la contraseña por defecto "
+                    f"«{user_service.DEFAULT_PASSWORD}».",
+                ]
+            )
+        else:
+            _banner(
+                [
+                    f"Creado el usuario master «{username}» con MASTER_PASSWORD.",
+                    "Hay que cambiar la contraseña al entrar por primera vez.",
+                ]
+            )
+    if defaults:
         _banner(
             [
-                f"Creado el usuario master «{username}».",
-                f"Contraseña temporal: {generated}",
-                "Solo se muestra esta vez. Hay que cambiarla al entrar.",
+                "AVISO: " + ", ".join(f"«{u}»" for u in defaults)
+                + " sigue con la contraseña por defecto "
+                f"«{user_service.DEFAULT_PASSWORD}».",
+                "Cámbiala antes de pasar a producción.",
             ]
         )
     return 0

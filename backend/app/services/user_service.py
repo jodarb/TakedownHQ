@@ -168,10 +168,23 @@ async def reset_password(
     return target
 
 
-async def ensure_master(db: AsyncSession) -> tuple[str, str | None] | None:
-    """Crea el master inicial si no hay ningún master activo. Devuelve su usuario y la contraseña
-    generada (nula si viene de `MASTER_PASSWORD`), o None si ya había uno. Nunca cambia la
-    contraseña de un usuario que ya existe."""
+# Contraseña del master inicial si no se da MASTER_PASSWORD (como IntelChecker). No cumple el
+# mínimo de `check_password`, así que ningún otro usuario puede tenerla.
+DEFAULT_PASSWORD = "admin"
+
+
+def uses_default_password(user: User) -> bool:
+    """Sigue con la contraseña por defecto: la UI muestra un aviso hasta que la cambie."""
+    return security.verify_password(user.password_hash, DEFAULT_PASSWORD)
+
+
+async def ensure_master(db: AsyncSession) -> tuple[str, bool] | None:
+    """Crea el master inicial si no hay ningún master activo. Devuelve su usuario y si se creó con
+    la contraseña por defecto (`admin`, sin MASTER_PASSWORD), o None si ya había uno. Nunca cambia
+    la contraseña de un usuario que ya existe.
+
+    Con la contraseña por defecto no se obliga a cambiarla (se avisa en la UI y en el log de cada
+    arranque); con MASTER_PASSWORD, sí, al entrar por primera vez."""
     exists = await db.scalar(
         select(User.id).where(User.role == UserRole.MASTER.value, User.is_active).limit(1)
     )
@@ -183,21 +196,30 @@ async def ensure_master(db: AsyncSession) -> tuple[str, str | None] | None:
             f"No hay ningún master activo y el usuario «{username}» ya existe. Dale acceso con "
             f"`python -m app.cli reset-password {username} --master`"
         )
-    generated = None if settings.master_password else security.generate_password()
-    password = settings.master_password or generated
-    assert password is not None
+    default = not settings.master_password
+    password_hash = (
+        security.hash_password(DEFAULT_PASSWORD)
+        if default
+        else _password(settings.master_password or "", username)
+    )
     db.add(
         User(
             username=username,
-            display_name="Master",
+            display_name="Admin" if default else "Master",
             role=UserRole.MASTER.value,
             extra_permissions=[],
-            password_hash=_password(password, username),
-            must_change_password=True,
+            password_hash=password_hash,
+            must_change_password=not default,
         )
     )
     await db.commit()
-    return username, generated
+    return username, default
+
+
+async def default_password_users(db: AsyncSession) -> list[str]:
+    """Usuarios activos que siguen con la contraseña por defecto (aviso en cada arranque)."""
+    users = (await db.execute(select(User).where(User.is_active))).scalars()
+    return [u.username for u in users if uses_default_password(u)]
 
 
 async def cli_reset_password(
