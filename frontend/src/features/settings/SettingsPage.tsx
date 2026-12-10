@@ -110,7 +110,7 @@ export function SettingsPage() {
         <div
           role="tablist"
           aria-label="Subsecciones de configuración"
-          className="flex w-fit flex-wrap gap-1 rounded-lg bg-muted p-1"
+          className="flex w-fit flex-wrap gap-1 rounded-lg border bg-muted/30 p-1"
         >
           <SectionTab
             active={section === "general"}

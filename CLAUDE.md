@@ -449,9 +449,10 @@ Para garantizar una identidad visual uniforme entre distintas herramientas sin p
    - La paleta se define estrictamente mediante variables CSS en `frontend/src/globals.css` (modo oscuro por defecto, optimizado para entornos de análisis técnico y operaciones).
    - Tailwind v4: no existe `tailwind.config.ts`. Los tokens se exponen a Tailwind con `@theme inline` dentro de `globals.css`.
    - Colores semánticos para estados/severidad: `success`, `warning`, `info`, `destructive`.
-   - Tipografía principal: sans-serif para UI (`Inter` o sistema) y monospace dedicada para hashes, logs, timestamps y rutas (`JetBrains Mono`).
+   - Tipografía principal: sans-serif del sistema para la UI y monospace dedicada para hashes, logs, timestamps y rutas (`JetBrains Mono`). El nombre de la app va en Bebas Neue (`.brand-wordmark`).
+   - **Estética común a todos los proyectos** (decidido el 2026-12-10): la de [IntelChecker](https://github.com/jodarb/IntelChecker), que es la de referencia. Misma paleta (pizarra azulada, primario azul `hsl(221 83% 53%)`), nombre en Bebas Neue a dos tonos (`.brand-ink` + `.brand-steel`, azul acero) con el lema en versalitas espaciadas (`.brand-tagline`), menú secundario a la derecha de la cabecera con botones fantasma (solo icono hasta `xl`), usuario con el rol debajo, y las áreas de trabajo como pestañas bajo la cabecera (`.workspace-tab`: subrayado grueso y tinte azul acero en la activa). Si se cambia algo de esto, cambiarlo también en IntelChecker.
 
-   - **Logo:** el original está en `docs/LogoTakedownHQ.png` (fondo transparente, sirve en claro y oscuro). De él salen, recortados al contenido y centrados en un cuadrado, `frontend/public/logo.png` (256 px; en la cabecera, de 128 px de alto, se muestra a 112 px), `favicon.png` (64 px) y `apple-touch-icon.png` (180 px). Si cambia el original, hay que regenerarlos.
+   - **Logo:** el original está en `docs/LogoTakedownHQ.png` (fondo transparente, sirve en claro y oscuro). De él salen, recortados al contenido y centrados en un cuadrado, `frontend/public/logo.png` (256 px; en la cabecera se muestra a 56 px de alto, 80 px desde `sm`), `favicon.png` (64 px) y `apple-touch-icon.png` (180 px). Si cambia el original, hay que regenerarlos.
 
 2. **Componentes UI (shadcn/ui):**
    - Utilizar únicamente componentes atómicos en `src/components/ui`.

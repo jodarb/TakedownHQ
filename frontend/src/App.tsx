@@ -17,6 +17,7 @@ import {
 } from "react-router";
 
 import { ThemeToggle } from "@/components/common/ThemeToggle";
+import { Button } from "@/components/ui/button";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { useAuth } from "@/features/auth/authContext";
 import { UserMenu } from "@/features/auth/UserMenu";
@@ -58,49 +59,54 @@ export default function App() {
     // cambios de estado que lanzan herramientas solas).
     <DirectEgressProvider>
     <div className="flex h-dvh flex-col">
-      <header className="flex h-32 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
-        <Link to="/" className="flex min-w-0 items-center gap-4">
+      {/* Cabecera común a todos los proyectos (como IntelChecker): logo y nombre a dos tonos con
+          el lema; a la derecha, Configuración, Usuarios, tema y sesión. Las áreas de trabajo van
+          como pestañas debajo. */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-6">
+        <Link
+          to="/"
+          aria-label="TakedownHQ: inicio"
+          className="flex min-w-0 items-center gap-3 transition-opacity hover:opacity-85"
+        >
           {/* Logo: frontend/public/logo.png, generado desde docs/LogoTakedownHQ.png (fondo
               transparente, válido en claro y oscuro). */}
-          <img src="/logo.png" alt="" className="size-28 shrink-0 object-contain" />
-          <div className="min-w-0">
-            <h1 className="text-4xl font-bold tracking-tight">TakedownHQ</h1>
-            <p className="mt-1 hidden truncate text-lg text-muted-foreground sm:block">
-              Plataforma centralizada de gestión de takedowns
-            </p>
-          </div>
+          <img src="/logo.png" alt="" className="h-14 w-auto shrink-0 sm:h-20" />
+          <span className="brand-wordmark flex flex-col">
+            <span className="text-[2rem] sm:text-[2.75rem]">
+              <span className="brand-ink">TAKEDOWN</span>
+              <span className="brand-steel">HQ</span>
+            </span>
+            <span className="brand-tagline mt-1 hidden pl-0.5 text-[0.6rem] font-semibold text-muted-foreground uppercase sm:block">
+              Gestión de takedowns
+            </span>
+          </span>
         </Link>
-        {/* Menú de secciones centrado en el espacio libre entre el título y los controles de la
-            derecha; enmarcado como control segmentado para que se lea como navegación. */}
-        <div className="flex min-w-0 flex-1 justify-center px-4">
-          <nav
-            className="flex items-center gap-1 rounded-xl border bg-muted/40 p-1 shadow-sm"
-            aria-label="Secciones"
-          >
-            <NavItem to="/" icon={<Layers />} active={showClients}>
-              Activos
-            </NavItem>
-            <NavItem to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
-              Proveedores
-            </NavItem>
-            <NavItem to="/iocs" icon={<Crosshair />} active={pathname === "/iocs"}>
-              IOCs
-            </NavItem>
-            <NavItem to="/settings" icon={<Settings />} active={pathname === "/settings"}>
-              Configuración
-            </NavItem>
-            {(can("user.manage") || can("audit.read")) && (
-              <NavItem to="/users" icon={<Users />} active={pathname === "/users"}>
-                Usuarios
-              </NavItem>
-            )}
-          </nav>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1">
+          <HeaderLink to={settingsPath("general")} icon={<Settings />} label="Configuración" />
+          {(can("user.manage") || can("audit.read")) && (
+            <HeaderLink to="/users" icon={<Users />} label="Usuarios" />
+          )}
           <ThemeToggle />
-          <UserMenu />
+          <div className="ml-2 flex items-center border-l pl-2">
+            <UserMenu />
+          </div>
         </div>
       </header>
+
+      <nav
+        aria-label="Áreas de trabajo"
+        className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/10 px-2 sm:px-6"
+      >
+        <WorkspaceTab to="/" icon={<Layers />} active={showClients}>
+          Activos
+        </WorkspaceTab>
+        <WorkspaceTab to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
+          Proveedores
+        </WorkspaceTab>
+        <WorkspaceTab to="/iocs" icon={<Crosshair />} active={pathname === "/iocs"}>
+          IOCs
+        </WorkspaceTab>
+      </nav>
 
       {/* Herramientas que salen por el VPS mientras este no está configurado o disponible. */}
       <VpsDownBanner />
@@ -169,7 +175,7 @@ function LegacyToolsRedirect() {
   return <Navigate to={settingsPath(section, params.get("q") ?? undefined)} replace />;
 }
 
-interface NavItemProps {
+interface WorkspaceTabProps {
   to: string;
   icon: ReactNode;
   /** Activo calculado fuera: «Activos» también cubre el detalle de un activo. */
@@ -177,18 +183,33 @@ interface NavItemProps {
   children: ReactNode;
 }
 
-function NavItem({ to, icon, active, children }: NavItemProps) {
+/** Pestaña de un área de trabajo bajo la cabecera (estilo `.workspace-tab` de globals.css). */
+function WorkspaceTab({ to, icon, active, children }: WorkspaceTabProps) {
   return (
     <NavLink
       to={to}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-lg border border-transparent px-3 py-2 text-base text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground sm:px-4 [&>svg]:size-5",
-        active && "border-border bg-background font-medium text-foreground shadow-sm",
+        "workspace-tab -mb-px inline-flex shrink-0 items-center gap-2 rounded-t-md border-b-[3px] px-3 py-3 text-base whitespace-nowrap transition-colors sm:px-5 [&>svg]:size-5",
+        active
+          ? "font-semibold text-foreground"
+          : "border-transparent font-medium text-muted-foreground hover:border-border hover:bg-muted/40 hover:text-foreground",
       )}
     >
       {icon}
-      <span className="hidden sm:inline">{children}</span>
+      {children}
     </NavLink>
+  );
+}
+
+/** Entrada del menú de la cabecera: solo icono hasta `xl` (la etiqueta queda de tooltip). */
+function HeaderLink({ to, icon, label }: { to: string; icon: ReactNode; label: string }) {
+  return (
+    <Button variant="ghost" size="sm" asChild title={label}>
+      <Link to={to} aria-label={label}>
+        {icon}
+        <span className="hidden xl:inline">{label}</span>
+      </Link>
+    </Button>
   );
 }

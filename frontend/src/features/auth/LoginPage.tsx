@@ -24,9 +24,17 @@ export function LoginShell({
       <div className="absolute top-4 right-4">
         <ThemeToggle />
       </div>
-      <div className="flex items-center gap-3">
-        <img src="/logo.png" alt="" className="size-16 object-contain" />
-        <h1 className="text-3xl font-bold tracking-tight">TakedownHQ</h1>
+      <div className="flex flex-col items-center gap-2">
+        <img src="/logo.png" alt="" className="h-24 w-auto" />
+        <h1 className="brand-wordmark flex flex-col items-center">
+          <span className="text-[2.5rem]">
+            <span className="brand-ink">TAKEDOWN</span>
+            <span className="brand-steel">HQ</span>
+          </span>
+          <span className="brand-tagline mt-1 text-[0.6rem] font-semibold text-muted-foreground uppercase">
+            Gestión de takedowns
+          </span>
+        </h1>
       </div>
       <Card className="w-full max-w-sm">
         <CardHeader>

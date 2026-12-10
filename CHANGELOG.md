@@ -6,6 +6,10 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 ## [Sin publicar]
 
+### Interfaz
+
+- Nueva estética, común a todos los proyectos (la de IntelChecker): paleta pizarra azulada con primario azul, nombre «TAKEDOWNHQ» a dos tonos con el lema, Configuración y Usuarios a la derecha de la cabecera y Activos, Proveedores e IOCs como pestañas debajo. La fuente de la interfaz pasa a ser la del sistema.
+
 ## [1.0.0] - Sin publicar
 
 Primera versión pública.

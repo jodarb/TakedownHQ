@@ -1,39 +1,41 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/inter";
+@import "@fontsource/bebas-neue/latin-400.css";
 @import "@fontsource-variable/jetbrains-mono";
 
 /* Tema: la clase .dark en <html> la gestiona src/hooks/useTheme.ts (oscuro por defecto). */
 @custom-variant dark (&:is(.dark *));
 
-/* ---------- Tokens de diseño ---------- */
+/* ---------- Tokens de diseño ----------
+   Paleta común a todos los proyectos (la misma que IntelChecker): pizarra azulada con primario
+   azul. Si cambia, cambiarla en todos. */
 :root {
   color-scheme: light;
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0.005 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0.005 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0.005 260);
-  --primary: oklch(0.55 0.15 200);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.95 0.005 260);
-  --secondary-foreground: oklch(0.2 0.005 260);
-  --muted: oklch(0.95 0.005 260);
-  --muted-foreground: oklch(0.5 0.01 260);
-  --accent: oklch(0.95 0.005 260);
-  --accent-foreground: oklch(0.2 0.005 260);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.9 0.005 260);
-  --input: oklch(0.9 0.005 260);
-  --ring: oklch(0.55 0.15 200);
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(222 47% 11%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(222 47% 11%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(222 47% 11%);
+  --primary: hsl(221 83% 53%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(210 40% 96%);
+  --secondary-foreground: hsl(222 47% 11%);
+  --muted: hsl(210 40% 96%);
+  --muted-foreground: hsl(215 16% 47%);
+  --accent: hsl(210 40% 96%);
+  --accent-foreground: hsl(222 47% 11%);
+  --destructive: hsl(0 72% 51%);
+  --border: hsl(214 32% 91%);
+  --input: hsl(214 32% 91%);
+  --ring: hsl(221 83% 53%);
 
   /* Semánticos para estados / severidad */
-  --success: oklch(0.55 0.14 150);
-  --warning: oklch(0.6 0.14 60);
-  --info: oklch(0.55 0.13 240);
+  --success: hsl(142 71% 36%);
+  --warning: hsl(32 95% 44%);
+  --info: hsl(199 89% 42%);
 
   /* Superficies con color propio, iguales en claro y oscuro (no se redefinen en .dark):
      papel blanco y nota tipo post-it. */
@@ -46,32 +48,32 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.16 0.008 260);
-  --foreground: oklch(0.94 0.005 260);
-  --card: oklch(0.2 0.008 260);
-  --card-foreground: oklch(0.94 0.005 260);
-  --popover: oklch(0.2 0.008 260);
-  --popover-foreground: oklch(0.94 0.005 260);
-  --primary: oklch(0.75 0.13 200);
-  --primary-foreground: oklch(0.16 0.008 260);
-  --secondary: oklch(0.26 0.008 260);
-  --secondary-foreground: oklch(0.94 0.005 260);
-  --muted: oklch(0.26 0.008 260);
-  --muted-foreground: oklch(0.68 0.01 260);
-  --accent: oklch(0.28 0.01 260);
-  --accent-foreground: oklch(0.94 0.005 260);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.75 0.13 200);
+  --background: hsl(222 47% 7%);
+  --foreground: hsl(213 31% 91%);
+  --card: hsl(222 47% 9%);
+  --card-foreground: hsl(213 31% 91%);
+  --popover: hsl(222 47% 9%);
+  --popover-foreground: hsl(213 31% 91%);
+  --primary: hsl(221 83% 53%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(223 47% 11%);
+  --secondary-foreground: hsl(213 31% 91%);
+  --muted: hsl(223 47% 11%);
+  --muted-foreground: hsl(215 16% 57%);
+  --accent: hsl(216 34% 17%);
+  --accent-foreground: hsl(213 31% 91%);
+  --destructive: hsl(0 72% 58%);
+  --border: hsl(216 34% 17%);
+  --input: hsl(216 34% 17%);
+  --ring: hsl(221 83% 53%);
 
-  --success: oklch(0.72 0.16 150);
-  --warning: oklch(0.8 0.15 80);
-  --info: oklch(0.72 0.12 240);
+  --success: hsl(142 69% 52%);
+  --warning: hsl(43 96% 56%);
+  --info: hsl(199 89% 60%);
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -123,3 +125,34 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+/* ---------- Marca (común a todos los proyectos, como IntelChecker) ----------
+   Nombre en Bebas Neue a dos tonos: tinta + azul acero, y el lema en versalitas espaciadas. */
+.brand-wordmark {
+  font-family: "Bebas Neue", "Oswald", "Arial Narrow", ui-sans-serif, sans-serif;
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: 0.04em;
+  --brand-ink: #232322;
+  --brand-steel: #4a7f9e;
+}
+.dark .brand-wordmark {
+  --brand-ink: #eef6f8;
+  --brand-steel: #85b3cf;
+}
+.brand-ink { color: var(--brand-ink); }
+.brand-steel { color: var(--brand-steel); }
+.brand-tagline {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.28em;
+}
+
+/* Pestañas de las áreas de trabajo bajo la cabecera: la activa lleva el azul acero como
+   subrayado grueso, un tinte suave y el icono en color. */
+.workspace-tab { --tab-accent: #4a7f9e; }
+.dark .workspace-tab { --tab-accent: #85b3cf; }
+.workspace-tab[aria-current="page"] {
+  border-bottom-color: var(--tab-accent);
+  background-color: color-mix(in oklab, var(--tab-accent) 14%, transparent);
+}
+.workspace-tab[aria-current="page"] svg { color: var(--tab-accent); }

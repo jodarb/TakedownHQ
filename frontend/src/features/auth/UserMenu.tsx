@@ -30,11 +30,13 @@ export function UserMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="h-9 gap-2 rounded-full px-3.5">
+          <Button variant="ghost" className="h-auto gap-1.5 px-2.5 py-1.5" title="Cuenta">
             <UserRound />
-            <span className="hidden max-w-40 truncate sm:inline">{user.name}</span>
-            <span className="hidden text-xs text-muted-foreground lg:inline">
-              {ROLE_LABEL[user.role]}
+            <span className="hidden flex-col items-start leading-tight sm:flex">
+              <span className="max-w-40 truncate text-sm">{user.name}</span>
+              <span className="text-[0.65rem] tracking-wide text-muted-foreground uppercase">
+                {ROLE_LABEL[user.role]}
+              </span>
             </span>
           </Button>
         </DropdownMenuTrigger>
