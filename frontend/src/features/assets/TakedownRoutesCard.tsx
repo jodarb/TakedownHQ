@@ -12,6 +12,7 @@ import {
   Mail,
   Phone,
   Plus,
+  Send,
   Star,
   type LucideIcon,
 } from "lucide-react";
@@ -24,9 +25,9 @@ import { cn, defang } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { providersApi } from "@/services/providers";
 import { mergeProvider, type ProviderCreate, type ProviderRead } from "@/types/providers";
+import type { TakedownRequest } from "@/types/cases";
 import type {
   ChannelKind,
-  RouteKind,
   TakedownChannel,
   TakedownRoute,
   TakedownRoutes,
@@ -37,19 +38,9 @@ import { ProviderFormDialog } from "../providers/ProviderFormDialog";
 import { DirectEgressContext } from "../tools/directEgress";
 import { ToolIcon } from "../tools/ToolIcon";
 
-import { ASSET_NATURE_META } from "./assetNatures";
+import { REQUEST_STATUS_META, routeKey, ROUTE_KIND_LABELS as KIND_LABELS } from "../cases/caseMeta";
 
-const KIND_LABELS: Record<RouteKind, string> = {
-  registrar: "Registrador",
-  registry: "Registro del TLD",
-  cdn: "CDN",
-  hosting: "Hosting",
-  dns: "Proveedor DNS",
-  mail: "Proveedor de correo",
-  platform: "Plataforma",
-  domain: "Dominio",
-  blocklist: "Bloqueo",
-};
+import { ASSET_NATURE_META } from "./assetNatures";
 
 const CHANNEL_ICONS: Record<ChannelKind, LucideIcon> = {
   email: Mail,
@@ -66,6 +57,10 @@ interface TakedownRoutesCardProps {
   refreshKey: unknown;
   /** Nombre visible de cada herramienta por clave, para el aviso de datos que faltan. */
   toolNames: Record<string, string>;
+  /** Solicitudes del caso del activo: cada vía muestra las suyas. */
+  requests?: TakedownRequest[];
+  /** «Crear solicitud» en cada vía (sin permiso, no se muestra). */
+  onCreateRequest?: (route: TakedownRoute) => void;
 }
 
 /** Vías de takedown sugeridas para el activo, ordenadas por prioridad y con su motivo. */
@@ -74,6 +69,8 @@ export function TakedownRoutesCard({
   clientId,
   refreshKey,
   toolNames,
+  requests = [],
+  onCreateRequest,
 }: TakedownRoutesCardProps) {
   const navigate = useNavigate();
   const [data, setData] = useState<TakedownRoutes | null>(null);
@@ -233,6 +230,8 @@ export function TakedownRoutesCard({
                 toolNames={toolNames}
                 position={i + 1}
                 first={i === 0}
+                requests={requests}
+                onCreateRequest={onCreateRequest}
                 onRegisterDomain={canWriteAsset ? (d) => void registerDomain(d) : undefined}
                 onAddProvider={
                   canWriteProvider
@@ -253,7 +252,13 @@ export function TakedownRoutesCard({
           <div className="grid gap-2">
             <h4 className="text-xs font-medium text-muted-foreground">En paralelo</h4>
             {parallel.map((route) => (
-              <RouteItem key={route.kind} route={route} toolNames={toolNames} />
+              <RouteItem
+                key={route.kind}
+                route={route}
+                toolNames={toolNames}
+                requests={requests}
+                onCreateRequest={onCreateRequest}
+              />
             ))}
           </div>
         )}
@@ -288,9 +293,13 @@ function RouteItem({
   onAddProvider,
   onAddToExisting,
   toolNames,
+  requests = [],
+  onCreateRequest,
 }: {
   route: TakedownRoute;
   toolNames: Record<string, string>;
+  requests?: TakedownRequest[];
+  onCreateRequest?: (route: TakedownRoute) => void;
   position?: number;
   first?: boolean;
   onRegisterDomain?: (domain: string) => void;
@@ -299,6 +308,9 @@ function RouteItem({
 }) {
   const existingId = route.suggest_existing_provider_id;
   const suggestion = route.provider_id ? null : route.suggest_provider;
+  // Solicitudes ya creadas a esta vía (por proveedor del catálogo o, si no, por tipo y nombre).
+  const key = routeKey(route.provider_id, route.kind, route.provider);
+  const sent = requests.filter((r) => routeKey(r.provider_id, r.route_kind, r.provider_name) === key);
   return (
     <li
       className={cn(
@@ -374,6 +386,30 @@ function RouteItem({
         )}
       </div>
       <p className="text-sm text-muted-foreground">{route.reason}</p>
+      {(sent.length > 0 || (onCreateRequest && !route.suggest_domain)) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {sent.map((r) => (
+            <Badge
+              key={r.id}
+              variant="outline"
+              className={cn("border-transparent", REQUEST_STATUS_META[r.status].className)}
+              title={`Solicitud por ${r.channel_value}${r.sent_at ? ` · enviada el ${r.sent_at.slice(0, 10)}` : ""}`}
+            >
+              Solicitud: {REQUEST_STATUS_META[r.status].label.toLowerCase()}
+            </Badge>
+          ))}
+          {onCreateRequest && !route.suggest_domain && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={() => onCreateRequest(route)}
+            >
+              <Send /> {sent.length > 0 ? "Otra solicitud" : "Crear solicitud"}
+            </Button>
+          )}
+        </div>
+      )}
       {route.via_asset_id && route.via_asset_value && (
         <p className="text-xs text-muted-foreground">
           Vía del dominio{" "}

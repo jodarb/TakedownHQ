@@ -14,6 +14,12 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 - Mientras el usuario use la contraseña por defecto, la cabecera muestra un aviso bajo el logo con «Cambiar contraseña», y el log del backend lo recuerda en cada arranque. Cámbiala antes de pasar a producción.
 
+### Casos de takedown
+
+- **Casos y solicitudes** (nuevo): cada activo puede tener un caso con sus solicitudes de retirada a cada vía (canal, texto, evidencias adjuntas, referencia del proveedor y estado: borrador, enviada, con acuse, resuelta, rechazada o sin respuesta) y la cronología de cada una (cambios de estado, respuestas y notas, con autor). El envío es manual: la app lo registra.
+- «Crear solicitud» en cada vía de takedown, que además muestra las solicitudes que ya tiene. Caja «Caso» en el detalle del activo y pestaña «Casos» con filtros.
+- Al enviar la primera solicitud, el caso sugiere pasar el activo a «Solicitado». Al pasar el activo a Retirado o Descartado, se pregunta si cerrar también el caso.
+
 ### Herramientas
 
 - **Detección de plataforma** (nueva, solo URLs, sin red): al registrar una URL, rellena «Plataforma» con el proveedor del catálogo cuyo dominio de servicio coincide con el host o, si no hay, con una lista integrada de plataformas conocidas (Google Drive, Firebase, GitHub Pages, Netlify, Telegram…). Nunca cambia una plataforma ya puesta.

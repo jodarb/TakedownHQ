@@ -19,7 +19,7 @@ Al cambiar algo que aparezca en esos documentos (una herramienta, un endpoint, u
 Conceptos principales:
 
 - **Activo (asset):** el elemento cuya retirada se solicita. En la UI y en la documentación se llama siempre «activo», nunca «objetivo». Tipos: dominio, URL, perfil de RRSS, y otros que se añadan (apps, anuncios, cuentas de mensajería…).
-- **Caso / takedown:** la solicitud de retirada de uno o varios activos, con su estado y su historial. **Aún no existe** (no hay modelo): hoy el seguimiento se hace con el estado del activo. Ver «Vías de takedown, fase 4 (casos)» en «Pendiente».
+- **Caso / takedown:** el seguimiento de la retirada de un activo: sus **solicitudes** a cada vía, con su estado y su cronología. De momento, **un caso por activo** (ver «Casos de takedown»).
 - **Proveedor:** entidad a la que se pide la retirada (registrador, hosting, CDN, plataforma de RRSS) y su vía de contacto (email de abuse, formulario web, API).
 - **Evidencia:** ficheros que justifican la solicitud (subidos o guardados por una herramienta). Los datos técnicos (WHOIS/RDAP, DNS, capturas) quedan en el activo y en sus ejecuciones.
 - **Estado:** el ciclo de vida **del activo** (ver «Ciclo de vida» abajo). Cada cambio queda registrado con su timestamp UTC.
@@ -313,6 +313,15 @@ Para no revelar la IP del servidor al operador, las herramientas que **tocan al 
   - En el formulario de proveedor, las reglas se separan por línea, coma o espacio (salvo las plataformas, que admiten espacios).
 - `tools/providers.py` solo guarda los ASN de CDN que usa la herramienta Hosting (las herramientas no acceden a la BD) y los canales de escalado (ICANN, ficha del TLD en IANA).
 
+### Casos de takedown (2026-12-10, etapa 1a del plan)
+
+- **Modelo** (`models/takedown_case.py`, migración `0029`): `takedown_cases` (uno por activo, `asset_id` único: se cierra y se reabre, no se crea otro), `takedown_requests` (una por vía: copia de la vía al crearla, porque el motor de vías no guarda nada; canal, asunto, cuerpo, evidencias adjuntas, referencia del proveedor, estado y `sent_at`) y `takedown_request_events` (cronología: alta, cambio de estado, respuesta, nota; con autor y fecha editable). Estados de solicitud como texto: `draft`, `sent`, `acknowledged`, `resolved`, `rejected`, `no_response`.
+- **Servicio y API** (`services/case_service.py`, `api/v1/endpoints/cases.py`): bajo `/assets/{id}/case` (la visibilidad la da el activo) y la lista `/cases`. Permiso `asset.write` (el caso es parte del seguimiento del activo). Crear una solicitud abre el caso si no hay; en un caso cerrado, 409 (hay que reabrirlo). Solo se borran borradores. `q` de la lista escapa `%` y `_`.
+- **Envío manual** (decisión del 2026-12-10): la app no envía nada; el analista prepara la solicitud y la marca como enviada («Ya la he enviado» al crearla, o el selector de estado).
+- **Nada cambia el estado del activo solo.** El caso sugiere «Solicitado» (`TakedownCaseRead.status_suggestion`) si hay alguna solicitud enviada desde el último cambio de estado del activo y este está en detectado, confirmado, reactivado o rechazado; el botón aplica el cambio de estado normal (con sus preguntas). «Retirado» lo sigue sugiriendo «¿Sigue en línea?».
+- **Al cerrar un activo** (Retirado o Descartado) desde el detalle, después de la pregunta de las periódicas, si el caso está abierto se pregunta «¿Cerrar también el caso?» (`DirectEgressProvider`). En el cambio de estado en masa no se pregunta.
+- **UI:** pestaña «Casos» (`features/cases/CasesPage.tsx`: abiertos por defecto, filtros en la URL); caja «Caso» en el detalle del activo, justo antes de «Vías de takedown» (`CaseCard`: notas, cerrar/reabrir, cada solicitud con su estado editable, referencia, texto, evidencias y cronología con «Añadir respuesta o nota»); en cada vía, las solicitudes que ya tiene y el botón «Crear solicitud» (`RequestDialog`: canal de la vía u otro, asunto, texto, referencia y evidencias). La vía y sus solicitudes se relacionan por proveedor del catálogo o, si no lo tiene, por tipo y nombre (`routeKey`).
+
 ### Decisiones de diseño (2026-10-15)
 
 Criterios acordados con el usuario. El detalle está en cada sección; no cambiarlos sin hablarlo.
@@ -347,7 +356,7 @@ Criterios acordados con el usuario. El detalle está en cada sección; no cambia
   - En el motor de vías, agrupar por ASN (y no por nombre) las IPs sin proveedor en el catálogo.
   - Revisar la lógica para el resto de tipos de activo (URL, RRSS, apps…): de momento solo se ha afinado para dominios.
   - Decidir si la migración `0008` debe dejar el catálogo vacío en instalaciones nuevas.
-- **Vías de takedown, fase 4 (casos):** solicitudes por vía, plantillas por proveedor y tiempos de respuesta por proveedor.
+- **Vías de takedown, fase 4 (casos):** el modelo y el registro manual están hechos (1a); faltan plantillas, ayudas al envío y seguimiento (1b–1d en [docs/PLAN.md](docs/PLAN.md)).
 - **Alta masiva de activos.** Aparcado: de momento el alta es de uno en uno. Diseño acordado:
   - **Entrada:** texto pegado, un activo por línea, con campos comunes al lote (cliente, estado inicial, detección, plataforma, notas). El tipo se autodetecta por línea (`guess_type`), con opción de forzarlo para todo el lote. El CSV queda para más adelante.
   - **Vista previa:** `POST /assets/bulk?dry_run=true` devuelve por línea el valor normalizado, el tipo y el resultado (nuevo / duplicado en el lote / ya registrado / inválido con motivo). Los duplicados se detectan después de normalizar.

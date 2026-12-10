@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { defang } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
+import { casesApi } from "@/services/cases";
 import { toolsApi } from "@/services/tools";
 import { vpsApi } from "@/services/vps";
 import type {
@@ -48,7 +49,8 @@ type Pending =
       tools: string[];
       vpsConfigured: boolean | null;
     }
-  | { kind: "closure"; target: string; status: AssetStatus; tools: string[] };
+  | { kind: "closure"; target: string; status: AssetStatus; tools: string[] }
+  | { kind: "case"; target: string; status: AssetStatus; pending: number };
 
 async function isVpsConfigured(): Promise<boolean | null> {
   try {
@@ -137,16 +139,42 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
         const choice = await askAuto([asset.type], trigger, asset.value);
         if (choice === "cancel") return null;
         const updated = await assetsApi.changeStatus(asset.id, data, choice === "allow");
+        if (!CLOSURE_STATUSES.includes(data.status)) return updated;
         // Estado de cierre con periódicas en marcha: ¿apagarlas?
+        let result = updated;
         const running = updated.schedules.filter((s) => s.active);
-        if (CLOSURE_STATUSES.includes(data.status) && running.length > 0) {
+        if (running.length > 0) {
           const all = await toolsApi.list();
           const names = running.map((s) => all.find((t) => t.key === s.tool_key)?.name ?? s.tool_key);
           if (await confirmClosure(asset.value, data.status, names)) {
-            return assetsApi.stopSchedules(asset.id, "closure");
+            result = await assetsApi.stopSchedules(asset.id, "closure");
           }
         }
-        return updated;
+        // Con el caso abierto: ¿cerrarlo también? (el estado ya ha cambiado: un fallo aquí no lo
+        // deshace, solo deja el caso abierto).
+        try {
+          const open = await casesApi.get(asset.id);
+          if (open?.status === "open") {
+            const awaiting = open.requests.filter((r) =>
+              ["sent", "acknowledged", "no_response"].includes(r.status),
+            ).length;
+            const closeCase = await ask({
+              kind: "case",
+              target: asset.value,
+              status: data.status,
+              pending: awaiting,
+            });
+            if (closeCase === "allow") {
+              await casesApi.update(asset.id, {
+                status: "closed",
+                close_reason: `El activo pasó a «${ASSET_STATUS_META[data.status].label}»`,
+              });
+            }
+          }
+        } catch {
+          // Sin caso legible (p. ej. sin conexión): se deja como está.
+        }
+        return result;
       },
     };
   }, [ask]);
@@ -205,6 +233,28 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
                 </Button>
                 <Button onClick={() => close("allow")} autoFocus>
                   Apagarlas
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+          {pending?.kind === "case" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>¿Cerrar también el caso?</DialogTitle>
+                <DialogDescription>
+                  <Target value={pending.target} /> ha pasado a «
+                  {ASSET_STATUS_META[pending.status].label}» y su caso de takedown sigue abierto.
+                  {pending.pending > 0 &&
+                    ` Tiene ${pending.pending === 1 ? "una solicitud pendiente" : `${pending.pending} solicitudes pendientes`} de respuesta.`}{" "}
+                  Se puede reabrir más adelante.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => close("skip")}>
+                  Dejarlo abierto
+                </Button>
+                <Button onClick={() => close("allow")} autoFocus>
+                  Cerrar el caso
                 </Button>
               </DialogFooter>
             </>

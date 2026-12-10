@@ -11,6 +11,11 @@ from app.models.ioc import Ioc, IocSighting
 from app.models.legit_domain import LegitDomain
 from app.models.provider import Provider, ProviderKind
 from app.models.schedule import AssetToolSchedule, ScheduleSource, ScheduleStop
+from app.models.takedown_case import (
+    TakedownCase,
+    TakedownRequest,
+    TakedownRequestEvent,
+)
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.user import User, UserClient, UserRole, UserSession
 from app.models.vps import VpsConnection
@@ -35,6 +40,9 @@ __all__ = [
     "ProviderKind",
     "ScheduleSource",
     "ScheduleStop",
+    "TakedownCase",
+    "TakedownRequest",
+    "TakedownRequestEvent",
     "TimestampMixin",
     "ToolConfig",
     "ToolRun",

@@ -1,6 +1,6 @@
 # Modelo de datos
 
-PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0028`). Todas las fechas son `timestamptz` en UTC.
+PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/models) y migraciones Alembic en [backend/alembic/versions/](../backend/alembic/versions) (`0001` a `0029`). Todas las fechas son `timestamptz` en UTC.
 
 ## Diagrama
 
@@ -14,6 +14,9 @@ erDiagram
     assets ||--o{ web_captures : capturas
     assets ||--o{ evidence : evidencias
     assets ||--o{ ioc_sightings : avistamientos
+    assets ||--o| takedown_cases : caso
+    takedown_cases ||--o{ takedown_requests : solicitudes
+    takedown_requests ||--o{ takedown_request_events : cronologia
     iocs ||--o{ ioc_sightings : avistamientos
     tool_runs ||--o{ asset_property_changes : origen
     tool_runs ||--o{ web_captures : origen
@@ -68,6 +71,14 @@ Propiedades de `assets` que escriben las herramientas:
 | `iocs` | `id` | `type` (texto), `value` normalizado, `tlp` (`clear`, `green`, `amber`, `red`), `confidence`, `tags`, `notes`, `shareable`, `first_seen`, `last_seen` | Único `(type, value)` |
 | `ioc_sightings` | `id` | Aparición en un activo: `source` (`manual` o clave de herramienta), `tool_run_id`, `context`, primera y última vez | Único `(ioc_id, asset_id)` |
 
+### Casos de takedown
+
+| Tabla | Clave | Contenido | Restricciones |
+|---|---|---|---|
+| `takedown_cases` | `id` | `asset_id`, `status` (`open`, `closed`), `notes`, `close_reason`, `opened_at`, `closed_at`, autor | `asset_id` único (un caso por activo). En cascada con el activo |
+| `takedown_requests` | `id` | `case_id`, `provider_id` (`SET NULL`), copia de la vía (`route_kind`, `provider_name`, `route_reason`), canal (`channel_kind`, `channel_value`), `subject`, `body`, `evidence_ids` (JSONB), `reference`, `status` (texto), `sent_at`, `last_activity_at`, autor | En cascada con el caso |
+| `takedown_request_events` | `id` | `request_id`, `kind` (`created`, `status`, `reply`, `note`), `from_status`/`to_status`, `note`, `occurred_at`, autor | En cascada con la solicitud |
+
 ### Usuarios y auditoría
 
 | Tabla | Clave | Contenido | Restricciones |
@@ -93,6 +104,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `AssetStatus` | `detected` → `confirmed` → `requested` → `taken_down`; ramas `rejected`, `reactivated`, `discarded`. Transiciones libres |
 | `AssetNature` | `malicious_registration`, `compromised`, `platform_abuse` (o sin fijar) |
 | `UserRole` | `reader`, `analyst`, `admin`, `master` (texto: se añaden sin migración) |
+| `RequestStatus` | `draft` → `sent` → `acknowledged` → `resolved`; ramas `rejected`, `no_response`. Transiciones libres (texto: se añaden sin migración) |
 | `IocType` | `domain`, `url`, `ip`, `email`, `hash_sha256`, `telegram_bot`, `telegram_chat`, `webhook`, `wallet`, `phone`, `other` (texto: se añaden sin migración) |
 
 ## Migraciones

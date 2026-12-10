@@ -14,7 +14,7 @@ Convenciones:
 | Permiso | Lector | Analista | Admin / Master | Endpoints |
 |---|:-:|:-:|:-:|---|
 | (leer) | ✅ | ✅ | ✅ | Todos los `GET`, exportar IOCs, `POST /vps/check` |
-| `asset.write` | — | ✅ | ✅ | Alta, `PATCH` y estado de activos, evidencias, acciones en masa de estado, cliente, naturaleza, nota y evidencia |
+| `asset.write` | — | ✅ | ✅ | Alta, `PATCH` y estado de activos, evidencias, casos y solicitudes de takedown, acciones en masa de estado, cliente, naturaleza, nota y evidencia |
 | `tool.run` | — | ✅ | ✅ | Ejecuciones manuales, periódicas del activo, periódicas en masa |
 | `ioc.write` | — | ✅ | ✅ | Marcar, editar y desmarcar IOCs; aceptar propuestos |
 | `ioc.delete` | — | Si se le da | ✅ | `DELETE /iocs/{id}` y desmarcar el último avistamiento |
@@ -116,6 +116,26 @@ Máximo 2.000 activos por petición. Respuesta `BulkResult`: `applied`, `skipped
 |---|---|---|
 | GET | `/assets/{id}/ioc-suggestions` | IOCs propuestos por las herramientas, aún sin marcar |
 | POST | `/assets/{id}/ioc-suggestions/accept` | Acepta las indicadas en `items` (o todas si no se envía) |
+
+### Caso de takedown del activo
+
+Un caso por activo (se cierra y se reabre, no se crea otro). El envío es manual: la API solo registra.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/assets/{id}/case` | El caso con sus solicitudes y eventos, o `null`. `status_suggestion`: «Solicitado» si ya se envió alguna solicitud desde el último cambio de estado del activo |
+| POST | `/assets/{id}/case` | Abre el caso (`{notes}`). 409 si ya tiene uno |
+| PATCH | `/assets/{id}/case` | Cerrar o reabrir (`status`), `notes`, `close_reason` |
+| POST | `/assets/{id}/case/requests` | Nueva solicitud a una vía, como `draft` o `sent`. Abre el caso si no hay; 409 si está cerrado; 422 si el proveedor o alguna evidencia no son válidos |
+| PATCH | `/assets/{id}/case/requests/{request_id}` | Canal, asunto, cuerpo, evidencias, referencia, estado (con `note` para el evento) y `sent_at` |
+| POST | `/assets/{id}/case/requests/{request_id}/events` | Respuesta del proveedor (`reply`) o nota (`note`), con fecha opcional |
+| DELETE | `/assets/{id}/case/requests/{request_id}` | Solo borradores (409 si no) |
+
+## Casos
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/cases` | Casos visibles: `status` (`open`, `closed`), `request_status`, `client_id`, `provider_id`, `q` (activo, proveedor o referencia), `limit`, `offset`. Abiertos primero y, dentro, por actividad reciente |
 
 ## IOCs
 

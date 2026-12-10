@@ -7,6 +7,7 @@ from app.api.v1.endpoints import (
     assets,
     audit,
     auth,
+    cases,
     clients,
     evidence,
     health,
@@ -32,6 +33,8 @@ protected.include_router(clients.router, prefix="/clients", tags=["clients"])
 # Antes que /assets: si no, «bulk» se tomaría por el id de un activo.
 protected.include_router(asset_bulk.router, prefix="/assets/bulk", tags=["assets"])
 protected.include_router(assets.router, prefix="/assets", tags=["assets"])
+protected.include_router(cases.asset_router, prefix="/assets", tags=["cases"])
+protected.include_router(cases.router, prefix="/cases", tags=["cases"])
 protected.include_router(app_settings.router, prefix="/settings", tags=["settings"])
 protected.include_router(tools.router, prefix="/tools", tags=["tools"])
 protected.include_router(vps.router, prefix="/vps", tags=["vps"])

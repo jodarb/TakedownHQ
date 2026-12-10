@@ -1,10 +1,11 @@
 // Punto de entrada de la UI: alta rápida de activos y clientes a la izquierda; a la derecha, la
-// lista de activos (/), el detalle de uno (/assets/:assetId), el catálogo de proveedores
+// lista de activos (/), el detalle de uno (/assets/:assetId), los casos de takedown (/cases), el
+// catálogo de proveedores
 // (/providers), los IOCs (/iocs), la configuración (/settings: general, herramientas, VPS de
 // salida y dominios legítimos) o, para admins, los usuarios y la
 // auditoría (/users).
 import type { ReactNode } from "react";
-import { BookUser, Crosshair, Layers, Settings, Users } from "lucide-react";
+import { BookUser, Crosshair, FolderOpen, Layers, Settings, Users } from "lucide-react";
 import {
   Link,
   Navigate,
@@ -24,6 +25,7 @@ import { DefaultPasswordWarning } from "@/features/auth/DefaultPasswordWarning";
 import { UserMenu } from "@/features/auth/UserMenu";
 import { UsersPage } from "@/features/auth/UsersPage";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
+import { CasesPage } from "@/features/cases/CasesPage";
 import { QuickAssetForm } from "@/features/assets/QuickAssetForm";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
 import { useClients } from "@/features/clients/useClients";
@@ -105,6 +107,9 @@ export default function App() {
         <WorkspaceTab to="/" icon={<Layers />} active={showClients}>
           Activos
         </WorkspaceTab>
+        <WorkspaceTab to="/cases" icon={<FolderOpen />} active={pathname === "/cases"}>
+          Casos
+        </WorkspaceTab>
         <WorkspaceTab to="/providers" icon={<BookUser />} active={pathname === "/providers"}>
           Proveedores
         </WorkspaceTab>
@@ -151,6 +156,7 @@ export default function App() {
             path="assets/:assetId"
             element={<AssetDetailPage clients={clients ?? []} onChange={() => void refresh()} />}
           />
+          <Route path="cases" element={<CasesPage clients={clients ?? []} />} />
           <Route path="providers" element={<ProvidersPage />} />
           <Route path="iocs" element={<IocsPage clients={clients ?? []} />} />
           <Route path="settings" element={<SettingsPage />} />

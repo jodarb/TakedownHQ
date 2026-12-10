@@ -17,6 +17,7 @@ import { cn, defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
 import { iocsApi } from "@/services/iocs";
+import { casesApi } from "@/services/cases";
 import { providersApi } from "@/services/providers";
 import { toolsApi } from "@/services/tools";
 import { vpsApi } from "@/services/vps";
@@ -27,12 +28,16 @@ import type {
   AssetStatus,
   AssetHistoryEntry,
 } from "@/types/assets";
+import type { TakedownCase } from "@/types/cases";
 import type { ClientRead } from "@/types/clients";
+import type { TakedownRoute } from "@/types/takedown";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
 import type { Ioc } from "@/types/iocs";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
 import { useAuth } from "../auth/authContext";
+import { CaseCard } from "../cases/CaseCard";
+import { RequestDialog } from "../cases/RequestDialog";
 import { AssetIocsCard } from "../iocs/AssetIocsCard";
 import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
 import { IocSuggestionsCard } from "../iocs/IocSuggestionsCard";
@@ -96,6 +101,26 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   // Sin permiso (lector), cliente, naturaleza, notas, fechas y estado solo se muestran.
   const { can, seesUnassigned } = useAuth();
   const canWrite = can("asset.write");
+  const egress = useContext(DirectEgressContext);
+  // Caso de takedown del activo (`null` = no tiene; `undefined` = cargando) y vía desde la que se
+  // está creando una solicitud.
+  const [takedownCase, setTakedownCase] = useState<TakedownCase | null | undefined>(undefined);
+  const [requestRoute, setRequestRoute] = useState<TakedownRoute | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    casesApi
+      .get(assetId)
+      .then((c) => {
+        if (!cancelled) setTakedownCase(c);
+      })
+      .catch(() => {
+        if (!cancelled) setTakedownCase(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId, version]);
 
   useEffect(() => {
     let cancelled = false;
@@ -698,12 +723,42 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             onAccepted={() => setIocsVersion((v) => v + 1)}
           />
 
+          {/* Caso de takedown: solicitudes a cada vía y su seguimiento */}
+          <CaseCard
+            assetId={asset.id}
+            takedownCase={takedownCase}
+            onChange={setTakedownCase}
+            onApplySuggestion={async (status) => {
+              const updated = await egress.changeStatus(asset, {
+                status,
+                note: "Sugerido por el caso: ya se ha enviado una solicitud",
+              });
+              if (updated) onUpdated(updated);
+            }}
+            canWrite={canWrite}
+            refreshKey={version}
+          />
+
           {/* Vías de takedown sugeridas a partir de los datos de las herramientas */}
           <TakedownRoutesCard
             assetId={asset.id}
             clientId={asset.client?.id ?? null}
             refreshKey={`${asset.updated_at}-${domainsVersion}`}
             toolNames={toolNames}
+            requests={takedownCase?.requests}
+            onCreateRequest={
+              canWrite && takedownCase?.status !== "closed" ? setRequestRoute : undefined
+            }
+          />
+          <RequestDialog
+            route={requestRoute}
+            assetId={asset.id}
+            assetValue={asset.value}
+            onOpenChange={(open) => !open && setRequestRoute(null)}
+            onCreated={(updated) => {
+              setTakedownCase(updated);
+              setRequestRoute(null);
+            }}
           />
 
           {/* Webs: hosts del dominio (herramienta «web») y rutas descubiertas («dirbuster»).

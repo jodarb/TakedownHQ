@@ -58,7 +58,14 @@ Tamaños: **S** = un día o menos, **M** = de 2 a 4 días, **L** = una semana o 
 
 Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las **solicitudes** enviadas a cada vía para retirar un activo.
 
-- [ ] **1a. Modelo y registro manual · M**
+- [x] **1a. Modelo y registro manual · M** · hecho el 2026-12-10
+  - **Cómo quedó** (detalle en CLAUDE.md → «Casos de takedown»):
+    - Un caso por activo, con `asset_id` único. Se cierra y se reabre en lugar de crear otro.
+    - La API va bajo `/assets/{id}/case`, más `GET /cases`, en vez de `/cases/{id}`, para que la visibilidad por cliente salga del activo.
+    - El permiso es `asset.write`.
+    - Solo se borran los borradores.
+    - En el cambio de estado en masa no se pregunta si cerrar los casos.
+  - **Diseño original:**
   - **Tabla `takedown_cases`:**
     - `asset_id`, con un solo caso abierto por activo;
     - estado (`open` | `closed`), motivo del cierre, notas;
@@ -163,7 +170,7 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
 | # | Punto | Tamaño | Estado |
 |---|---|---|---|
 | 1 | 0 · Detección de plataforma | S | ✅ 2026-12-10 (falta la 0.4, opcional) |
-| 2 | 1a–1d · Casos | L | — |
+| 2 | 1a–1d · Casos | L | 1a ✅ 2026-12-10; sigue 1b |
 | 3 | 2.1 · Reputación | M | — |
 | 4 | 2.2 · Acortadores | S | — |
 | 5 | 2.3 · Wayback Machine | S–M | — |
