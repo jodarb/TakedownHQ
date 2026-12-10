@@ -279,3 +279,30 @@ async def test_lista_de_casos(api, world):
         ]:
             res = await reader.get(f"/api/v1/cases?{query}")
             assert res.json()["total"] == expected, query
+
+
+async def test_leer_correo_enviado(api, world):
+    eml = (
+        b"From: ana@example.org\r\nTo: abuse@registrador.example\r\n"
+        b"Subject: Phishing en phish-a.example\r\nDate: Wed, 09 Dec 2026 10:15:00 +0000\r\n"
+        b"\r\nHola,\r\nOs pedimos la retirada.\r\n"
+    )
+    url = f"/api/v1/assets/{world['asset']}/case/parse-email"
+    async with login("ana") as c:
+        res = await c.post(url, files={"file": ("enviado.eml", eml, "message/rfc822")})
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["to"] == ["abuse@registrador.example"]
+        assert data["subject"] == "Phishing en phish-a.example"
+        assert data["date"].startswith("2026-12-09T10:15:00")
+        assert data["body"] == "Hola,\nOs pedimos la retirada."
+        bad = await c.post(url, files={"file": ("x.eml", b"nada", "message/rfc822")})
+        assert bad.status_code == 422
+        # Ni lo guarda ni abre el caso.
+        assert (await c.get(f"/api/v1/assets/{world['asset']}/case")).json() is None
+        other = f"/api/v1/assets/{world['other']}/case/parse-email"
+        res = await c.post(other, files={"file": ("enviado.eml", eml, "message/rfc822")})
+        assert res.status_code == 404
+    async with login("lector") as c:
+        res = await c.post(url, files={"file": ("enviado.eml", eml, "message/rfc822")})
+        assert res.status_code == 403

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   ChevronRight,
   FolderOpen,
@@ -30,7 +30,6 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, formatUtc, fromUtcInput } from "@/lib/utils";
-import { assetsApi } from "@/services/assets";
 import { casesApi } from "@/services/cases";
 import type { AssetStatus } from "@/types/assets";
 import type { RequestStatus, TakedownCase, TakedownRequest } from "@/types/cases";
@@ -38,6 +37,8 @@ import type { Evidence } from "@/types/evidence";
 
 import { ASSET_STATUS_META } from "../assets/assetStatuses";
 import { InlineNotes } from "../assets/InlineNotes";
+
+import { CaseEvidence } from "./CaseEvidence";
 import {
   CASE_STATUS_META,
   EVENT_KIND_LABELS,
@@ -54,13 +55,15 @@ interface CaseCardProps {
   /** Aplica la sugerencia de estado del caso («Solicitado») con el cambio de estado normal. */
   onApplySuggestion: (status: AssetStatus) => Promise<void>;
   canWrite: boolean;
-  /** Cambia cuando cambian las evidencias del activo. */
+  /** Cambia tras una ejecución de herramienta (puede haber guardado evidencias). */
   refreshKey: unknown;
+  toolNames: Record<string, string>;
 }
 
 /**
  * Caso de takedown del activo (uno por activo): sus solicitudes a cada vía, con su estado y su
- * cronología. Las solicitudes se crean desde «Vías de takedown»; aquí se siguen.
+ * cronología, y sus evidencias. Las solicitudes se crean desde «Vías de takedown»; aquí se siguen.
+ * Las evidencias se pueden anexar aunque el caso aún no esté abierto.
  */
 export function CaseCard({
   assetId,
@@ -69,18 +72,12 @@ export function CaseCard({
   onApplySuggestion,
   canWrite,
   refreshKey,
+  toolNames,
 }: CaseCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [evidence, setEvidence] = useState<Evidence[]>([]);
-
-  useEffect(() => {
-    assetsApi
-      .evidence(assetId)
-      .then(setEvidence)
-      .catch(() => setEvidence([]));
-  }, [assetId, refreshKey]);
 
   async function run(action: () => Promise<TakedownCase | null>) {
     setBusy(true);
@@ -194,6 +191,9 @@ export function CaseCard({
                 onChange(await casesApi.update(assetId, { notes }));
               }}
             />
+            <h4 className="text-xs font-medium text-muted-foreground">
+              Solicitudes{takedownCase.requests.length > 0 && ` (${takedownCase.requests.length})`}
+            </h4>
             {takedownCase.requests.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Sin solicitudes. Créalas desde cada vía en «Vías de takedown».
@@ -214,6 +214,17 @@ export function CaseCard({
             )}
           </>
         )}
+
+        {/* Evidencias del caso: siempre visibles (las herramientas las guardan aunque aún no haya
+            caso abierto). */}
+        <div className="border-t pt-3">
+          <CaseEvidence
+            assetId={assetId}
+            refreshKey={refreshKey}
+            toolNames={toolNames}
+            onItemsChange={setEvidence}
+          />
+        </div>
       </CardContent>
 
       <CloseCaseDialog

@@ -127,6 +127,7 @@ Un caso por activo (se cierra y se reabre, no se crea otro). El envío es manual
 | POST | `/assets/{id}/case` | Abre el caso (`{notes}`). 409 si ya tiene uno |
 | PATCH | `/assets/{id}/case` | Cerrar o reabrir (`status`), `notes`, `close_reason` |
 | POST | `/assets/{id}/case/requests` | Nueva solicitud a una vía, como `draft` o `sent`. Abre el caso si no hay; 409 si está cerrado; 422 si el proveedor o alguna evidencia no son válidos |
+| POST | `/assets/{id}/case/parse-email` | Lee un correo ya enviado (`.eml`, multipart `file`, máx. 25 MB) para rellenar una solicitud: `from_address`, `to`, `cc`, `subject`, `date` (UTC), `message_id`, `body` (texto; el HTML se pasa a texto) y `attachments` (nombre, tipo, tamaño y SHA-256). No guarda nada; 422 si no es un correo |
 | PATCH | `/assets/{id}/case/requests/{request_id}` | Canal, asunto, cuerpo, evidencias, referencia, estado (con `note` para el evento) y `sent_at` |
 | POST | `/assets/{id}/case/requests/{request_id}/events` | Respuesta del proveedor (`reply`) o nota (`note`), con fecha opcional |
 | DELETE | `/assets/{id}/case/requests/{request_id}` | Solo borradores (409 si no) |

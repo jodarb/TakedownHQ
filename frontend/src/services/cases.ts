@@ -1,5 +1,6 @@
 import type {
   CaseQuery,
+  ParsedEmail,
   RequestEventCreate,
   TakedownCase,
   TakedownCaseList,
@@ -42,6 +43,12 @@ export const casesApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  /** Lee un correo ya enviado (.eml) para rellenar una solicitud. No guarda nada. */
+  parseEmail: (assetId: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<ParsedEmail>(`/assets/${assetId}/case/parse-email`, { method: "POST", body });
+  },
   /** Solo borradores. */
   deleteRequest: (assetId: string, requestId: string) =>
     request<void>(`/assets/${assetId}/case/requests/${requestId}`, { method: "DELETE" }),

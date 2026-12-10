@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { ArrowRight, Loader2, Plus } from "lucide-react";
+import { CornerDownRight, Globe, Loader2, Plus } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,12 @@ import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
 
 /**
- * Dominios de una URL (su host y el dominio registrado) en «Detalles»: si ya son activos, enlace a
- * su detalle; si no, botón para darlos de alta con el mismo cliente. Una URL tiene muchos menos
- * datos que un dominio: registrar su dominio le da WHOIS, DNS, hosting y sus vías de takedown.
+ * Dominios de una URL en «Detalles», como un árbol: arriba el dominio registrado y, debajo, nivel a
+ * nivel, los subdominios hasta el host de la URL (los intermedios solo si ya son activos). Sin
+ * etiquetas: si ya son activos, el nombre enlaza a su detalle; si no, un botón «+» los da de alta
+ * con el mismo cliente. Una URL
+ * tiene muchos menos datos que un dominio: registrar su dominio le da WHOIS, DNS, hosting y sus
+ * vías de takedown.
  */
 export function UrlDomainField({
   assetId,
@@ -48,21 +51,34 @@ export function UrlDomainField({
   if (link.items.length === 0) {
     return <span className="text-muted-foreground">El host es una IP: no hay dominio</span>;
   }
+  // La API los da del host al dominio registrado: el árbol va al revés, del padre hacia abajo.
+  const tree = [...link.items].reverse();
   return (
-    <span className="grid gap-1.5">
-      {link.items.map((item) => (
-        <DomainRow
+    <ul className="grid gap-1.5" aria-label="Dominios de la URL, del dominio registrado al host">
+      {tree.map((item, depth) => (
+        <li
           key={item.value}
-          item={item}
-          url={url}
-          clientId={clientId}
-          onRegistered={() => {
-            setVersion((v) => v + 1);
-            onRegistered();
-          }}
-        />
+          className="flex min-w-0 items-start gap-1.5"
+          // Cada nivel, un poco más a la derecha que su padre.
+          style={{ paddingLeft: depth === 0 ? 0 : (depth - 1) * 20 + 4 }}
+        >
+          {depth === 0 ? (
+            <Globe className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <CornerDownRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+          )}
+          <DomainRow
+            item={item}
+            url={url}
+            clientId={clientId}
+            onRegistered={() => {
+              setVersion((v) => v + 1);
+              onRegistered();
+            }}
+          />
+        </li>
       ))}
-    </span>
+    </ul>
   );
 }
 
@@ -113,32 +129,31 @@ function DomainRow({
   }
 
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-mono text-xs break-all">{defang(item.value)}</span>
-      <span className="text-xs text-muted-foreground">
-        {item.registrable ? "dominio registrado" : "subdominio"}
-      </span>
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+      {/* Ya es activo: el nombre enlaza a su detalle. Si no, botón «+» para darlo de alta. */}
       {item.asset_id ? (
         <Link
           to={`/assets/${item.asset_id}`}
-          className="flex items-center gap-1 text-xs text-primary hover:underline"
+          className="font-mono text-xs break-all text-primary hover:underline"
+          title="Ya es un activo: ver su detalle"
         >
-          Ver activo <ArrowRight className="size-3" />
+          {defang(item.value)}
         </Link>
       ) : (
-        canWrite && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-1.5 text-[11px]"
-            onClick={() => void register()}
-            disabled={busy}
-            title="Registrar como activo de tipo dominio (con el mismo cliente que la URL)"
-          >
-            {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-            Activo
-          </Button>
-        )
+        <span className="font-mono text-xs break-all">{defang(item.value)}</span>
+      )}
+      {!item.asset_id && canWrite && (
+        <Button
+          size="icon"
+          variant="outline"
+          className="size-5 rounded-sm [&_svg]:size-3"
+          onClick={() => void register()}
+          disabled={busy}
+          title="Añadir como activo de tipo dominio (con el mismo cliente que la URL)"
+          aria-label={`Añadir ${defang(item.value)} como activo`}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+        </Button>
       )}
       {error && <span className="text-xs text-destructive">{error}</span>}
     </span>

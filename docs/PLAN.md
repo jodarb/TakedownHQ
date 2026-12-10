@@ -109,6 +109,7 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
   - **Formularios web:** abrir el formulario en una pestaña nueva con el texto listo para copiar.
   - **Evidencias:** botón para descargar las adjuntas.
   - **«Marcar como enviada»:** guarda la fecha y, si se da, la referencia del proveedor.
+  - **Adelantado (2026-12-10):** canal en un solo desplegable (automáticos de la vía / manuales) y lectura del correo ya enviado (`.eml`) para rellenar la solicitud (`POST /assets/{id}/case/parse-email`).
 - [ ] **1d. Seguimiento y tiempos de respuesta · M**
   - **Recordatorios:** una tarea de Beat marca «sin respuesta» las solicitudes enviadas sin actividad en N días, configurables en Configuración → General (7 por defecto). Se ven en la lista de casos y en la columna «Aviso» de la lista de activos.
   - **Tiempos por proveedor:** mediana del envío a la primera respuesta y del envío a «Retirado», con el número de solicitudes. Se muestran en la ficha del proveedor y junto a la vía en `TakedownRoutesCard`.

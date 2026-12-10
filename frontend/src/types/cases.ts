@@ -124,6 +124,27 @@ export interface TakedownRequestCreate {
   sent_at: string | null;
 }
 
+/** services/email_parse.py → ParsedAttachment */
+export interface ParsedAttachment {
+  filename: string | null;
+  content_type: string;
+  size: number;
+  sha256: string;
+}
+
+/** services/email_parse.py → ParsedEmail: un correo ya enviado (.eml) leído en el servidor. */
+export interface ParsedEmail {
+  from_address: string | null;
+  to: string[];
+  cc: string[];
+  subject: string | null;
+  /** ISO 8601 en UTC. */
+  date: string | null;
+  message_id: string | null;
+  body: string | null;
+  attachments: ParsedAttachment[];
+}
+
 /** schemas/takedown_case.py → TakedownRequestUpdate (solo los campos enviados). */
 export interface TakedownRequestUpdate {
   channel_kind?: ChannelKind;

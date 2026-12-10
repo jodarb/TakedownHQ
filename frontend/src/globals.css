@@ -156,3 +156,19 @@
   background-color: color-mix(in oklab, var(--tab-accent) 14%, transparent);
 }
 .workspace-tab[aria-current="page"] svg { color: var(--tab-accent); }
+
+/* Diagrama del ciclo de vida: estados que se pueden pulsar para pasar a ellos (AssetStatusDiagram).
+   El trazo y la opacidad van en línea, de ahí el !important. */
+.status-node-clickable > rect {
+  transition: stroke 120ms, stroke-width 120ms;
+}
+.status-node-clickable:hover,
+.status-node-clickable:focus-visible {
+  opacity: 1 !important;
+}
+.status-node-clickable:hover > rect,
+.status-node-clickable:focus-visible > rect {
+  stroke: var(--primary) !important;
+  stroke-width: 2.5px;
+  stroke-dasharray: none;
+}

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 
 import { formatUtc } from "@/lib/utils";
 import type { AssetStatus, AssetStatusChange } from "@/types/assets";
@@ -97,14 +97,20 @@ interface AssetStatusDiagramProps {
   status: AssetStatus;
   /** Historial del activo, del cambio más reciente al más antiguo. */
   changes: AssetStatusChange[];
+  /** Si se da, los estados (salvo el actual) se pueden pulsar para pasar a ellos. */
+  onSelect?: (status: AssetStatus) => void;
 }
 
 /**
  * Diagrama del ciclo de vida: resalta el estado actual y la transición por la que llegó;
- * atenúa los estados que el activo no ha recorrido.
+ * atenúa los estados que el activo no ha recorrido. Con `onSelect`, cada estado es un botón para
+ * pasar a él (el cambio lo confirma quien lo recibe).
  */
-export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps) {
+export function AssetStatusDiagram({ status, changes, onSelect }: AssetStatusDiagramProps) {
   const uid = useId().replace(/:/g, "");
+  // Estado bajo el cursor (o con el foco): se dibuja la flecha del cambio que haría el clic.
+  const [hovered, setHovered] = useState<AssetStatus | null>(null);
+  const target = onSelect && hovered && hovered !== status ? hovered : null;
   const last = changes[0];
   const color = ASSET_STATUS_META[status].color;
 
@@ -124,12 +130,21 @@ export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps)
       : edgePath(fromBox, box(status), { bend: jumpBend(fromBox, box(status)) })
     : undefined;
 
+  // Flecha del cambio propuesto (estado actual → estado bajo el cursor): por la transición
+  // habitual si la hay; si no, curva por encima de los nodos intermedios.
+  const targetEdge = target ? EDGES.find((e) => e.from === status && e.to === target) : undefined;
+  const targetPath = target
+    ? targetEdge
+      ? edgePath(box(status), box(target), { offset: targetEdge.offset })
+      : edgePath(box(status), box(target), { bend: jumpBend(box(status), box(target)) })
+    : undefined;
+
   return (
     <div className="grid gap-4">
       <svg
         viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
         className="mx-auto w-full max-w-3xl"
-        role="img"
+        role={onSelect ? "group" : "img"}
         aria-label={`Ciclo de vida del activo. Estado actual: ${ASSET_STATUS_META[status].label}`}
       >
         <defs>
@@ -154,6 +169,17 @@ export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps)
             orient="auto-start-reverse"
           >
             <path d="M0 0 L10 5 L0 10 z" style={{ fill: color }} />
+          </marker>
+          <marker
+            id={`${uid}-arrow-target`}
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M0 0 L10 5 L0 10 z" style={{ fill: "var(--primary)" }} />
           </marker>
         </defs>
 
@@ -181,12 +207,41 @@ export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps)
 
         {/* Última transición: halo + trazo animado en el color del estado actual */}
         {highlightPath && (
-          <g style={{ filter: `drop-shadow(0 0 4px ${color})` }}>
+          <g
+            style={{
+              filter: `drop-shadow(0 0 4px ${color})`,
+              // Mientras se propone otro cambio, la última transición pasa a segundo plano.
+              opacity: targetPath ? 0.3 : 1,
+              transition: "opacity 150ms",
+            }}
+          >
             <path d={highlightPath} style={{ stroke: mix(color, 35) }} strokeWidth={7} fill="none" strokeLinecap="round" />
             <path
               d={highlightPath}
               markerEnd={`url(#${uid}-arrow-active)`}
               style={{ stroke: color }}
+              strokeWidth={2.5}
+              strokeDasharray="10 10"
+              className="animate-flow"
+              fill="none"
+            />
+          </g>
+        )}
+
+        {/* Cambio propuesto: del estado actual al que está bajo el cursor */}
+        {targetPath && (
+          <g style={{ filter: "drop-shadow(0 0 4px var(--primary))" }} pointerEvents="none">
+            <path
+              d={targetPath}
+              style={{ stroke: mix("var(--primary)", 30) }}
+              strokeWidth={7}
+              fill="none"
+              strokeLinecap="round"
+            />
+            <path
+              d={targetPath}
+              markerEnd={`url(#${uid}-arrow-target)`}
+              style={{ stroke: "var(--primary)" }}
               strokeWidth={2.5}
               strokeDasharray="10 10"
               className="animate-flow"
@@ -201,9 +256,34 @@ export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps)
           const meta = ASSET_STATUS_META[s];
           const current = s === status;
           const seen = visited.has(s);
+          const clickable = !!onSelect && !current;
           return (
-            <g key={s} style={{ opacity: current || seen ? 1 : 0.4 }}>
-              <title>{`${meta.label}: ${meta.description}`}</title>
+            <g
+              key={s}
+              style={{ opacity: current || seen ? 1 : 0.4 }}
+              {...(clickable && {
+                role: "button",
+                tabIndex: 0,
+                "aria-label": `Pasar a ${meta.label}`,
+                className: "status-node-clickable cursor-pointer outline-none",
+                onClick: () => onSelect(s),
+                onMouseEnter: () => setHovered(s),
+                onMouseLeave: () => setHovered((h) => (h === s ? null : h)),
+                onFocus: () => setHovered(s),
+                onBlur: () => setHovered((h) => (h === s ? null : h)),
+                onKeyDown: (e: KeyboardEvent) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelect(s);
+                  }
+                },
+              })}
+            >
+              <title>
+                {clickable
+                  ? `${meta.label}: ${meta.description}. Pulsa para pasar a este estado`
+                  : `${meta.label}: ${meta.description}`}
+              </title>
               {current && (
                 <rect
                   x={x - 6}
@@ -251,6 +331,15 @@ export function AssetStatusDiagram({ status, changes }: AssetStatusDiagramProps)
         <span className="flex items-center gap-1.5">
           Estado actual <AssetStatusBadge status={status} />
         </span>
+        {onSelect && (
+          <span
+            className={`text-xs sm:order-last sm:ml-auto ${target ? "text-primary" : "text-muted-foreground"}`}
+          >
+            {target
+              ? `Pulsa para pasar a «${ASSET_STATUS_META[target].label}»`
+              : "Pulsa un estado para pasar a él"}
+          </span>
+        )}
         {last && last.to_status === status && (
           <span className="flex items-center gap-1.5 text-muted-foreground">
             {last.from_status ? (

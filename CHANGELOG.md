@@ -18,6 +18,7 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 - **Casos y solicitudes** (nuevo): cada activo puede tener un caso con sus solicitudes de retirada a cada vía (canal, texto, evidencias adjuntas, referencia del proveedor y estado: borrador, enviada, con acuse, resuelta, rechazada o sin respuesta) y la cronología de cada una (cambios de estado, respuestas y notas, con autor). El envío es manual: la app lo registra.
 - «Crear solicitud» en cada vía de takedown, que además muestra las solicitudes que ya tiene. Caja «Caso» en el detalle del activo y pestaña «Casos» con filtros.
+- Las evidencias pasan a la caja «Caso»: se anexan al caso (y se pueden subir aunque el caso aún no esté abierto), en lugar de tener una caja propia.
 - Al enviar la primera solicitud, el caso sugiere pasar el activo a «Solicitado». Al pasar el activo a Retirado o Descartado, se pregunta si cerrar también el caso.
 
 ### Herramientas
@@ -30,6 +31,11 @@ Cada versión indica en **Al actualizar** lo que haya que hacer a mano. El proce
 
 ### Interfaz
 
+- El estado se cambia en el diagrama del ciclo de vida: al pasar el cursor por un estado se ve con una flecha animada el cambio que se haría, y al pulsarlo se abre una ventana para añadir una nota y confirmar o cancelar. Desaparece la caja «Cambiar estado» y la cabecera del activo ocupa todo el ancho; el aviso de «¿Sigue en línea?» pasa a la caja del ciclo de vida. El historial de estados, más estrecho, va junto al ciclo de vida y con su mismo alto, y «Detalles» ocupa todo el ancho, en 2 columnas con título: «Dato del artefacto» a la izquierda y, a la derecha, «Dato del estado» (fechas) y «Dato del proveedor» (plataforma, registrador, registro del TLD y hosting).
+- Al crear una solicitud, el canal se elige en un solo desplegable: los automáticos (detectados en la vía) y los manuales (email, formulario, web o teléfono, escritos a mano).
+- «Email manual» admite arrastrar o adjuntar el correo ya enviado (`.eml`): rellena destinatarios, asunto, texto y fecha de envío, y marca las evidencias que iban adjuntas. El correo no se guarda.
+- En la auditoría, las acciones de casos y solicitudes tienen ya su nombre.
+- En las URLs, «Dominio» se muestra como un árbol: del dominio registrado hacia abajo, nivel a nivel, hasta el host de la URL, sin etiquetas: el nombre enlaza al activo si ya existe y, si no, un botón «+» lo da de alta.
 - Nueva estética, común a todos los proyectos (la de IntelChecker): paleta pizarra azulada con primario azul, nombre «TAKEDOWNHQ» a dos tonos con el lema, Configuración y Usuarios a la derecha de la cabecera y Activos, Proveedores e IOCs como pestañas debajo. La fuente de la interfaz pasa a ser la del sistema.
 
 ## [1.0.0] - Sin publicar

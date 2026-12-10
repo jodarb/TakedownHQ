@@ -1,18 +1,10 @@
-import { useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Building2, Fingerprint, Loader2 } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
 import { SearchableSelect } from "@/components/common/SearchableSelect";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn, defang, formatUtc } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
@@ -51,7 +43,8 @@ import type { VpsStatus } from "../tools/vpsStatus";
 import { AssetHistory } from "./AssetHistory";
 import { AssetStatusBadge } from "./AssetStatusBadge";
 import { AssetStatusDiagram } from "./AssetStatusDiagram";
-import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
+import { StatusChangeDialog, STATUS_NOTE_MAX } from "./StatusChangeDialog";
+import { ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { InlineDateTime } from "./InlineDateTime";
 import { LivenessField } from "./liveness";
@@ -60,7 +53,6 @@ import { RedirectChain } from "./RedirectChain";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
 import { DownloadField } from "./DownloadField";
-import { EvidenceCard } from "./EvidenceCard";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
@@ -71,8 +63,6 @@ import { backSearch } from "./useAssetFilters";
 
 /** Valor de los desplegables para «sin cliente» / «sin determinar». */
 const NONE = "none";
-/** Máximo de la nota de un cambio de estado (STATUS_NOTE_MAX en backend/app/schemas/asset.py). */
-const STATUS_NOTE_MAX = 500;
 
 interface AssetDetailPageProps {
   clients: ClientRead[];
@@ -106,6 +96,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   // está creando una solicitud.
   const [takedownCase, setTakedownCase] = useState<TakedownCase | null | undefined>(undefined);
   const [requestRoute, setRequestRoute] = useState<TakedownRoute | null>(null);
+  // Estado elegido en el diagrama del ciclo de vida, pendiente de confirmar.
+  const [statusTarget, setStatusTarget] = useState<AssetStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,9 +325,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
         <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-6">
           {backLink}
 
-          {/* 1. Identificación del activo + cambio de estado */}
-          {/* Sin items-start: la tarjeta de estado se estira al alto de la cabecera. */}
-          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+          {/* 1. Identificación del activo, a todo el ancho. El estado se cambia en el diagrama del
+              ciclo de vida. */}
+          <div className="grid gap-4">
             <header className="grid min-w-0 content-center gap-4 py-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <span
@@ -413,288 +405,39 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                 />
               </div>
             </header>
+          </div>
 
-            {/* Caja de acción: fondo con el tono primario para distinguirla de las informativas. */}
-            <Card className="justify-center gap-3 border-primary/15 bg-primary/5 py-4">
+          {/* 2. Ciclo de vida, con el historial de estados a la derecha (más estrecho y del mismo
+              alto: en escritorio ocupa el alto del ciclo de vida y hace scroll por dentro). */}
+          <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+            {/* Ciclo de vida: también es donde se cambia el estado (pulsando un estado), con la
+                sugerencia de «¿Sigue en línea?» encima. */}
+            <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Cambiar estado</CardTitle>
+                <CardTitle className="text-sm">Ciclo de vida</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-3">
+              <CardContent className="grid gap-4">
                 {asset.status_suggestion && (
                   <StatusSuggestion asset={asset} onChanged={onUpdated} readOnly={!canWrite} />
                 )}
-                {canWrite ? (
-                  <StatusChangeForm key={asset.status} asset={asset} onChanged={onUpdated} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Tu rol (lector) no puede cambiar el estado.
-                  </p>
-                )}
+                <AssetStatusDiagram
+                  status={asset.status}
+                  changes={changes.filter((c) => c.field === "status")}
+                  onSelect={canWrite ? setStatusTarget : undefined}
+                />
+                <StatusChangeDialog
+                  asset={asset}
+                  to={statusTarget}
+                  onOpenChange={(open) => !open && setStatusTarget(null)}
+                  onChanged={(updated) => {
+                    setStatusTarget(null);
+                    onUpdated(updated);
+                  }}
+                />
               </CardContent>
             </Card>
-          </div>
-
-          {/* 2. Ciclo de vida + detalles, con el historial de estados a la derecha */}
-          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-            <div className="grid min-w-0 content-start gap-4">
-              {/* Ciclo de vida justo debajo de «Cambiar estado»: se ve al decidir el cambio. */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Ciclo de vida</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <AssetStatusDiagram
-                    status={asset.status}
-                    changes={changes.filter((c) => c.field === "status")}
-                  />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Detalles</CardTitle>
-                </CardHeader>
-                {/* Dos columnas solo si la caja es ancha (container query), si no apiladas. */}
-                <CardContent className="@container">
-                  <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
-                    <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
-                      <Field label="Tipo">{meta.label}</Field>
-                      <Field label="Valor">
-                        <span className="font-mono text-sm break-all">{shown}</span>
-                      </Field>
-                      {asset.type === "url" && (
-                        <Field label="Dominio">
-                          <UrlDomainField
-                            assetId={asset.id}
-                            url={asset.value}
-                            clientId={asset.client?.id ?? null}
-                            onRegistered={() => setDomainsVersion((v) => v + 1)}
-                          />
-                        </Field>
-                      )}
-                      <Field label="En línea">
-                        <span className="flex flex-wrap items-start gap-2">
-                          <LivenessField asset={asset} />
-                          <ToolMarker
-                            field="liveness_state"
-                            current={asset.liveness_state}
-                            changes={propertyChanges}
-                            toolNames={toolNames}
-                          />
-                        </span>
-                      </Field>
-                      {domainLike && (
-                        <>
-                          <Field label="IPv4">
-                            <ResolvedIps
-                              records={asset.dns_records}
-                              rtype="A"
-                              marker={
-                                <ToolMarker
-                                  field="dns_records.A"
-                                  changes={propertyChanges}
-                                  toolNames={toolNames}
-                                />
-                              }
-                            />
-                          </Field>
-                          <Field label="IPv6">
-                            <ResolvedIps
-                              records={asset.dns_records}
-                              rtype="AAAA"
-                              marker={
-                                <ToolMarker
-                                  field="dns_records.AAAA"
-                                  changes={propertyChanges}
-                                  toolNames={toolNames}
-                                />
-                              }
-                            />
-                          </Field>
-                          {isUrl && (
-                            <Field label="Redirección">
-                              <Redirection
-                                capture={ownCapture}
-                                loading={webHosts === null && !webHostsError}
-                              />
-                            </Field>
-                          )}
-                          {/* En URLs, «URL final» solo si redirige (si no, es la propia URL). */}
-                          {(!isUrl || redirected) && (
-                            <Field label={isUrl ? "URL final" : "URL raíz"}>
-                              <RootUrl
-                                host={ownHost}
-                                isUrl={isUrl}
-                                hosts={webHosts ?? (webHostsError ? [] : null)}
-                              />
-                            </Field>
-                          )}
-                        </>
-                      )}
-                      {isUrl && (
-                        <Field label="Plataforma">
-                          <span className="flex flex-wrap items-center gap-2">
-                            {asset.platform ?? <Empty />}
-                            <ToolMarker
-                              field="platform"
-                              current={asset.platform}
-                              changes={propertyChanges}
-                              toolNames={toolNames}
-                            />
-                          </span>
-                        </Field>
-                      )}
-                      {domainLike ? (
-                        <Field label="Registrador">
-                          <span className="grid gap-0.5">
-                            <span className="flex flex-wrap items-center gap-2">
-                              {asset.registrar ?? <Empty />}
-                              {asset.registrar_iana_id && (
-                                <span className="text-xs text-muted-foreground">
-                                  IANA {asset.registrar_iana_id}
-                                </span>
-                              )}
-                              <ToolMarker
-                                field="registrar"
-                                current={asset.registrar}
-                                changes={propertyChanges}
-                                toolNames={toolNames}
-                              />
-                            </span>
-                            {(asset.registrar_abuse_email ?? asset.registrar_abuse_phone) && (
-                              <span className="font-mono text-xs text-muted-foreground">
-                                abuse:{" "}
-                                {[asset.registrar_abuse_email, asset.registrar_abuse_phone]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </span>
-                            )}
-                          </span>
-                        </Field>
-                      ) : (
-                        <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
-                      )}
-                      {domainLike && (
-                        <Field label="Registro del TLD">
-                          <span className="flex flex-wrap items-center gap-2">
-                            {asset.registry_name ?? <Empty />}
-                            <ToolMarker
-                              field="registry_name"
-                              current={asset.registry_name}
-                              changes={propertyChanges}
-                              toolNames={toolNames}
-                            />
-                          </span>
-                        </Field>
-                      )}
-                      {(domainLike || asset.type === "ip") && (
-                        <Field label="Hosting">
-                          <HostingField
-                            hosting={asset.hosting}
-                            providerByAsn={providerByAsn}
-                            marker={
-                              <ToolMarker
-                                field="hosting"
-                                changes={propertyChanges}
-                                toolNames={toolNames}
-                              />
-                            }
-                          />
-                        </Field>
-                      )}
-                      {domainLike && (
-                        <Field label="Registros DNS">
-                          <DnsRecordsField
-                            records={asset.dns_records}
-                            marker={
-                              <ToolMarker
-                                field="dns_records"
-                                changes={propertyChanges}
-                                toolNames={toolNames}
-                              />
-                            }
-                          />
-                        </Field>
-                      )}
-                      {domainLike && (
-                        <Field label={isUrl ? "Subdominios del dominio" : "Subdominios"}>
-                          <SubdomainsField
-                            assetId={asset.id}
-                            count={asset.subdomain_count}
-                            marker={
-                              <ToolMarker
-                                field="subdomain_count"
-                                current={
-                                  asset.subdomain_count === null
-                                    ? null
-                                    : String(asset.subdomain_count)
-                                }
-                                changes={propertyChanges}
-                                toolNames={toolNames}
-                              />
-                            }
-                          />
-                        </Field>
-                      )}
-                      {isUrl && (
-                        <Field label="Indicios de phishing">
-                          <PhishingCount hosts={webHosts} single />
-                        </Field>
-                      )}
-                      {isUrl && (
-                        <Field label="Contenido descargable">
-                          <DownloadField assetId={asset.id} refreshKey={version} />
-                        </Field>
-                      )}
-                      {asset.type === "domain" && (
-                        <>
-                          <Field label="Webs">
-                            <WebCount hosts={webHosts} count={countWebs(webHosts, false)} />
-                          </Field>
-                          <Field label="Webs con código válido">
-                            <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
-                          </Field>
-                          <Field label="Webs con indicios de phishing">
-                            <PhishingCount hosts={webHosts} />
-                          </Field>
-                        </>
-                      )}
-                    </dl>
-                    <dl className="grid content-start gap-x-6 gap-y-3 border-t pt-5 sm:grid-cols-[150px_1fr] @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-10">
-                      <DateField label="Registro (UTC)" iso={asset.created_at} />
-                      <Field label="Detección (UTC)">
-                        <InlineDateTime
-                          iso={asset.detected_at}
-                          onSave={(detected_at) => patchAsset({ detected_at })}
-                          ariaLabel="Editar fecha de detección"
-                          readOnly={!canWrite}
-                        />
-                      </Field>
-                      {domainLike && (
-                        <DateField
-                          label="Creación WHOIS (UTC)"
-                          iso={asset.whois_created_at}
-                          marker={
-                            <ToolMarker
-                              field="whois_created_at"
-                              current={asset.whois_created_at}
-                              changes={propertyChanges}
-                              toolNames={toolNames}
-                            />
-                          }
-                        />
-                      )}
-                      <DateField label="Última modificación (UTC)" iso={asset.updated_at} />
-                    </dl>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* En escritorio ocupa el alto de «Ciclo de vida» + «Detalles» y, si no cabe, hace
-                scroll por dentro. */}
             <div className="relative min-h-0">
-              <Card className="max-h-[28rem] lg:absolute lg:inset-0 lg:max-h-none">
+              <Card className="max-h-[28rem] gap-3 lg:absolute lg:inset-0 lg:max-h-none">
                 <CardHeader>
                   <CardTitle className="text-sm">Historial de estados</CardTitle>
                 </CardHeader>
@@ -705,8 +448,279 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             </div>
           </div>
 
-          {/* Evidencias subidas por el analista (ficheros con título y nota) */}
-          <EvidenceCard assetId={asset.id} refreshKey={version} toolNames={toolNames} />
+          {/* 3. Detalles, a todo el ancho */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Detalles</CardTitle>
+            </CardHeader>
+            {/* Dos columnas solo si la caja es ancha (container query), si no apiladas. */}
+            <CardContent className="@container">
+              <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
+                <section className="min-w-0">
+                  <h3 className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    Dato del artefacto
+                  </h3>
+                  <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
+                    <Field label="Tipo">{meta.label}</Field>
+                    <Field label="Valor">
+                      <span className="font-mono text-sm break-all">{shown}</span>
+                    </Field>
+                    {asset.type === "url" && (
+                      <Field label="Dominio">
+                        <UrlDomainField
+                          assetId={asset.id}
+                          url={asset.value}
+                          clientId={asset.client?.id ?? null}
+                          onRegistered={() => setDomainsVersion((v) => v + 1)}
+                        />
+                      </Field>
+                    )}
+                    <Field label="En línea">
+                      <span className="flex flex-wrap items-start gap-2">
+                        <LivenessField asset={asset} />
+                        <ToolMarker
+                          field="liveness_state"
+                          current={asset.liveness_state}
+                          changes={propertyChanges}
+                          toolNames={toolNames}
+                        />
+                      </span>
+                    </Field>
+                    {domainLike && (
+                      <>
+                        <Field label="IPv4">
+                          <ResolvedIps
+                            records={asset.dns_records}
+                            rtype="A"
+                            marker={
+                              <ToolMarker
+                                field="dns_records.A"
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            }
+                          />
+                        </Field>
+                        <Field label="IPv6">
+                          <ResolvedIps
+                            records={asset.dns_records}
+                            rtype="AAAA"
+                            marker={
+                              <ToolMarker
+                                field="dns_records.AAAA"
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            }
+                          />
+                        </Field>
+                        {isUrl && (
+                          <Field label="Redirección">
+                            <Redirection
+                              capture={ownCapture}
+                              loading={webHosts === null && !webHostsError}
+                            />
+                          </Field>
+                        )}
+                        {/* En URLs, «URL final» solo si redirige (si no, es la propia URL). */}
+                        {(!isUrl || redirected) && (
+                          <Field label={isUrl ? "URL final" : "URL raíz"}>
+                            <RootUrl
+                              host={ownHost}
+                              isUrl={isUrl}
+                              hosts={webHosts ?? (webHostsError ? [] : null)}
+                            />
+                          </Field>
+                        )}
+                      </>
+                    )}
+                    {domainLike && (
+                      <Field label="Registros DNS">
+                        <DnsRecordsField
+                          records={asset.dns_records}
+                          marker={
+                            <ToolMarker
+                              field="dns_records"
+                              changes={propertyChanges}
+                              toolNames={toolNames}
+                            />
+                          }
+                        />
+                      </Field>
+                    )}
+                    {domainLike && (
+                      <Field label={isUrl ? "Subdominios del dominio" : "Subdominios"}>
+                        <SubdomainsField
+                          assetId={asset.id}
+                          count={asset.subdomain_count}
+                          marker={
+                            <ToolMarker
+                              field="subdomain_count"
+                              current={
+                                asset.subdomain_count === null
+                                  ? null
+                                  : String(asset.subdomain_count)
+                              }
+                              changes={propertyChanges}
+                              toolNames={toolNames}
+                            />
+                          }
+                        />
+                      </Field>
+                    )}
+                    {isUrl && (
+                      <Field label="Indicios de phishing">
+                        <PhishingCount hosts={webHosts} single />
+                      </Field>
+                    )}
+                    {isUrl && (
+                      <Field label="Contenido descargable">
+                        <DownloadField assetId={asset.id} refreshKey={version} />
+                      </Field>
+                    )}
+                    {asset.type === "domain" && (
+                      <>
+                        <Field label="Webs">
+                          <WebCount hosts={webHosts} count={countWebs(webHosts, false)} />
+                        </Field>
+                        <Field label="Webs con código válido">
+                          <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
+                        </Field>
+                        <Field label="Webs con indicios de phishing">
+                          <PhishingCount hosts={webHosts} />
+                        </Field>
+                      </>
+                    )}
+                  </dl>
+                </section>
+                <section className="min-w-0 border-t pt-5 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-10">
+                  <h3 className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    Dato del estado
+                  </h3>
+                  <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
+                    <DateField label="Registro (UTC)" iso={asset.created_at} />
+                    <Field label="Detección (UTC)">
+                      <InlineDateTime
+                        iso={asset.detected_at}
+                        onSave={(detected_at) => patchAsset({ detected_at })}
+                        ariaLabel="Editar fecha de detección"
+                        readOnly={!canWrite}
+                      />
+                    </Field>
+                    {domainLike && (
+                      <DateField
+                        label="Creación WHOIS (UTC)"
+                        iso={asset.whois_created_at}
+                        marker={
+                          <ToolMarker
+                            field="whois_created_at"
+                            current={asset.whois_created_at}
+                            changes={propertyChanges}
+                            toolNames={toolNames}
+                          />
+                        }
+                      />
+                    )}
+                    <DateField label="Última modificación (UTC)" iso={asset.updated_at} />
+                  </dl>
+                  {/* Quién está detrás del activo: lo que usan las vías de takedown. */}
+                  <h3 className="mt-5 mb-3 border-t pt-5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    Dato del proveedor
+                  </h3>
+                  <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
+                    {isUrl && (
+                      <Field label="Plataforma">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {asset.platform ?? <Empty />}
+                          <ToolMarker
+                            field="platform"
+                            current={asset.platform}
+                            changes={propertyChanges}
+                            toolNames={toolNames}
+                          />
+                        </span>
+                      </Field>
+                    )}
+                    {domainLike ? (
+                      <Field label="Registrador">
+                        <span className="grid gap-0.5">
+                          <span className="flex flex-wrap items-center gap-2">
+                            {asset.registrar ?? <Empty />}
+                            {asset.registrar_iana_id && (
+                              <span className="text-xs text-muted-foreground">
+                                IANA {asset.registrar_iana_id}
+                              </span>
+                            )}
+                            <ToolMarker
+                              field="registrar"
+                              current={asset.registrar}
+                              changes={propertyChanges}
+                              toolNames={toolNames}
+                            />
+                          </span>
+                          {(asset.registrar_abuse_email ?? asset.registrar_abuse_phone) && (
+                            <span className="font-mono text-xs text-muted-foreground">
+                              abuse:{" "}
+                              {[asset.registrar_abuse_email, asset.registrar_abuse_phone]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          )}
+                        </span>
+                      </Field>
+                    ) : (
+                      <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
+                    )}
+                    {domainLike && (
+                      <Field label="Registro del TLD">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {asset.registry_name ?? <Empty />}
+                          <ToolMarker
+                            field="registry_name"
+                            current={asset.registry_name}
+                            changes={propertyChanges}
+                            toolNames={toolNames}
+                          />
+                        </span>
+                      </Field>
+                    )}
+                    {(domainLike || asset.type === "ip") && (
+                      <Field label="Hosting">
+                        <HostingField
+                          hosting={asset.hosting}
+                          providerByAsn={providerByAsn}
+                          marker={
+                            <ToolMarker
+                              field="hosting"
+                              changes={propertyChanges}
+                              toolNames={toolNames}
+                            />
+                          }
+                        />
+                      </Field>
+                    )}
+                  </dl>
+                </section>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Caso de takedown: solicitudes a cada vía, su seguimiento y las evidencias */}
+          <CaseCard
+            assetId={asset.id}
+            takedownCase={takedownCase}
+            onChange={setTakedownCase}
+            onApplySuggestion={async (status) => {
+              const updated = await egress.changeStatus(asset, {
+                status,
+                note: "Sugerido por el caso: ya se ha enviado una solicitud",
+              });
+              if (updated) onUpdated(updated);
+            }}
+            canWrite={canWrite}
+            refreshKey={version}
+            toolNames={toolNames}
+          />
 
           {/* IOCs marcados en el activo */}
           <AssetIocsCard
@@ -721,22 +735,6 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             reloadKey={`${version}-${iocsVersion}`}
             toolNames={toolNames}
             onAccepted={() => setIocsVersion((v) => v + 1)}
-          />
-
-          {/* Caso de takedown: solicitudes a cada vía y su seguimiento */}
-          <CaseCard
-            assetId={asset.id}
-            takedownCase={takedownCase}
-            onChange={setTakedownCase}
-            onApplySuggestion={async (status) => {
-              const updated = await egress.changeStatus(asset, {
-                status,
-                note: "Sugerido por el caso: ya se ha enviado una solicitud",
-              });
-              if (updated) onUpdated(updated);
-            }}
-            canWrite={canWrite}
-            refreshKey={version}
           />
 
           {/* Vías de takedown sugeridas a partir de los datos de las herramientas */}
@@ -907,84 +905,6 @@ function StatusSuggestion({
         </Button>
       )}
     </div>
-  );
-}
-
-function StatusChangeForm({
-  asset,
-  onChanged,
-}: {
-  asset: AssetRead;
-  onChanged: (updated: AssetRead) => void;
-}) {
-  const [status, setStatus] = useState<AssetStatus | null>(null);
-  const [note, setNote] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const egress = useContext(DirectEgressContext);
-
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!status) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      // Pregunta antes si el nuevo estado lanzaría herramientas por la IP del servidor.
-      const updated = await egress.changeStatus(asset, { status, note: note.trim() || null });
-      if (!updated) {
-        setSubmitting(false);
-        return;
-      }
-      onChanged(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <form onSubmit={onSubmit} className="grid gap-2.5">
-      <div className="flex gap-2">
-        <Select value={status ?? ""} onValueChange={(v) => setStatus(v as AssetStatus)}>
-          <SelectTrigger
-            className="min-w-0 flex-1 bg-paper text-paper-foreground hover:bg-paper/90 data-[placeholder]:text-paper-foreground/55 dark:bg-paper dark:hover:bg-paper/90 [&_svg:not([class*='text-'])]:text-paper-foreground/55"
-            aria-label="Nuevo estado"
-          >
-            {/* Solo el nombre: la descripción, que alarga el selector, queda en la lista. */}
-            <SelectValue placeholder="Nuevo estado…">
-              {status ? ASSET_STATUS_META[status].label : undefined}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {ASSET_STATUSES.filter((s) => s !== asset.status).map((s) => (
-              <SelectItem key={s} value={s} description={ASSET_STATUS_META[s].description}>
-                {ASSET_STATUS_META[s].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button type="submit" disabled={!status || submitting}>
-          {submitting && <Loader2 className="animate-spin" />}
-          Cambiar
-        </Button>
-      </div>
-      <Input
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        maxLength={STATUS_NOTE_MAX}
-        placeholder={`Nota (opcional, máx ${STATUS_NOTE_MAX}), p. ej. ticket #1234`}
-        aria-label="Nota del cambio de estado (opcional)"
-        className="border-note-border bg-note text-note-foreground shadow-sm placeholder:text-note-foreground/55 dark:bg-note"
-      />
-      <p
-        className={`-mt-1 text-right font-mono text-xs ${
-          note.length >= STATUS_NOTE_MAX ? "text-warning" : "text-muted-foreground"
-        }`}
-      >
-        {note.length} / {STATUS_NOTE_MAX}
-      </p>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </form>
   );
 }
 

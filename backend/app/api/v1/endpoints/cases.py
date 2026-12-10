@@ -9,7 +9,7 @@ activo, como su estado)."""
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import client_scope, require
@@ -29,6 +29,7 @@ from app.schemas.takedown_case import (
     TakedownRequestUpdate,
 )
 from app.services import asset_service, case_service
+from app.services.email_parse import EMAIL_MAX_BYTES, EmailParseError, ParsedEmail, parse_email
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
@@ -151,6 +152,29 @@ async def create_case_request(
     except _HANDLED as e:
         raise _errors(e) from e
     return case_service.to_read(case, asset)
+
+
+@asset_router.post(
+    "/{asset_id}/case/parse-email", response_model=ParsedEmail, dependencies=[CAN_WRITE]
+)
+async def parse_case_email(
+    asset_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+) -> ParsedEmail:
+    """Lee un correo ya enviado (.eml) para rellenar una solicitud: destinatarios, asunto, fecha,
+    texto y el SHA-256 de cada adjunto. No guarda nada."""
+    await _asset(asset_id, db)
+    raw = await file.read(EMAIL_MAX_BYTES + 1)
+    if len(raw) > EMAIL_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"El correo supera {EMAIL_MAX_BYTES // (1024 * 1024)} MB",
+        )
+    try:
+        return parse_email(raw)
+    except EmailParseError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
 
 
 @asset_router.patch("/{asset_id}/case/requests/{request_id}", response_model=TakedownCaseRead)

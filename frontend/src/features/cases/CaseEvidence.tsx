@@ -2,9 +2,7 @@ import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } fr
 import { Download, FileText, Loader2, Upload, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,19 +22,24 @@ const FIELD =
   "border-zinc-300 bg-white text-zinc-900 shadow-sm placeholder:text-zinc-400 placeholder:italic dark:border-zinc-300 dark:bg-white dark:text-zinc-900";
 
 /**
- * Evidencias del activo: subida de un fichero con título y nota, y debajo el listado de lo
- * subido (de lo más reciente a lo más antiguo) con scroll propio. Incluye los ficheros que guardan
- * las herramientas (p. ej. «Contenido descargable»), marcados con la herramienta.
+ * Evidencias del caso, dentro de la caja «Caso» (CaseCard): subida de un fichero con título y nota,
+ * y debajo el listado de lo subido (de lo más reciente a lo más antiguo) con scroll propio. Incluye
+ * los ficheros que guardan las herramientas (p. ej. «Contenido descargable»), marcados con la
+ * herramienta. Se guardan por activo (`/assets/{id}/evidence`): con un caso por activo, son las del
+ * caso, y existen aunque el caso aún no se haya abierto.
  */
-export function EvidenceCard({
+export function CaseEvidence({
   assetId,
   refreshKey,
   toolNames,
+  onItemsChange,
 }: {
   assetId: string;
   /** Cambia tras una ejecución de herramienta (puede haber guardado evidencias). */
   refreshKey?: unknown;
   toolNames: Record<string, string>;
+  /** Evidencias cargadas (para adjuntarlas a las solicitudes del caso). */
+  onItemsChange?: (items: Evidence[]) => void;
 }) {
   const id = useId();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -92,6 +95,10 @@ export function EvidenceCard({
     };
   }, [assetId, refreshKey]);
 
+  useEffect(() => {
+    if (items) onItemsChange?.(items);
+  }, [items, onItemsChange]);
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!file || !title.trim()) return;
@@ -117,13 +124,10 @@ export function EvidenceCard({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">
-          Evidencias{items && items.length > 0 ? ` (${items.length})` : ""}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+    <section className="grid gap-3">
+      <h4 className="text-xs font-medium text-muted-foreground">
+        Evidencias{items && items.length > 0 ? ` (${items.length})` : ""}
+      </h4>
         {/* Se puede soltar el fichero en cualquier punto del formulario, no solo en su campo: así
             el navegador no abre por error un fichero que caiga fuera (puede ser malicioso). Sin
             permiso para editar el activo (lector), no hay formulario. */}
@@ -243,8 +247,7 @@ export function EvidenceCard({
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+    </section>
   );
 }
 

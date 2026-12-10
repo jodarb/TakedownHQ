@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { Loader2, MailOpen, Paperclip } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,15 +16,17 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { defang, formatBytes } from "@/lib/utils";
+import { cn, defang, formatBytes, formatUtc } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { casesApi } from "@/services/cases";
-import type { TakedownCase } from "@/types/cases";
+import type { ParsedEmail, TakedownCase } from "@/types/cases";
 import type { Evidence } from "@/types/evidence";
 import type { ChannelKind, TakedownRoute } from "@/types/takedown";
 
@@ -36,7 +38,19 @@ const CHANNEL_LABELS: Record<ChannelKind, string> = {
   web: "Web",
   phone: "Teléfono",
 };
-const OTHER = "other";
+const CHANNEL_KINDS = Object.keys(CHANNEL_LABELS) as ChannelKind[];
+const MANUAL_PLACEHOLDERS: Record<ChannelKind, string> = {
+  email: "abuse@proveedor.example (varios, separados por comas)",
+  form: "https://proveedor.example/abuse",
+  web: "https://proveedor.example",
+  phone: "+34 900 000 000",
+};
+
+/**
+ * Valor del desplegable de canal: `auto:<n>` es el canal n de la vía (detectado por las
+ * herramientas o del catálogo); `manual:<tipo>` es uno que escribe el analista.
+ */
+type ChannelChoice = `auto:${number}` | `manual:${ChannelKind}`;
 
 interface RequestDialogProps {
   /** Vía desde la que se crea la solicitud; `null` = cerrado. */
@@ -92,9 +106,12 @@ function RequestForm({
   const channels = route.channels
     .filter((c) => !c.informational)
     .sort((a, b) => Number(b.preferred) - Number(a.preferred));
-  const [channel, setChannel] = useState(channels.length > 0 ? "0" : OTHER);
-  const [otherKind, setOtherKind] = useState<ChannelKind>("email");
-  const [otherValue, setOtherValue] = useState("");
+  const [channel, setChannel] = useState<ChannelChoice>(
+    channels.length > 0 ? "auto:0" : "manual:email",
+  );
+  const [manualValue, setManualValue] = useState("");
+  // Fecha de envío leída del correo adjuntado (ISO, UTC); si no, «ahora» al marcarla enviada.
+  const [sentAt, setSentAt] = useState<string | null>(null);
   const [subject, setSubject] = useState(`Solicitud de retirada: ${defang(assetValue)}`);
   const [body, setBody] = useState("");
   const [reference, setReference] = useState("");
@@ -110,9 +127,21 @@ function RequestForm({
       .catch(() => setEvidence([]));
   }, [assetId]);
 
-  const picked = channel === OTHER ? null : channels[Number(channel)];
-  const channelKind = picked?.kind ?? otherKind;
-  const channelValue = (picked?.value ?? otherValue).trim();
+  const [mode, rawKey] = channel.split(":") as ["auto" | "manual", string];
+  const picked = mode === "auto" ? channels[Number(rawKey)] : null;
+  const channelKind = picked?.kind ?? (rawKey as ChannelKind);
+  const channelValue = (picked?.value ?? manualValue).trim();
+
+  function onEmailParsed(parsed: ParsedEmail) {
+    if (parsed.to.length > 0) setManualValue(parsed.to.join(", ").slice(0, 2000));
+    if (parsed.subject) setSubject(parsed.subject);
+    if (parsed.body) setBody(parsed.body);
+    setSentAt(parsed.date);
+    // Los adjuntos del correo que ya son evidencias del activo (mismo SHA-256) se marcan.
+    const hashes = new Set(parsed.attachments.map((a) => a.sha256));
+    const known = (evidence ?? []).filter((ev) => hashes.has(ev.sha256)).map((ev) => ev.id);
+    if (known.length > 0) setAttached((prev) => new Set([...prev, ...known]));
+  }
 
   async function submit(status: "draft" | "sent") {
     if (!channelValue) {
@@ -134,7 +163,7 @@ function RequestForm({
         evidence_ids: [...attached],
         reference: reference.trim() || null,
         status,
-        sent_at: null,
+        sent_at: status === "sent" && mode === "manual" ? sentAt : null,
       });
       onCreated(updated);
     } catch (err) {
@@ -156,48 +185,60 @@ function RequestForm({
         <DialogDescription>
           {ROUTE_KIND_LABELS[route.kind]}
           {route.provider && <> · {route.provider}</>}. La app no envía nada: prepara la solicitud,
-          envíala por el canal elegido y márcala como enviada.
+          envíala por el canal elegido y márcala como enviada. Si ya la enviaste por correo, elige
+          «Email manual» y arrastra el correo para rellenarla.
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-channel`}>Canal</Label>
-        <Select value={channel} onValueChange={setChannel}>
+        <Select
+          value={channel}
+          onValueChange={(v) => {
+            setChannel(v as ChannelChoice);
+            setSentAt(null);
+          }}
+        >
           <SelectTrigger id={`${id}-channel`}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {channels.map((c, i) => (
-              <SelectItem key={`${c.kind}-${c.value}`} value={String(i)}>
-                {CHANNEL_LABELS[c.kind]} · {c.value}
-                {c.preferred && " (preferido)"}
-              </SelectItem>
-            ))}
-            <SelectItem value={OTHER}>Otro canal…</SelectItem>
-          </SelectContent>
-        </Select>
-        {channel === OTHER && (
-          <div className="flex gap-2">
-            <Select value={otherKind} onValueChange={(v) => setOtherKind(v as ChannelKind)}>
-              <SelectTrigger className="w-40" aria-label="Tipo de canal">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(CHANNEL_LABELS) as ChannelKind[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {CHANNEL_LABELS[k]}
+            {channels.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>Automáticos (detectados en la vía)</SelectLabel>
+                {channels.map((c, i) => (
+                  <SelectItem key={`${c.kind}-${c.value}`} value={`auto:${i}`}>
+                    {CHANNEL_LABELS[c.kind]} automático · {c.value}
+                    {c.preferred && " (preferido)"}
                   </SelectItem>
                 ))}
-              </SelectContent>
-            </Select>
-            <Input
-              value={otherValue}
-              onChange={(e) => setOtherValue(e.target.value)}
-              placeholder="abuse@proveedor.example o https://…"
-              aria-label="Canal"
-              maxLength={2000}
-            />
-          </div>
+              </SelectGroup>
+            )}
+            <SelectGroup>
+              <SelectLabel>Manuales (lo escribes tú)</SelectLabel>
+              {CHANNEL_KINDS.map((k) => (
+                <SelectItem key={k} value={`manual:${k}`}>
+                  {CHANNEL_LABELS[k]} manual
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        {mode === "manual" && (
+          <Input
+            value={manualValue}
+            onChange={(e) => setManualValue(e.target.value)}
+            placeholder={MANUAL_PLACEHOLDERS[channelKind]}
+            aria-label={`${CHANNEL_LABELS[channelKind]} (manual)`}
+            maxLength={2000}
+          />
+        )}
+        {channel === "manual:email" && <EmailDropZone assetId={assetId} onParsed={onEmailParsed} />}
+        {mode === "manual" && sentAt && (
+          <p className="text-xs text-muted-foreground">
+            Enviado el {formatUtc(sentAt)} según el correo: es la fecha que se guarda al pulsar «Ya
+            la he enviado».
+          </p>
         )}
       </div>
 
@@ -274,5 +315,124 @@ function RequestForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/**
+ * «Email manual»: arrastrar o elegir el correo ya enviado (.eml) para rellenar destinatarios, asunto,
+ * texto, fecha de envío y evidencias adjuntas. El servidor lo lee y no lo guarda.
+ */
+function EmailDropZone({
+  assetId,
+  onParsed,
+}: {
+  assetId: string;
+  onParsed: (parsed: ParsedEmail) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [read, setRead] = useState<{ name: string; parsed: ParsedEmail } | null>(null);
+
+  async function load(file: File | undefined) {
+    if (!file) return;
+    if (/\.msg$/i.test(file.name)) {
+      setError(
+        "Los .msg de Outlook no se leen: guarda el correo como .eml o arrástralo desde otro cliente de correo.",
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const parsed = await casesApi.parseEmail(assetId, file);
+      setRead({ name: file.name, parsed });
+      onParsed(parsed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragging(false);
+    void load(e.dataTransfer.files[0]);
+  }
+
+  return (
+    <div className="grid gap-1.5">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        className={cn(
+          "relative flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground transition-colors",
+          dragging && "border-primary bg-primary/5 text-foreground",
+        )}
+      >
+        {busy ? (
+          <Loader2 className="size-4 shrink-0 animate-spin" />
+        ) : (
+          <MailOpen className="size-4 shrink-0" />
+        )}
+        <span className="flex-1">
+          Arrastra aquí el correo ya enviado (.eml) para rellenar los campos
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+        >
+          <Paperclip />
+          Adjuntar
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".eml,message/rfc822"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            void load(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      {read && !error && <ParsedSummary name={read.name} parsed={read.parsed} />}
+    </div>
+  );
+}
+
+function ParsedSummary({ name, parsed }: { name: string; parsed: ParsedEmail }) {
+  const filled = [
+    parsed.to.length > 0 && "destinatarios",
+    parsed.subject && "asunto",
+    parsed.body && "texto",
+    parsed.date && "fecha de envío",
+  ].filter(Boolean);
+  return (
+    <div className="grid gap-0.5 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+      <span>
+        <span className="font-medium text-foreground">{name}</span>
+        {parsed.from_address && <> · de {parsed.from_address}</>}
+        {parsed.cc.length > 0 && <> · CC {parsed.cc.join(", ")}</>}
+      </span>
+      <span>
+        {filled.length > 0
+          ? `Rellenado: ${filled.join(", ")}.`
+          : "El correo no tenía datos que rellenar."}
+        {parsed.attachments.length > 0 &&
+          ` ${parsed.attachments.length} adjunto(s): los que ya son evidencias del activo quedan marcados abajo.`}
+      </span>
+    </div>
   );
 }
