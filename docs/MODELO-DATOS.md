@@ -95,7 +95,7 @@ Propiedades de `assets` que escriben las herramientas:
 |---|---|---|
 | `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30). La fila se crea al primer uso |
 | `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
-| `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`), `config` cifrada (`enc:v1:…`) |
+| `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`, `ssh` o `socks5`), `config` cifrada (`enc:v1:…`): el fichero de wg-quick o, en SSH y SOCKS5, un JSON |
 
 ## Enumeraciones
 

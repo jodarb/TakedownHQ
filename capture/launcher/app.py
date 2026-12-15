@@ -15,11 +15,12 @@ Por cada captura/sondeo crea un contenedor efímero de la imagen de captura, con
 endurecida, espera su resultado y lo destruye. El cliente no elige imagen ni comandos: solo el
 objetivo, y (para la salida anónima) el proxy y la red, que decide el backend.
 
-Salida por el VPS: el lanzador levanta un cliente WireGuard (gluetun) con la config que manda el
-backend y lo conecta a la red interna `takedownhq-egress` (sin Internet) y a la de salida. Los
-contenedores de captura de las herramientas con «Salir por el VPS» van en la red interna y solo
-pueden salir por el proxy HTTP de gluetun: si el túnel cae, el sondeo falla y no hay fuga de IP
-(fail-closed).
+Salida por el VPS: el lanzador levanta el contenedor `takedownhq-vps` con la config que manda el
+backend y lo conecta a la red interna `takedownhq-egress` (sin Internet) y a la de salida. Según el
+método, es un cliente WireGuard (gluetun) o la pasarela SSH/SOCKS5 (capture/gateway); los dos
+sirven el mismo proxy HTTP en :8888. Los contenedores de captura de las herramientas con «Salir por
+el VPS» van en la red interna y solo pueden salir por ese proxy: si el túnel cae, el sondeo falla y
+no hay fuga de IP (fail-closed).
 """
 
 import base64
@@ -46,7 +47,9 @@ NETWORK = os.environ.get("SANDBOX_NETWORK", "takedownhq-sandbox")
 EGRESS_NETWORK = os.environ.get("EGRESS_NETWORK", "takedownhq-egress")
 VPS_UPLINK_NETWORK = os.environ.get("VPS_UPLINK_NETWORK", "takedownhq-sandbox")
 GLUETUN_IMAGE = os.environ.get("GLUETUN_IMAGE", "qmcgaw/gluetun:v3.39.1")
-# Nombre (y nombre DNS en la red egress) del cliente WireGuard: el proxy es http://<nombre>:8888.
+# Pasarela SSH/SOCKS5 (capture/gateway): la construye Compose, como la imagen de captura.
+GATEWAY_IMAGE = os.environ.get("GATEWAY_IMAGE", "takedownhq-vps-gateway:latest")
+# Nombre (y nombre DNS en la red egress) del contenedor de salida: el proxy es http://<nombre>:8888.
 VPS_CONTAINER = "takedownhq-vps"
 VPS_PROXY = f"http://{VPS_CONTAINER}:8888"
 VPS_READY_TIMEOUT = int(os.environ.get("VPS_READY_TIMEOUT", "90"))
@@ -61,6 +64,32 @@ VPS_ENV_KEYS = {
     "WIREGUARD_PRESHARED_KEY",
     "WIREGUARD_ADDRESSES",
     "WIREGUARD_MTU",
+}
+# Variables de la pasarela (capture/gateway/gateway.sh), para los modos ssh y socks5.
+GATEWAY_ENV_KEYS = {
+    "TDHQ_MODE",
+    "GW_HOST",
+    "GW_PORT",
+    "GW_USER",
+    "GW_PASSWORD",
+    "SSH_PRIVATE_KEY_B64",
+    "SSH_KNOWN_HOSTS_B64",
+}
+SSH_USER_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$")
+# Usuario y contraseña del SOCKS5: van a la config de Privoxy (`usuario:contraseña@host:puerto`),
+# así que ASCII imprimible sin espacios, comentarios ni separadores.
+SOCKS_CRED_RE = re.compile(r"^[!-~]{1,255}$")
+SOCKS_CRED_FORBIDDEN = set("@:#\\")
+# La pasarela no necesita privilegios: sin capacidades y con el sistema de archivos de solo lectura.
+GATEWAY_HARDENING = {
+    "read_only": True,
+    "tmpfs": {"/tmp": "size=16m"},
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "mem_limit": "256m",
+    "memswap_limit": "256m",
+    "pids_limit": 128,
+    "init": True,
 }
 TIMEOUT = int(os.environ.get("CAPTURE_TIMEOUT", "90"))
 # Descubrimiento de rutas: puede probar muchas rutas, así que su contenedor vive más tiempo.
@@ -231,43 +260,113 @@ def _vps_state() -> tuple[str, str | None]:
 
 
 def _vps_logs(lines: int = 5) -> str:
+    """Motivo de que la salida no esté sana: lo que dijo el último healthcheck (la pasarela
+    SSH/SOCKS5 explica la causa) o, si no dijo nada, las últimas líneas del log."""
     try:
-        raw = client.containers.get(VPS_CONTAINER).logs(tail=lines).decode("utf-8", "replace")
+        container = client.containers.get(VPS_CONTAINER)
+        health_log = (container.attrs.get("State", {}).get("Health") or {}).get("Log") or []
+        output = (health_log[-1].get("Output") or "").strip() if health_log else ""
+        if output and health_log[-1].get("ExitCode") != 0:
+            return output.splitlines()[-1][:500]
+        raw = container.logs(tail=lines).decode("utf-8", "replace")
     except DockerException:
         return ""
     return " | ".join(line.strip() for line in raw.splitlines() if line.strip())[-500:]
 
 
-def vps_ensure(env_in: dict) -> dict:
-    """Deja el túnel levantado con esta config y sano. Si ya lo está con la misma config no hace
-    nada; si la config cambió o el contenedor está caído, lo rehace. Espera a que gluetun informe
-    de un túnel sano (healthcheck de la imagen)."""
+def _gateway_error(env: dict[str, str]) -> str | None:
+    """Motivo por el que las variables de la pasarela no son válidas (o None). La pasarela las
+    vuelve a comprobar, porque acaban en un fichero de configuración y en la línea de ssh."""
+    mode = env.get("TDHQ_MODE")
+    host = env.get("GW_HOST", "")
+    if mode not in ("ssh", "socks5"):
+        return "Método de salida desconocido"
+    if not (HOST_RE.match(host.lower()) or _is_ip(host)):
+        return "Host no válido"
+    if not (env.get("GW_PORT", "").isdigit() and 0 < int(env["GW_PORT"]) < 65536):
+        return "Puerto no válido"
+    user, password = env.get("GW_USER"), env.get("GW_PASSWORD")
+    if mode == "ssh":
+        if not user or not SSH_USER_RE.match(user):
+            return "Usuario SSH no válido"
+        for key in ("SSH_PRIVATE_KEY_B64", "SSH_KNOWN_HOSTS_B64"):
+            if not env.get(key):
+                return f"Falta {key}"
+            try:
+                base64.b64decode(env[key], validate=True)
+            except ValueError:
+                return f"{key} no válido"
+        return None
+    if password and not user:
+        return "Contraseña sin usuario"
+    for value in (user, password):
+        if value is not None and (
+            not SOCKS_CRED_RE.match(value) or SOCKS_CRED_FORBIDDEN & set(value)
+        ):
+            return "Usuario o contraseña del SOCKS5 no válidos"
+    if user and not password:
+        return "Falta la contraseña del SOCKS5"
+    return None
+
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _vps_spec(env_in: dict) -> tuple[dict, dict] | str:
+    """(variables, opciones del contenedor) del contenedor de salida según el método, o el motivo
+    del rechazo. Solo se admiten las variables conocidas de cada imagen."""
+    if env_in.get("TDHQ_MODE"):
+        env = {k: str(v) for k, v in env_in.items() if k in GATEWAY_ENV_KEYS and v not in (None, "")}
+        error = _gateway_error(env)
+        if error:
+            return error
+        return env, {"image": GATEWAY_IMAGE, **GATEWAY_HARDENING}
     env = {k: str(v) for k, v in env_in.items() if k in VPS_ENV_KEYS and v not in (None, "")}
     if env.get("VPN_SERVICE_PROVIDER") != "custom" or env.get("VPN_TYPE") != "wireguard":
-        return {"ok": False, "error": "Solo se admite WireGuard genérico"}
-    config_hash = hashlib.sha256(json.dumps(env, sort_keys=True).encode()).hexdigest()
+        return "Solo se admite WireGuard genérico, SSH o SOCKS5"
+    env.update({"HTTPPROXY": "on", "HTTPPROXY_LISTENING_ADDRESS": ":8888"})
+    subnet = _egress_subnet()
+    if subnet:
+        env["FIREWALL_OUTBOUND_SUBNETS"] = subnet
+    return env, {
+        "image": GLUETUN_IMAGE,
+        "cap_add": ["NET_ADMIN"],
+        "devices": ["/dev/net/tun:/dev/net/tun"],
+    }
+
+
+def vps_ensure(env_in: dict) -> dict:
+    """Deja el túnel levantado con esta config y sano. Si ya lo está con la misma config no hace
+    nada; si la config cambió (también el método) o el contenedor está caído, lo rehace. Espera a
+    que el healthcheck de la imagen informe de una salida sana."""
+    spec = _vps_spec(env_in)
+    if isinstance(spec, str):
+        return {"ok": False, "error": spec}
+    env, options = spec
+    config_hash = hashlib.sha256(
+        json.dumps([options["image"], env], sort_keys=True).encode()
+    ).hexdigest()
     with _vps_lock:
         state, current_hash = _vps_state()
         if state == "healthy" and current_hash == config_hash:
             return {"ok": True}
         if state in ("missing", "stopped", "unhealthy") or current_hash != config_hash:
             _remove_quietly(VPS_CONTAINER)
-            env.update({"HTTPPROXY": "on", "HTTPPROXY_LISTENING_ADDRESS": ":8888"})
-            subnet = _egress_subnet()
-            if subnet:
-                env["FIREWALL_OUTBOUND_SUBNETS"] = subnet
             try:
                 # Primero en la red con salida (ruta por defecto para el túnel) y luego en la
                 # interna, donde los contenedores de captura alcanzan su proxy.
                 container = client.containers.run(
-                    GLUETUN_IMAGE,
                     detach=True,
                     name=VPS_CONTAINER,
-                    cap_add=["NET_ADMIN"],
-                    devices=["/dev/net/tun:/dev/net/tun"],
                     environment=env,
                     network=VPS_UPLINK_NETWORK,
                     labels={"takedownhq.role": "vps", "takedownhq.vps-config": config_hash},
+                    **options,
                 )
                 client.networks.get(EGRESS_NETWORK).connect(container)
             except DockerException as e:
@@ -445,7 +544,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _vps_ensure(self) -> None:
         try:
-            env = self._body(limit=16384).get("env")
+            env = self._body(limit=32768).get("env")
         except ValueError:
             return self._send(400, {"error": "cuerpo no válido"})
         if not isinstance(env, dict):

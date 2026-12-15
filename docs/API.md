@@ -175,8 +175,8 @@ Un caso por activo (se cierra y se reabre, no se crea otro). El envío es manual
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/vps` | Resumen (nunca la config). 503 si no se puede descifrar |
-| PUT | `/vps` | `{name, config}` con el fichero de wg-quick. Requiere `SECRETS_ENCRYPTION_KEY` |
+| GET | `/vps` | Resumen (nunca claves privadas ni contraseñas; en SSH, la clave pública del cliente y las huellas de las del servidor). 503 si no se puede descifrar |
+| PUT | `/vps` | `{name, protocol, …}`. `wireguard`: `config` (fichero de wg-quick). `ssh`: `host`, `port` (22), `username`, `private_key` (sin frase de paso) y `host_key` (claves públicas del servidor). `socks5`: `host`, `port` (1080) y, opcionales, `username` y `password`. Reemplaza la anterior. Requiere `SECRETS_ENCRYPTION_KEY` |
 | DELETE | `/vps` | Borra la config y retira el túnel |
 | POST | `/vps/check` | ¿Disponible? Levanta el túnel si hace falta |
 | POST | `/vps/test` | Además, la IP pública de salida |
@@ -192,5 +192,5 @@ No la expone el backend. Solo es accesible desde la red `capture-control` (worke
 | POST | `/dirb` | Descubrimiento de rutas |
 | POST | `/download` | Descarga del fichero que sirve una URL |
 | POST | `/whoami` | IP pública de salida |
-| POST | `/vps/ensure` · `/vps/down` | Levantar o retirar el túnel |
+| POST | `/vps/ensure` · `/vps/down` | Levantar (gluetun o la pasarela, según las variables) o retirar la salida por el VPS |
 | GET | `/vps/status` · `/health` | Estado del túnel y del lanzador |

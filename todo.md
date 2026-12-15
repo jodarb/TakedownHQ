@@ -16,7 +16,6 @@ Pendientes que quedan fuera del plan de trabajo en curso (casos de takedown, her
 - [ ] El contexto por defecto de `DirectEgressContext` confirma sin preguntar.
 - [ ] La búsqueda `q` no escapa `%` ni `_`.
 - [ ] El cierre de ejecuciones huérfanas supone que solo hay un worker.
-- [ ] Mensaje «Herramientas → VPS de salida» en `vps_service`: la ruta ya no es esa.
 - [ ] Unificar «Sin comprobar» y «Sin comprobar nunca».
 - [ ] `tests/test_bulk.py:127` usa `Result.tuples()`, que SQLAlchemy 2.1 marca como obsoleto.
 

@@ -86,7 +86,7 @@ Las herramientas **proponen y el analista decide**: sugieren «Solicitado» cuan
 | 🧭 **Vías de takedown** | A quién denunciar y en qué orden según la naturaleza del activo (registro malicioso, sitio comprometido o abuso de plataforma), con sus canales de abuso |
 | 📁 **Casos y solicitudes** | Un caso por activo con sus solicitudes, evidencias, respuestas y cronología; el canal conocido ya rellenado y el correo enviado (`.eml`) leído para completar la solicitud |
 | 🔁 **Seguimiento periódico** | «¿Sigue en línea?» cada N horas desde que pides la retirada; avisa de la posible caída y marca lo que vuelve |
-| 🕵️ **Salida por VPS** | Las herramientas que tocan al objetivo pueden salir por tu VPS con WireGuard; si el túnel cae, fallan en vez de salir por la IP del servidor |
+| 🕵️ **Salida por VPS** | Las herramientas que tocan al objetivo pueden salir por tu VPS (WireGuard o SSH) o por un proxy SOCKS5; si la salida cae, fallan en vez de salir por la IP del servidor |
 | 🧷 **IOCs** | Las herramientas los proponen y tú los aceptas, con TLP, confianza y etiquetas; exportación a CSV, STIX 2.1 (OpenCTI) y MISP, solo lo compartible |
 | 📇 **Catálogo de proveedores** | Canales de denuncia y reglas para reconocer cada proveedor; los descubiertos se añaden con un clic |
 | 🗂️ **Acciones en masa** | Cambiar estado, cliente o naturaleza, añadir notas o evidencias, apagar periódicas y eliminar, hasta 2.000 activos a la vez |

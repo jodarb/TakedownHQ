@@ -11,8 +11,9 @@ class VpsConnection(TimestampMixin, Base):
     """VPS de salida: por él salen las herramientas que tocan al objetivo cuando tienen activado
     «Salir por el VPS» (ToolConfig.use_vps). Una sola fila (`id` = VPS_ID).
 
-    `protocol` deja sitio a conectores futuros (proveedores concretos); hoy solo "wireguard", cuya
-    `config` es el fichero de wg-quick tal cual (secreto: la API nunca lo devuelve)."""
+    `protocol` es el método: "wireguard" (`config` = el fichero de wg-quick tal cual), "ssh" o
+    "socks5" (`config` = JSON; ver vps_service). La config es secreta: se guarda cifrada y la API
+    nunca la devuelve."""
 
     __tablename__ = "vps_connection"
 

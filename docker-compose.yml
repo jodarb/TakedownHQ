@@ -94,16 +94,20 @@ services:
       CAPTURE_IMAGE: takedownhq-capture-runner:latest
       SANDBOX_NETWORK: takedownhq-sandbox
       # Salida por el VPS: red interna fail-closed de los contenedores de captura, red con salida
-      # del túnel e imagen del cliente WireGuard (gluetun) que el lanzador levanta bajo demanda.
+      # del túnel e imágenes que el lanzador levanta bajo demanda según el método: el cliente
+      # WireGuard (gluetun) o la pasarela SSH/SOCKS5 (capture/gateway).
       EGRESS_NETWORK: takedownhq-egress
       VPS_UPLINK_NETWORK: takedownhq-sandbox
       GLUETUN_IMAGE: qmcgaw/gluetun:v3.39.1
+      GATEWAY_IMAGE: takedownhq-vps-gateway:latest
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - capture-control
     depends_on:
       capture-runner:
+        condition: service_completed_successfully
+      vps-gateway:
         condition: service_completed_successfully
       # Sin cortafuegos del sandbox no se lanza ninguna captura (fail-closed).
       sandbox-firewall:
@@ -137,6 +141,15 @@ services:
     networks:
       - sandbox
       - egress
+
+  # Solo construye la imagen de la pasarela de salida por SSH o SOCKS5 (capture/gateway) y termina.
+  # El contenedor real (`takedownhq-vps`) lo crea el lanzador cuando hace falta.
+  vps-gateway:
+    build: ./capture/gateway
+    image: takedownhq-vps-gateway:latest
+    entrypoint: ["true"]
+    restart: "no"
+    network_mode: none
 
   frontend:
     build:

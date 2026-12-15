@@ -109,7 +109,7 @@ async def test_sin_clave_no_se_guarda_en_claro(db, key):
 
 async def test_el_worker_obtiene_la_clave_privada(db, key):
     await vps_service.save(db, "VPS", wg_config())
-    env = await vps_service._gluetun_env(await vps_service.get(db))
+    env = await vps_service._tunnel_env(await vps_service.get(db))
     assert env["WIREGUARD_PRIVATE_KEY"] == base64.b64encode(bytes([7]) * 32).decode()
 
 
@@ -117,7 +117,7 @@ async def test_con_la_clave_cambiada_el_tunel_no_se_levanta(db, key):
     await vps_service.save(db, "VPS", wg_config())
     key(KEY_B)
     with pytest.raises(vps_service.VpsUnavailableError, match="No se puede leer la config"):
-        await vps_service._gluetun_env(await vps_service.get(db))
+        await vps_service._tunnel_env(await vps_service.get(db))
 
 
 async def test_config_antigua_en_claro_se_cifra(db, key):

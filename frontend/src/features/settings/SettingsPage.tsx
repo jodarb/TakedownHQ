@@ -26,6 +26,11 @@ const NO_VPS: VpsRead = {
   addresses: [],
   public_key: null,
   preshared_key: false,
+  username: null,
+  client_public_key: null,
+  client_key_fingerprint: null,
+  host_key_fingerprints: [],
+  auth: false,
   updated_at: null,
 };
 

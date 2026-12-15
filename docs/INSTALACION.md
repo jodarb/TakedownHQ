@@ -14,7 +14,7 @@ Hay dos modos: **desarrollo** (`docker-compose.yml` solo: servidor de Vite y rec
 |---|---|
 | Sistema | **Linux** (x86_64 o arm64) con Docker Engine 24+ y Docker Compose v2.24+. Docker Desktop (macOS o Windows) sirve para probarla en un equipo, no para un servidor |
 | Cortafuegos | `iptables` operativo en el host (el mismo que usa Docker). El servicio `sandbox-firewall` usa la red del host y la capacidad `NET_ADMIN` |
-| VPS de salida (opcional, recomendado) | `/dev/net/tun` disponible en el servidor, y un VPS con WireGuard (ver [Salida por un VPS](#salida-por-un-vps)) |
+| VPS de salida (opcional, recomendado) | Un VPS con WireGuard (y `/dev/net/tun` en el servidor) o con acceso SSH, o un proxy SOCKS5 (ver [Salida por un VPS](#salida-por-un-vps)) |
 | Memoria | 4 GB mínimo; 8 GB recomendado. Cada contenedor de captura puede usar hasta 1 GB y se lanzan dos a la vez |
 | Disco | Unos 5 GB para las imágenes (la de captura, con Chromium, ronda los 2 GB), más el crecimiento de la base de datos, las capturas y las evidencias |
 | Red | Salida a Internet (RDAP, DNS públicos, crt.sh y los sitios que se analizan). No hace falta abrir puertos de entrada, salvo el de tu proxy o tu VPN |
@@ -109,7 +109,7 @@ La API va por la misma URL (`/api`), así que no hace falta publicar el backend.
 Antes de dar de alta activos, sigue este orden:
 
 1. **Estado:** en **Configuración**, el indicador junto al título debe mostrar la API, PostgreSQL y Redis en verde.
-2. **Configuración → VPS de salida** (recomendado; ver [Salida por un VPS](#salida-por-un-vps)): pega el fichero de cliente de WireGuard, pulsa «Guardar» y luego «Probar conexión». Debe mostrar la IP pública del VPS, **no la del servidor**.
+2. **Configuración → VPS de salida** (recomendado; ver [Salida por un VPS](#salida-por-un-vps)): elige el método (WireGuard, SSH o SOCKS5), rellena sus datos, pulsa «Guardar» y luego «Probar conexión». Debe mostrar la IP pública del VPS o del proxy, **no la del servidor**.
 3. **Configuración → Herramientas.** Revisa cada herramienta y pulsa «Guardar cambios» en cada una:
    - En las que visitan el sitio (**Webs y capturas**, **¿Sigue en línea?**, **Descubrimiento de rutas** y **Contenido descargable**), activa **«Salir por el VPS»**.
    - Deja **desactivado** «Permitir ejecuciones automáticas por la IP del servidor», salvo que aceptes de forma expresa que el servidor contacte con los sitios maliciosos.
@@ -124,14 +124,27 @@ Antes de dar de alta activos, sigue este orden:
 
 ## Salida por un VPS
 
-Sin VPS, las herramientas que visitan los sitios maliciosos lo hacen desde la IP de tu servidor y se la revelan a quien los opera. Para evitarlo:
+Sin VPS, las herramientas que visitan los sitios maliciosos lo hacen desde la IP de tu servidor y se la revelan a quien los opera. Hay tres métodos para evitarlo; la página de configuración explica los pros y contras de cada uno.
 
-1. **En el VPS**, instala un servidor WireGuard con reenvío y NAT hacia Internet. Recomendado: un cortafuegos que impida reenviar el tráfico del túnel a redes privadas y a `169.254.0.0/16` (metadatos del proveedor).
-2. **En `.env`**, define `SECRETS_ENCRYPTION_KEY` (ver [Configuración](#2-configuración-env)). La configuración de WireGuard incluye su clave privada y se guarda cifrada.
-3. **En Configuración → VPS de salida**, pega el fichero de cliente (formato wg-quick: una sección `[Interface]` y un `[Peer]`) y pulsa «Probar conexión».
+| Método | Qué necesitas | A tener en cuenta |
+|---|---|---|
+| **WireGuard** | Un VPS con un servidor WireGuard con reenvío y NAT hacia Internet, y `/dev/net/tun` en tu servidor | Cifrado y el más rápido. Hay que instalar y configurar WireGuard |
+| **SSH** | Un VPS al que se entre por SSH con clave (sin instalar nada más) | Cifrado. Más lento con mucho tráfico (una sola conexión). El VPS debe permitir el reenvío de puertos (`AllowTcpForwarding`, activo por defecto) |
+| **SOCKS5** | Un proxy SOCKS5: tuyo o de un proveedor (también residenciales) | **No cifra** entre tu servidor y el proxy: el usuario, la contraseña y los dominios visitados viajan en claro. El proveedor del proxy ve el tráfico |
+
+Con los tres, los nombres de dominio se resuelven en el otro extremo y, si la salida cae, las ejecuciones fallan en lugar de salir por la IP del servidor. El VPS o el proxy debe tener una IP pública; si está en una red privada, añade su rango a `SANDBOX_FIREWALL_ALLOW`.
+
+1. **En `.env`**, define `SECRETS_ENCRYPTION_KEY` (ver [Configuración](#2-configuración-env)). La configuración incluye claves privadas o contraseñas y se guarda cifrada.
+2. **Prepara el VPS o el proxy** según el método:
+   - **WireGuard:** instala el servidor y genera el fichero de cliente (formato wg-quick: una sección `[Interface]` y un `[Peer]`).
+   - **SSH:** crea un usuario dedicado (p. ej. `tunnel`). En tu equipo, genera una clave sin frase de paso solo para esto: `ssh-keygen -t ed25519 -N "" -f takedownhq`. Añade `takedownhq.pub` al `~/.ssh/authorized_keys` de ese usuario con `restrict,port-forwarding` delante de la línea, para que la clave solo sirva para reenviar tráfico (sin terminal ni comandos). Copia también la clave pública del servidor: `cat /etc/ssh/ssh_host_ed25519_key.pub` en el VPS. La app solo se conecta si el servidor presenta esa clave.
+   - **SOCKS5:** host, puerto y, si los pide, usuario y contraseña (sin espacios ni `@ : # \`).
+3. **En Configuración → VPS de salida**, elige el método, rellena sus datos y pulsa «Probar conexión». En SSH, el resumen muestra la clave pública del cliente y las huellas de las del servidor, para comprobarlas.
 4. **En Configuración → Herramientas**, activa «Salir por el VPS» en las herramientas que visitan los sitios.
 
-El túnel se levanta solo cuando hace falta. En el detalle de cada activo, las herramientas indican por dónde salen y si el VPS está disponible. Si el VPS cae, un aviso en la cabecera lo indica y permite desactivar las herramientas afectadas.
+Recomendado en un VPS propio (WireGuard o SSH): un cortafuegos que impida reenviar su tráfico a redes privadas y a `169.254.0.0/16` (metadatos del proveedor).
+
+La salida se levanta sola cuando hace falta. En el detalle de cada activo, las herramientas indican por dónde salen y si el VPS está disponible. Si el VPS cae, un aviso en la cabecera lo indica y permite desactivar las herramientas afectadas.
 
 ## Operación
 
@@ -249,7 +262,7 @@ Lo que se haya hecho en la aplicación después de la copia se pierde. Las evide
 | `docker compose` dice «Define POSTGRES_PASSWORD en .env» | En producción la contraseña de Postgres es obligatoria. Ponla en `.env` |
 | Tras actualizar, Docker da un error de puertos con `127.0.0.1:127.0.0.1:…` | Los puertos de `.env` llevan solo el número. Quita el prefijo `127.0.0.1:` de `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` y `REDIS_EXPOSE_PORT` |
 | Guardar el VPS da un error de cifrado | Falta `SECRETS_ENCRYPTION_KEY` en `.env`, o ha cambiado. Ponla y ejecuta `docker compose up -d` |
-| Las herramientas con VPS fallan con «túnel no disponible» | Revisa el VPS con «Probar conexión» y que el servidor tenga `/dev/net/tun`. Mientras tanto, esas herramientas no salen por la IP del servidor |
+| Las herramientas con VPS fallan con «túnel no disponible» | Pulsa «Probar conexión»: el mensaje dice la causa (no se llega al host o al puerto, usuario o contraseña del SOCKS5, clave del servidor SSH distinta, clave del cliente rechazada…). Con WireGuard, comprueba también que el servidor tenga `/dev/net/tun`. Mientras tanto, esas herramientas no salen por la IP del servidor |
 | He perdido la contraseña del master | `docker compose exec backend python -m app.cli reset-password admin` (o tu usuario master) muestra una temporal nueva (y lo desbloquea) |
 | El login no se queda (vuelve a pedir usuario) | Entras por HTTP a una dirección que no es `localhost`: la cookie de sesión es `Secure`. Usa HTTPS o pon `SESSION_COOKIE_SECURE=false` en `.env` |
 | Docker avisa de que la red `takedownhq-sandbox` no coincide | Recréala: `docker compose down && docker compose up -d --build`. Sin `-v` no se borran datos |

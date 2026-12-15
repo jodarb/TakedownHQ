@@ -1,4 +1,4 @@
-"""VPS de salida (WireGuard), configurable en Configuración → VPS de salida."""
+"""VPS de salida (WireGuard, SSH o SOCKS5), configurable en Configuración → VPS de salida."""
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,10 +26,17 @@ async def get_vps(db: AsyncSession = Depends(get_db)) -> VpsRead:
 
 @router.put("", response_model=VpsRead, dependencies=CAN_MANAGE)
 async def put_vps(data: VpsUpdate, db: AsyncSession = Depends(get_db)) -> VpsRead:
-    """Guarda (o reemplaza) la config de WireGuard. El túnel se rehace en la siguiente ejecución
-    o al probar la conexión."""
+    """Guarda (o reemplaza) la config con el método elegido. El túnel se rehace en la siguiente
+    ejecución o al probar la conexión."""
     try:
-        conn = await vps_service.save(db, data.name, data.config)
+        conn = await vps_service.save(
+            db,
+            data.name,
+            data.config,
+            protocol=data.protocol,
+            **data.model_dump(include={"host", "port", "username", "password", "private_key",
+                                       "host_key"}),
+        )
     except vps_service.VpsConfigError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     return VpsRead.model_validate(vps_service.summary(conn))
