@@ -14,6 +14,7 @@ import type { VpsRead } from "@/types/vps";
 import { useAuth } from "../auth/authContext";
 import { LegitDomainsSection } from "../tools/LegitDomainsSection";
 import { ToolsSection } from "../tools/ToolsSection";
+import { VpsDocs } from "../tools/VpsDocs";
 import { VpsSection } from "../tools/VpsSection";
 import { GeneralSection } from "./GeneralSection";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settingsLinks";
@@ -182,6 +183,8 @@ export function SettingsPage() {
                       .join(", ")}.`}
               </p>
             )}
+            {/* Fuera del fieldset: las pestañas tienen que funcionar también en solo lectura. */}
+            <VpsDocs current={vps?.configured ? vps.protocol : null} />
           </>
         ) : (
           <ToolsSection

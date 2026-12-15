@@ -12,7 +12,6 @@ import { vpsApi } from "@/services/vps";
 import type { VpsProtocol, VpsRead, VpsTest, VpsUpdate } from "@/types/vps";
 
 import { CopyButton } from "../assets/CopyButton";
-import { VpsDocs } from "./VpsDocs";
 import { VPS_METHODS, vpsMethod } from "./vpsMethods";
 
 const CONFIG_PLACEHOLDER = `[Interface]
@@ -197,8 +196,6 @@ export function VpsSection({
             onCancel={vps.configured ? () => setEditing(false) : undefined}
           />
         )}
-
-        <VpsDocs />
       </CardContent>
     </Card>
   );

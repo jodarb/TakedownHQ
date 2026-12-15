@@ -39,7 +39,7 @@ Primera versión, aún en desarrollo.
 
 - Las visitas a sitios maliciosos se hacen en contenedores efímeros y endurecidos, que solo llegan a IPs públicas (cortafuegos del sandbox con iptables, fail-closed).
 - Salida opcional por un VPS propio con WireGuard; si el túnel cae, la ejecución falla y nunca sale por la IP del servidor. Configuración del VPS cifrada en la base de datos.
-- Dos métodos de salida más, además de WireGuard: **SSH** (un túnel a tu VPS con una clave, sin instalar nada en él; solo se conecta si el servidor presenta la clave indicada) y **SOCKS5** (un proxy propio o de un proveedor, con usuario y contraseña opcionales; no cifra entre el servidor y el proxy). Configuración → VPS de salida explica los pros y contras de cada uno y, al final, una documentación desplegable con diagramas de cómo funciona cada método, quién ve qué y cómo prepararlo. Si la salida no está disponible, «Probar conexión» dice la causa.
+- Dos métodos de salida más, además de WireGuard: **SSH** (un túnel a tu VPS con una clave, sin instalar nada en él; solo se conecta si el servidor presenta la clave indicada) y **SOCKS5** (un proxy propio o de un proveedor, con usuario y contraseña opcionales; no cifra entre el servidor y el proxy). Configuración → VPS de salida explica los pros y contras de cada uno y, debajo, una sección «Cómo funciona la salida por el VPS» con diagramas: una descripción general y una pestaña por método con quién ve qué, cómo prepararlo y qué revisar si falla. Si la salida no está disponible, «Probar conexión» dice la causa.
 - Nada contacta con un objetivo desde la IP del servidor sin permiso expreso: confirmación en cada acción manual y permiso explícito para las automáticas.
 
 ### Takedown e inteligencia
