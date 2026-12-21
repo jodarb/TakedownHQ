@@ -1,4 +1,4 @@
-"""Casos de takedown: un caso por activo, con sus solicitudes y los eventos de cada una (ver
+"""Casos de takedown: cada caso es una petición de retirada a una vía, con su cronología (ver
 models/takedown_case.py)."""
 
 import uuid
@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.asset import AssetStatus, AssetType
-from app.models.takedown_case import CaseStatus, RequestStatus
+from app.models.takedown_case import CaseStatus
 from app.schemas.client import ClientRef
 from app.schemas.provider import ChannelKind
 from app.schemas.takedown import RouteKind
@@ -37,39 +37,16 @@ def _required_text(value: str | None) -> str | None:
 # --- Lectura -------------------------------------------------------------------------------
 
 
-class RequestEventRead(BaseModel):
+class CaseEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     kind: str
-    from_status: RequestStatus | None
-    to_status: RequestStatus | None
+    from_status: CaseStatus | None
+    to_status: CaseStatus | None
     note: str | None
     occurred_at: datetime
     actor_name: str | None
-
-
-class TakedownRequestRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    provider_id: uuid.UUID | None
-    route_kind: str
-    provider_name: str | None
-    route_reason: str | None
-    channel_kind: ChannelKind
-    channel_value: str
-    subject: str | None
-    body: str | None
-    evidence_ids: list[uuid.UUID]
-    reference: str | None
-    status: RequestStatus
-    sent_at: datetime | None
-    last_activity_at: datetime
-    created_at: datetime
-    actor_name: str | None
-    # Del más reciente al más antiguo.
-    events: list[RequestEventRead]
 
 
 class TakedownCaseRead(BaseModel):
@@ -77,16 +54,31 @@ class TakedownCaseRead(BaseModel):
 
     id: uuid.UUID
     asset_id: uuid.UUID
+    # Número del caso dentro del activo (1, 2, 3…).
+    number: int
+    # Pendiente de enviar, enviado, resuelto con éxito o resuelto sin éxito.
     status: CaseStatus
     notes: str | None
-    close_reason: str | None
     opened_at: datetime
     closed_at: datetime | None
     actor_name: str | None
-    requests: list[TakedownRequestRead]
+    # La vía (nulos solo en casos antiguos que no tenían solicitud).
+    provider_id: uuid.UUID | None
+    route_kind: str | None
+    provider_name: str | None
+    route_reason: str | None
+    channel_kind: ChannelKind | None
+    channel_value: str | None
+    subject: str | None
+    body: str | None
+    reference: str | None
+    sent_at: datetime | None
+    email_evidence_id: uuid.UUID | None
+    last_activity_at: datetime
+    # Del más reciente al más antiguo.
+    events: list[CaseEventRead]
     # Cambio de estado del activo que sugiere el caso (el analista lo confirma): «Solicitado» si
-    # ya se ha enviado alguna solicitud y el activo aún no consta como solicitado. Lo rellena
-    # el servicio.
+    # ya se ha enviado y el activo aún no consta como solicitado. Lo rellena el servicio.
     status_suggestion: AssetStatus | None = None
 
 
@@ -104,17 +96,20 @@ class CaseAssetRef(BaseModel):
 class TakedownCaseListItem(BaseModel):
     """Fila de la lista de casos (`GET /cases`)."""
 
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
+    number: int
     status: CaseStatus
     opened_at: datetime
     closed_at: datetime | None
     asset: CaseAssetRef
-    requests_total: int
-    # Solicitudes por estado (solo los que tienen alguna).
-    requests_by_status: dict[RequestStatus, int]
-    # Proveedores a los que se ha pedido (sin repetir, en orden de alta).
-    providers: list[str]
-    last_activity_at: datetime | None
+    route_kind: str | None
+    provider_name: str | None
+    channel_value: str | None
+    reference: str | None
+    sent_at: datetime | None
+    last_activity_at: datetime
 
 
 class TakedownCaseList(BaseModel):
@@ -126,23 +121,9 @@ class TakedownCaseList(BaseModel):
 
 
 class TakedownCaseCreate(BaseModel):
-    notes: str | None = Field(default=None, max_length=NOTE_MAX)
-
-    _clean = field_validator("notes")(_blank_to_none)
-
-
-class TakedownCaseUpdate(BaseModel):
-    """Cerrar o reabrir el caso, y sus notas. Solo se aplican los campos enviados."""
-
-    status: CaseStatus | None = None
-    notes: str | None = Field(default=None, max_length=NOTE_MAX)
-    close_reason: str | None = Field(default=None, max_length=NOTE_MAX)
-
-    _clean = field_validator("notes", "close_reason")(_blank_to_none)
-
-
-class TakedownRequestCreate(BaseModel):
-    """Solicitud a una vía. Se crea como borrador o ya enviada (envío manual, fuera de la app)."""
+    """Caso nuevo: la petición a una vía, pendiente de enviar o ya enviada (envío manual, fuera de la
+    app). `evidence_ids` son evidencias del activo (sin caso) que pasan al caso;
+    `email_evidence_id`, la del correo enviado (también pasa al caso)."""
 
     provider_id: uuid.UUID | None = None
     route_kind: RouteKind
@@ -152,37 +133,48 @@ class TakedownRequestCreate(BaseModel):
     channel_value: str = Field(min_length=1, max_length=2_000)
     subject: str | None = Field(default=None, max_length=SUBJECT_MAX)
     body: str | None = Field(default=None, max_length=BODY_MAX)
-    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     reference: str | None = Field(default=None, max_length=255)
-    status: Literal[RequestStatus.DRAFT, RequestStatus.SENT] = RequestStatus.DRAFT
+    notes: str | None = Field(default=None, max_length=NOTE_MAX)
+    status: Literal[CaseStatus.PENDING, CaseStatus.SENT] = CaseStatus.PENDING
     # Si ya se envió: cuándo (por defecto, ahora).
     sent_at: datetime | None = None
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    email_evidence_id: uuid.UUID | None = None
 
-    _clean = field_validator("provider_name", "route_reason", "subject", "body", "reference")(
-        _blank_to_none
-    )
+    _clean = field_validator(
+        "provider_name", "route_reason", "subject", "body", "reference", "notes"
+    )(_blank_to_none)
     _channel = field_validator("channel_value")(_required_text)
 
 
-class TakedownRequestUpdate(BaseModel):
-    """Edición de una solicitud. Solo se aplican los campos enviados. Un cambio de estado queda en
-    sus eventos, con `note` si se da; pasar a «Enviada» fija `sent_at` (ahora, si no se indica)."""
+class TakedownCaseUpdate(BaseModel):
+    """Edición del caso. Solo se aplican los campos enviados. Un cambio de `status` queda en sus
+    eventos, con `note` si se da (sin cambio de estado, `note` es una nota); pasar a «Enviado»
+    fija `sent_at` (ahora, si no se indica) y resolverlo, `closed_at`. `email_evidence_id`: una
+    evidencia del caso o del activo (pasa al caso) como correo enviado."""
 
+    status: CaseStatus | None = None
+    notes: str | None = Field(default=None, max_length=NOTE_MAX)
     channel_kind: ChannelKind | None = None
     channel_value: str | None = Field(default=None, min_length=1, max_length=2_000)
     subject: str | None = Field(default=None, max_length=SUBJECT_MAX)
     body: str | None = Field(default=None, max_length=BODY_MAX)
-    evidence_ids: list[uuid.UUID] | None = Field(default=None, max_length=100)
     reference: str | None = Field(default=None, max_length=255)
-    status: RequestStatus | None = None
     sent_at: datetime | None = None
     note: str | None = Field(default=None, max_length=NOTE_MAX)
+    email_evidence_id: uuid.UUID | None = None
 
-    _clean = field_validator("subject", "body", "reference", "note")(_blank_to_none)
+    _clean = field_validator("notes", "subject", "body", "reference", "note")(_blank_to_none)
     _channel = field_validator("channel_value")(_required_text)
 
 
-class RequestEventCreate(BaseModel):
+class CaseEvidenceAttach(BaseModel):
+    """Evidencias del activo (sin caso) que pasan al caso."""
+
+    evidence_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+class CaseEventCreate(BaseModel):
     """Respuesta del proveedor o nota del analista."""
 
     kind: Literal["reply", "note"]

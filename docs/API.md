@@ -22,7 +22,7 @@ Convenciones:
 | `provider.delete` | — | — | ✅ | Borrar proveedores |
 | `asset.delete` | — | — | ✅ | `POST /assets/bulk/delete` |
 | `client.manage` | — | — | ✅ | Alta, edición y borrado de clientes |
-| `settings.manage` | — | — | ✅ | `PUT /settings`, configuración y diccionario de herramientas, VPS (`PUT`, `DELETE`, `test`), dominios legítimos |
+| `settings.manage` | — | — | ✅ | `PUT /settings`, configuración y diccionario de herramientas, reglas del ciclo de vida, VPS (`PUT`, `DELETE`, `test`), dominios legítimos |
 | `user.manage`, `audit.read` | — | — | ✅ | `/users`, `/audit` |
 
 ## Sesión
@@ -66,7 +66,7 @@ Convenciones:
 |---|---|---|
 | GET | `/assets` | Lista paginada. Filtros: `client_id`, `unassigned`, `type`, `status`, `liveness` (`online`, `offline`, `unknown`, `unchecked`), `q` (valor, plataforma, registrador, notas o `#ID`). Orden: `sort` (`number`, `type`, `value`, `status`, `liveness`, `platform`, `client`, `detected_at`, `whois_created_at`, `created_at`) y `order`. `limit` ≤ 2.000 |
 | POST | `/assets` | Alta (solo `domain` y `url` habilitados). Lanza los disparadores «al registrar». `?allow_direct` |
-| GET | `/assets/{id}` | Detalle (incluye `schedules` y `status_suggestion`) |
+| GET | `/assets/{id}` | Detalle (incluye `schedules` y la sugerencia de las reglas del ciclo de vida: `status_suggestion`, `_reason`, `_rule`, `_at`) |
 | PATCH | `/assets/{id}` | Cliente, naturaleza, notas y fecha de detección (solo los campos enviados) |
 | POST | `/assets/{id}/status` | Cambio de estado con nota. Lanza los disparadores de ese estado. `?allow_direct` |
 | GET | `/assets/{id}/history` | Historial de estado, cliente y naturaleza |
@@ -93,7 +93,7 @@ Máximo 2.000 activos por petición. Respuesta `BulkResult`: `applied`, `skipped
 | POST | `/assets/{id}/tools/{tool}/runs` | Ejecución manual (202). Cuerpo opcional `{params}` (`dirbuster`: `targets` o `capture_url`) |
 | GET | `/assets/{id}/tool-runs` | Ejecuciones (filtro `tool_key`, paginado) |
 | GET | `/assets/{id}/property-changes` | Registro de cambios hechos por herramientas |
-| PUT | `/assets/{id}/schedules/{tool}` | `{mode: inherit \| interval \| off, interval_hours?}`. `?allow_direct` |
+| PUT | `/assets/{id}/schedules/{tool}` | `{mode: inherit \| interval \| off, interval_hours?}`. `?allow_direct`. 409 si fija un intervalo saliendo directo con `allow_direct_egress` desactivado |
 | POST | `/assets/{id}/schedules/stop` | Apaga periódicas (todas o `tool_key`) con `reason` y cancela las pendientes |
 | POST | `/assets/{id}/schedules/resume` | Reanuda periódicas apagadas |
 
@@ -111,7 +111,7 @@ Máximo 2.000 activos por petición. Respuesta `BulkResult`: `applied`, `skipped
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET · POST | `/assets/{id}/evidence` | Listar · subir (multipart: `file`, `title`, `note`). Máximo en Configuración → General |
+| GET · POST | `/assets/{id}/evidence` | Listar (con `case_id`: el caso de cada una, o nulo si es del activo) · subir (multipart: `file`, `title`, `note` y `case_id` opcional, un caso del activo; si no, 404). Máximo en Configuración → General |
 | GET | `/evidence/{id}/file` | Descarga, siempre como adjunto `application/octet-stream` |
 
 ### IOCs del activo
@@ -121,26 +121,25 @@ Máximo 2.000 activos por petición. Respuesta `BulkResult`: `applied`, `skipped
 | GET | `/assets/{id}/ioc-suggestions` | IOCs propuestos por las herramientas, aún sin marcar |
 | POST | `/assets/{id}/ioc-suggestions/accept` | Acepta las indicadas en `items` (o todas si no se envía) |
 
-### Caso de takedown del activo
+### Casos de takedown del activo
 
-Un caso por activo (se cierra y se reabre, no se crea otro). El envío es manual: la API solo registra.
+Cada caso es una petición de retirada a una vía; un activo tiene varios, abiertos a la vez si se pide a varias vías en paralelo, numerados dentro del activo (`number`). El caso se busca dentro del activo de la ruta (de otro activo, 404). El envío es manual: la API solo registra. Lo que cambia un caso devuelve el caso entero.
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/assets/{id}/case` | El caso con sus solicitudes y eventos, o `null`. `status_suggestion`: «Solicitado» si ya se envió alguna solicitud desde el último cambio de estado del activo |
-| POST | `/assets/{id}/case` | Abre el caso (`{notes}`). 409 si ya tiene uno |
-| PATCH | `/assets/{id}/case` | Cerrar o reabrir (`status`), `notes`, `close_reason` |
-| POST | `/assets/{id}/case/requests` | Nueva solicitud a una vía, como `draft` o `sent`. Abre el caso si no hay; 409 si está cerrado; 422 si el proveedor o alguna evidencia no son válidos |
-| POST | `/assets/{id}/case/parse-email` | Lee un correo ya enviado (`.eml`, multipart `file`, máx. 25 MB) para rellenar una solicitud: `from_address`, `to`, `cc`, `subject`, `date` (UTC), `message_id`, `body` (texto; el HTML se pasa a texto) y `attachments` (nombre, tipo, tamaño y SHA-256). No guarda nada; 422 si no es un correo |
-| PATCH | `/assets/{id}/case/requests/{request_id}` | Canal, asunto, cuerpo, evidencias, referencia, estado (con `note` para el evento) y `sent_at` |
-| POST | `/assets/{id}/case/requests/{request_id}/events` | Respuesta del proveedor (`reply`) o nota (`note`), con fecha opcional |
-| DELETE | `/assets/{id}/case/requests/{request_id}` | Solo borradores (409 si no) |
+| GET | `/assets/{id}/cases` | Los casos con su cronología (abiertos primero y, dentro, el más reciente). `status_suggestion` de cada uno: «Solicitado» si se envió después del último cambio de estado del activo |
+| POST | `/assets/{id}/cases` | Abre un caso: vía (`provider_id`, `route_kind`, `provider_name`, `route_reason`), canal (`channel_kind`, `channel_value`), `subject`, `body`, `reference`, `notes`, `status` (`pending` o `sent`), `sent_at`, `evidence_ids` y `email_evidence_id` (evidencias del activo sin caso que pasan al caso). 422 si el proveedor o alguna evidencia no son válidos (de otro activo o ya de otro caso) |
+| POST | `/assets/{id}/cases/parse-email` | Lee un correo ya enviado (`.eml`, multipart `file`, máx. 25 MB) para rellenar un caso: `from_address`, `to`, `cc`, `subject`, `date` (UTC), `message_id`, `body` (texto; el HTML se pasa a texto) y `attachments` (nombre, tipo, tamaño y SHA-256). No guarda nada; 422 si no es un correo |
+| PATCH | `/assets/{id}/cases/{case_id}` | Canal, asunto, texto, referencia, `status` (`pending`, `sent`, `succeeded`, `failed`; con `note` para el evento; pasar a enviado o resuelto fija `sent_at` si no lo tenía, resolverlo fija `closed_at` y volver a pendiente borra `sent_at`), `sent_at`, `email_evidence_id`, `notes`. `note` sin cambio de estado añade una nota |
+| POST | `/assets/{id}/cases/{case_id}/evidence/attach` | Anexa al caso evidencias del activo que aún no son de ningún caso (`{evidence_ids}`) |
+| POST | `/assets/{id}/cases/{case_id}/events` | Respuesta del proveedor (`reply`) o nota (`note`), con fecha opcional |
+| DELETE | `/assets/{id}/cases/{case_id}` | Solo los pendientes de enviar (409 si no); sus evidencias vuelven al activo |
 
 ## Casos
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/cases` | Casos visibles: `status` (`open`, `closed`), `request_status`, `client_id`, `provider_id`, `q` (activo, proveedor o referencia), `limit`, `offset`. Abiertos primero y, dentro, por actividad reciente |
+| GET | `/cases` | Casos visibles: `status` (uno de los cuatro), `open` (`true`: pendientes de enviar y enviados; `false`: resueltos), `client_id`, `provider_id`, `q` (activo, proveedor o referencia), `limit`, `offset`. Abiertos primero y, dentro, por actividad reciente. Cada fila: número, estado, activo, vía, canal, referencia y fechas |
 
 ## IOCs
 
@@ -164,12 +163,16 @@ Un caso por activo (se cierra y se reabre, no se crea otro). El envío es manual
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`) |
+| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`) |
 | GET | `/tools` | Catálogo de herramientas con su configuración, parámetros y criterios |
 | PUT | `/tools/{tool}/config` | Activa, disparadores y modo, parámetros, `use_vps`, `allow_direct` |
 | GET · PUT | `/tools/{tool}/wordlist` | Diccionario (`dirbuster`). PUT con un `.txt` multipart que reemplaza el anterior |
 | GET · POST | `/legit-domains` | Dominios legítimos: lista · alta |
 | DELETE | `/legit-domains/{dominio}` | Baja |
+| GET | `/lifecycle/signals` | Señales que pueden usar las reglas (las de «¿Sigue en línea?») con sus valores |
+| GET · POST | `/lifecycle/rules` | Reglas del ciclo de vida, por orden · alta (al final). Al guardar, recalcula las sugerencias en el worker |
+| PUT | `/lifecycle/rules/order` | Nuevo orden (`{ids}`, todas las reglas una vez) |
+| PUT · DELETE | `/lifecycle/rules/{id}` | Editar · borrar (borra también sus sugerencias) |
 
 ## VPS de salida
 

@@ -22,17 +22,16 @@ import type {
 } from "@/types/assets";
 import type { TakedownCase } from "@/types/cases";
 import type { ClientRead } from "@/types/clients";
-import type { TakedownRoute } from "@/types/takedown";
 import type { AssetPropertyChange, ToolRead, ToolRun } from "@/types/tools";
 import type { Ioc } from "@/types/iocs";
 import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
 
 import { useAuth } from "../auth/authContext";
-import { CaseCard } from "../cases/CaseCard";
-import { RequestDialog } from "../cases/RequestDialog";
-import { AssetIocsCard } from "../iocs/AssetIocsCard";
+import { upsertCase } from "../cases/caseMeta";
+import { TakedownCard } from "../cases/TakedownCard";
+import { AssetIocsButton } from "../iocs/AssetIocsButton";
+import { useAppSettings } from "../settings/useAppSettings";
 import { IocMarksProvider, IocToggle } from "../iocs/IocMarks";
-import { IocSuggestionsCard } from "../iocs/IocSuggestionsCard";
 import { AssetChangeLog } from "../tools/AssetChangeLog";
 import { AssetToolTile } from "../tools/AssetToolTile";
 import { DirectEgressContext } from "../tools/directEgress";
@@ -56,7 +55,6 @@ import { DownloadField } from "./DownloadField";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
-import { TakedownRoutesCard } from "./TakedownRoutesCard";
 import { DomainTreeField } from "./DomainTreeField";
 import { WebsCard } from "./WebsCard";
 import { backSearch } from "./useAssetFilters";
@@ -92,22 +90,21 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const { can, seesUnassigned } = useAuth();
   const canWrite = can("asset.write");
   const egress = useContext(DirectEgressContext);
-  // Caso de takedown del activo (`null` = no tiene; `undefined` = cargando) y vía desde la que se
-  // está creando una solicitud.
-  const [takedownCase, setTakedownCase] = useState<TakedownCase | null | undefined>(undefined);
-  const [requestRoute, setRequestRoute] = useState<TakedownRoute | null>(null);
+  // Casos de takedown del activo (`undefined` = cargando).
+  const [cases, setCases] = useState<TakedownCase[] | undefined>(undefined);
+  const updateCase = (updated: TakedownCase) => setCases((prev) => upsertCase(prev, updated));
   // Estado elegido en el diagrama del ciclo de vida, pendiente de confirmar.
   const [statusTarget, setStatusTarget] = useState<AssetStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     casesApi
-      .get(assetId)
+      .forAsset(assetId)
       .then((c) => {
-        if (!cancelled) setTakedownCase(c);
+        if (!cancelled) setCases(c);
       })
       .catch(() => {
-        if (!cancelled) setTakedownCase(null);
+        if (!cancelled) setCases([]);
       });
     return () => {
       cancelled = true;
@@ -171,7 +168,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
       .catch(() => setTools([]));
   }, []);
 
-  // IOCs marcados en el activo: los botones «IOC» del detalle y la caja de IOCs.
+  // IOCs marcados en el activo: los botones «IOC» del detalle y el botón «IOCs» de la cabecera.
   const [iocs, setIocs] = useState<Ioc[] | null>(null);
   const [iocsVersion, setIocsVersion] = useState(0);
   useEffect(() => {
@@ -246,8 +243,17 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
     };
   }, [usesVps]);
   // Salida de cada herramienta que toca al objetivo: el estado del VPS si sale por él, o «directa».
+  // Si la configuración general no permite salir por la IP del servidor, las directas no se pueden
+  // ejecutar («direct_blocked»).
+  const directEgress = useAppSettings()?.allow_direct_egress ?? true;
   const vpsFor = (tool: ToolRead | undefined): VpsStatus | undefined =>
-    !tool?.supports_vps ? undefined : tool.config.use_vps ? vpsStatus : "direct";
+    !tool?.supports_vps
+      ? undefined
+      : tool.config.use_vps
+        ? vpsStatus
+        : directEgress
+          ? "direct"
+          : "direct_blocked";
 
   function onUpdated(updated?: AssetRead) {
     if (updated) setAsset(updated);
@@ -394,6 +400,14 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     )}
                   </span>
                 </SearchableSelect>
+                {/* IOCs del activo: marcados y propuestos por las herramientas, en una ventana. */}
+                <AssetIocsButton
+                  assetId={asset.id}
+                  iocs={iocs}
+                  reloadKey={`${version}-${iocsVersion}`}
+                  toolNames={toolNames}
+                  onChange={() => setIocsVersion((v) => v + 1)}
+                />
               </div>
               {patchError && <p className="text-sm text-destructive">{patchError}</p>}
               {/* Notas: siempre visibles, aunque estén vacías; se editan al pulsarlas. */}
@@ -411,7 +425,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               alto: en escritorio ocupa el alto del ciclo de vida y hace scroll por dentro). */}
           <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
             {/* Ciclo de vida: también es donde se cambia el estado (pulsando un estado), con la
-                sugerencia de «¿Sigue en línea?» encima. */}
+                sugerencia de las reglas del ciclo de vida encima. */}
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm">Ciclo de vida</CardTitle>
@@ -706,60 +720,28 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             </CardContent>
           </Card>
 
-          {/* Caso de takedown: solicitudes a cada vía, su seguimiento y las evidencias */}
-          <CaseCard
+          {/* Takedown: los casos (cada uno, una petición a una vía), las vías sin caso abierto y
+              lo que falta en el catálogo */}
+          <TakedownCard
+            key={asset.id}
             assetId={asset.id}
-            takedownCase={takedownCase}
-            onChange={setTakedownCase}
+            assetValue={asset.value}
+            clientId={asset.client?.id ?? null}
+            cases={cases}
+            onCaseChange={updateCase}
+            onCaseDeleted={(id) => setCases((prev) => prev?.filter((c) => c.id !== id))}
+            focusCaseId={new URLSearchParams(location.search).get("case")}
             onApplySuggestion={async (status) => {
               const updated = await egress.changeStatus(asset, {
                 status,
-                note: "Sugerido por el caso: ya se ha enviado una solicitud",
+                note: "Sugerido por el caso: ya se ha enviado la petición",
               });
               if (updated) onUpdated(updated);
             }}
             canWrite={canWrite}
-            refreshKey={version}
+            routesKey={`${asset.updated_at}-${domainsVersion}`}
+            evidenceKey={version}
             toolNames={toolNames}
-          />
-
-          {/* IOCs marcados en el activo */}
-          <AssetIocsCard
-            assetId={asset.id}
-            iocs={iocs}
-            onChange={() => setIocsVersion((v) => v + 1)}
-          />
-
-          {/* IOCs propuestos por las herramientas (se aceptan a mano) */}
-          <IocSuggestionsCard
-            assetId={asset.id}
-            reloadKey={`${version}-${iocsVersion}`}
-            toolNames={toolNames}
-            onAccepted={() => setIocsVersion((v) => v + 1)}
-          />
-
-          {/* Vías de takedown sugeridas a partir de los datos de las herramientas */}
-          <TakedownRoutesCard
-            assetId={asset.id}
-            clientId={asset.client?.id ?? null}
-            refreshKey={`${asset.updated_at}-${domainsVersion}`}
-            toolNames={toolNames}
-            requests={takedownCase?.requests}
-            onCreateRequest={
-              canWrite && takedownCase?.status !== "closed" ? setRequestRoute : undefined
-            }
-          />
-          <RequestDialog
-            route={requestRoute}
-            assetId={asset.id}
-            assetValue={asset.value}
-            onOpenChange={(open) => !open && setRequestRoute(null)}
-            onCreated={(updated) => {
-              setTakedownCase(updated);
-              setRequestRoute(null);
-              // La solicitud puede haber guardado evidencias nuevas (ficheros o el correo).
-              setVersion((v) => v + 1);
-            }}
           />
 
           {/* Webs: hosts del dominio (herramienta «web») y rutas descubiertas («dirbuster»).
@@ -850,14 +832,15 @@ function StatusSuggestion({
   const egress = useContext(DirectEgressContext);
   const to = asset.status_suggestion;
   if (!to) return null;
-  const reactivated = to === "reactivated";
+  const rule = asset.status_suggestion_rule ?? "?";
+  const reason = asset.status_suggestion_reason;
 
   async function apply() {
     if (!to) return;
     setSubmitting(true);
     setError(null);
     try {
-      const note = `Sugerido por «¿Sigue en línea?»: ${asset.liveness_reason ?? ""}`;
+      const note = `Sugerido por la regla «${rule}»${reason ? `: ${reason}` : ""}`;
       const updated = await egress.changeStatus(asset, {
         status: to,
         note: note.slice(0, STATUS_NOTE_MAX),
@@ -877,20 +860,25 @@ function StatusSuggestion({
     <div
       className={cn(
         "grid gap-2 rounded-md border px-3 py-2 text-sm",
-        reactivated ? "border-destructive/40 bg-destructive/10" : "border-success/40 bg-success/10",
+        to === "taken_down"
+          ? "border-success/40 bg-success/10"
+          : to === "reactivated"
+            ? "border-destructive/40 bg-destructive/10"
+            : "border-info/40 bg-info/10",
       )}
     >
       <p>
         <span className="font-medium">
-          {reactivated ? "Ha vuelto a estar en línea" : "Posible caída: ya no está en línea"}
+          {to === "taken_down"
+            ? "Posible caída"
+            : `Sugerencia: pasar a «${ASSET_STATUS_META[to].label}»`}
         </span>
-        {asset.liveness_reason && (
-          <span className="text-muted-foreground"> · {asset.liveness_reason}</span>
-        )}
-        {asset.liveness_checked_at && (
+        <span className="text-muted-foreground"> · regla «{rule}»</span>
+        {reason && <span className="text-muted-foreground"> · {reason}</span>}
+        {asset.status_suggestion_at && (
           <span className="font-mono text-xs text-muted-foreground">
             {" "}
-            ({formatUtc(asset.liveness_checked_at)})
+            ({formatUtc(asset.status_suggestion_at)})
           </span>
         )}
       </p>

@@ -12,6 +12,7 @@ import { assetPeriodic, describeSchedule } from "../tools/periodic";
 
 import { assetColumns, statusAlert } from "./assetColumns";
 import { AssetStatusMenu } from "./AssetStatusMenu";
+import { ASSET_STATUS_META } from "./assetStatuses";
 import { CopyButton } from "./CopyButton";
 import { LivenessCell } from "./liveness";
 import { ASSET_TYPE_META } from "./assetTypes";
@@ -184,12 +185,16 @@ export function AssetsTable({
                   // Reactivado: estaba retirado y ha vuelto. Fila resaltada (fondo y barra roja a
                   // la izquierda) hasta que el analista le cambie el estado.
                   asset?.status === "reactivated" &&
-                    asset.status_suggestion !== "taken_down" &&
+                    !asset.status_suggestion &&
                     "bg-destructive/10 shadow-[inset_3px_0_0_var(--destructive)] hover:bg-destructive/15",
-                  // Posible caída: «¿Sigue en línea?» lo ve fuera de línea y sugiere «Retirado».
-                  // Fila en verde hasta que el analista le cambie el estado.
+                  // Posible caída: una regla del ciclo de vida sugiere «Retirado». Fila en verde
+                  // hasta que el analista le cambie el estado.
                   asset?.status_suggestion === "taken_down" &&
                     "bg-success/10 shadow-[inset_3px_0_0_var(--success)] hover:bg-success/15",
+                  // Otra sugerencia de una regla: fila en azul.
+                  asset?.status_suggestion &&
+                    asset.status_suggestion !== "taken_down" &&
+                    "bg-info/10 shadow-[inset_3px_0_0_var(--info)] hover:bg-info/15",
                 )}
                 style={{
                   ...columns,
@@ -228,7 +233,8 @@ const HEADERS: { sort?: AssetSort; label: string; title?: string }[] = [
   { sort: "status", label: "Estado", title: "Por el orden del ciclo de vida" },
   {
     label: "Aviso",
-    title: "Posible caída (ya no está en línea) o vuelve tras retirada (reactivado)",
+    title:
+      "Sugerencia de una regla del ciclo de vida (p. ej. posible caída) o vuelve tras retirada (reactivado)",
   },
   {
     sort: "liveness",
@@ -362,25 +368,25 @@ function AssetRow({
 
 /**
  * Columna «Aviso», en texto (no icono, para que se entienda sin leyenda):
- * - «Posible caída» (verde): «¿Sigue en línea?» lo ve fuera de línea y sugiere «Retirado».
+ * - «Posible caída» (verde): una regla del ciclo de vida sugiere «Retirado».
+ * - «Sugiere <estado>» (azul): otra sugerencia de una regla.
  * - «Vuelve tras retirada» (rojo): reactivado, estaba retirado y ha vuelto a estar en línea.
- * Si un reactivado vuelve a caer, manda «Posible caída». El motivo, en el tooltip.
+ * La sugerencia manda sobre la marca de reactivado. La regla y el motivo, en el tooltip.
  */
 function StatusAlert({ asset }: { asset: AssetRead }) {
   const alert = statusAlert(asset);
   if (!alert) return null;
-  const reason = asset.liveness_reason ? ` (${asset.liveness_reason})` : "";
   const title =
-    alert.kind === "down"
-      ? `Ya no está en línea${reason}. Revísalo y pásalo a «Retirado».`
-      : `Estaba retirado y ha vuelto a estar en línea${reason}. Requiere atención.`;
+    alert.kind === "back"
+      ? `Estaba retirado y ha vuelto a estar en línea${asset.liveness_reason ? ` (${asset.liveness_reason})` : ""}. Requiere atención.`
+      : `Regla «${asset.status_suggestion_rule ?? "?"}»${asset.status_suggestion_reason ? `: ${asset.status_suggestion_reason}` : ""}. Revísalo y pásalo a «${asset.status_suggestion ? ASSET_STATUS_META[asset.status_suggestion].label : ""}».`;
   return (
     <span
       className={cn(
         "shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap",
-        alert.kind === "down"
-          ? "border-success/40 bg-success/15 text-success"
-          : "border-destructive/40 bg-destructive/15 text-destructive",
+        alert.kind === "down" && "border-success/40 bg-success/15 text-success",
+        alert.kind === "suggest" && "border-info/40 bg-info/15 text-info",
+        alert.kind === "back" && "border-destructive/40 bg-destructive/15 text-destructive",
       )}
       title={title}
     >

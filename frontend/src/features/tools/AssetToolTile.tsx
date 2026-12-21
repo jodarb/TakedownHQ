@@ -177,6 +177,7 @@ export function AssetToolTile({
             assetValue={assetValue}
             tool={tool}
             schedule={schedule}
+            vps={vps}
             onAssetChanged={onAssetChanged}
           />
         )}
@@ -365,12 +366,14 @@ function SchedulePicker({
   assetValue,
   tool,
   schedule,
+  vps,
   onAssetChanged,
 }: {
   assetId: string;
   assetValue: string;
   tool: ToolRead;
   schedule: AssetToolSchedule | undefined;
+  vps: VpsStatus | undefined;
   onAssetChanged: (asset: AssetRead) => void;
 }) {
   const { confirm } = useContext(DirectEgressContext);
@@ -388,7 +391,11 @@ function SchedulePicker({
     setError(null);
     let allowDirect = false;
     if (next !== "inherit" && next !== "off") {
-      const direct = tool.supports_vps && !tool.config.use_vps && !tool.config.allow_direct;
+      // Con la salida directa bloqueada en la configuración general, el aviso lo explica y no deja
+      // seguir, aunque la herramienta tenga su propio permiso.
+      const direct =
+        vps === "direct_blocked" ||
+        (tool.supports_vps && !tool.config.use_vps && !tool.config.allow_direct);
       if (direct) {
         allowDirect = await confirm({ toolName: `${tool.name} (periódica)`, target: assetValue });
         if (!allowDirect) return;

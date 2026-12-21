@@ -14,6 +14,8 @@ export interface AppSettingsUpdate {
   ioc_default_tlp: Tlp;
   /** Días que se guarda el registro de acceso (Auditoría → Acceso). */
   access_log_days: number;
+  /** Si las herramientas que tocan al objetivo pueden salir por la IP del servidor (sin VPS). */
+  allow_direct_egress: boolean;
 }
 
 /** schemas/app_settings.py → AppSettingsRead */

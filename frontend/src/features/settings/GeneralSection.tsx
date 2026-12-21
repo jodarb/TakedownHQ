@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -19,7 +20,7 @@ import type { AppSettingsRead, AppSettingsUpdate } from "@/types/settings";
 
 import { TLP_META, TLPS } from "../iocs/iocMeta";
 
-type NumberField = Exclude<keyof AppSettingsUpdate, "ioc_default_tlp">;
+type NumberField = Exclude<keyof AppSettingsUpdate, "ioc_default_tlp" | "allow_direct_egress">;
 
 /** Límites de cada valor: los mismos que backend/app/schemas/app_settings.py. */
 const LIMITS: Record<NumberField, [number, number]> = {
@@ -30,13 +31,15 @@ const LIMITS: Record<NumberField, [number, number]> = {
 };
 
 /**
- * Configuración general de la aplicación (no de una herramienta concreta): medida de seguridad de
- * las periódicas, aviso de registro reciente, tamaño máximo de las evidencias, TLP de los IOCs
+ * Configuración general de la aplicación (no de una herramienta concreta): salida por la IP del
+ * servidor, medida de seguridad de las periódicas, aviso de registro reciente, tamaño máximo de las evidencias, TLP de los IOCs
  * nuevos y retención del registro de acceso. Se guarda todo junto.
  */
 export function GeneralSection() {
   const [saved, setSaved] = useState<AppSettingsRead | null>(null);
-  const [form, setForm] = useState<Record<NumberField, string> & { ioc_default_tlp: Tlp }>();
+  const [form, setForm] = useState<
+    Record<NumberField, string> & { ioc_default_tlp: Tlp; allow_direct_egress: boolean }
+  >();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,6 +53,7 @@ export function GeneralSection() {
       evidence_max_mb: String(data.evidence_max_mb),
       access_log_days: String(data.access_log_days),
       ioc_default_tlp: data.ioc_default_tlp,
+      allow_direct_egress: data.allow_direct_egress,
     });
   }
 
@@ -70,6 +74,7 @@ export function GeneralSection() {
   });
   const dirty =
     form.ioc_default_tlp !== saved.ioc_default_tlp ||
+    form.allow_direct_egress !== saved.allow_direct_egress ||
     (Object.keys(LIMITS) as NumberField[]).some((key) => Number(form[key]) !== saved[key]);
 
   function set(key: NumberField, value: string) {
@@ -90,6 +95,7 @@ export function GeneralSection() {
           evidence_max_mb: Number(form.evidence_max_mb),
           access_log_days: Number(form.access_log_days),
           ioc_default_tlp: form.ioc_default_tlp,
+          allow_direct_egress: form.allow_direct_egress,
         }),
       );
       setJustSaved(true);
@@ -102,6 +108,44 @@ export function GeneralSection() {
 
   return (
     <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Salida hacia el objetivo</CardTitle>
+          <CardDescription>
+            Las herramientas que se conectan al objetivo (webs y capturas, comprobación de
+            actividad, búsqueda de rutas, descargas) pueden salir por el VPS de salida o por la IP
+            del servidor.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <label className="flex items-start gap-3 text-sm">
+            <Switch
+              checked={form.allow_direct_egress}
+              onCheckedChange={(v) => {
+                setForm((f) => f && { ...f, allow_direct_egress: v });
+                setJustSaved(false);
+              }}
+              aria-label="Permitir salir por la IP del servidor"
+            />
+            <span className="grid gap-0.5">
+              <span className="font-medium">Permitir salir por la IP del servidor</span>
+              <span className="text-xs text-muted-foreground">
+                Activado, una herramienta sin «Salir por el VPS» se conecta al objetivo desde la IP
+                del servidor tras confirmarlo (o sola, si tiene permiso para ejecuciones
+                automáticas). Desactivado, esas herramientas no se ejecutan de ninguna forma, ni a
+                mano ni solas, aunque tengan permiso: solo pueden salir por el VPS.
+              </span>
+              {!form.allow_direct_egress && (
+                <span className="text-xs text-warning">
+                  Las herramientas que no tengan «Salir por el VPS» quedarán bloqueadas, también
+                  las ejecuciones que ya estén en cola.
+                </span>
+              )}
+            </span>
+          </label>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Herramientas periódicas</CardTitle>

@@ -12,7 +12,7 @@ Todo se levanta con `docker compose up -d --build`.
 | `redis` | `redis:7-alpine` | Broker y backend de resultados de Celery |
 | `backend` | [backend/](../backend) | API FastAPI (`/api/v1`). Nunca sale a Internet salvo para gestionar el túnel del VPS a través del lanzador |
 | `worker` | [backend/](../backend) | Worker de Celery: ejecuta las herramientas (`tools.run`). Consulta servicios públicos (RDAP, DNS, crt.sh) y delega en el lanzador todo lo que toca al objetivo |
-| `beat` | [backend/](../backend) | Celery Beat: `tools.schedule_due` cada 5 min y `tools.reap_orphaned` cada 10 min |
+| `beat` | [backend/](../backend) | Celery Beat: `tools.schedule_due` cada 5 min, `lifecycle.evaluate_due` (reglas del ciclo de vida con tiempo) cada 15 min y `tools.reap_orphaned` cada 10 min |
 | `capture-launcher` | [capture/launcher/](../capture/launcher) | Único servicio con el socket de Docker. Crea un contenedor efímero y endurecido por cada visita, sondeo o descarga, y gestiona la salida por el VPS (gluetun o la pasarela SSH/SOCKS5) |
 | `capture-runner` | [capture/runner/](../capture/runner) | Solo construye la imagen de captura (Chromium + Playwright) y crea las redes; termina al momento |
 | `vps-gateway` | [capture/gateway/](../capture/gateway) | Solo construye la imagen de la pasarela de salida por SSH o SOCKS5; termina al momento |
@@ -132,7 +132,7 @@ El principio es: **nada toca al objetivo por la IP del servidor sin permiso expr
 | Aislamiento | Contenedor efímero por visita: usuario sin privilegios, sistema de archivos de solo lectura, `cap_drop ALL`, `no-new-privileges`, límites de memoria, CPU y procesos |
 | Anti-SSRF | El runner bloquea IPs no públicas (también en cada redirección) y los service workers; el cortafuegos del host lo refuerza a nivel de red |
 | Salida por VPS | Red interna sin gateway + proxy de `takedownhq-vps` (WireGuard, SSH o SOCKS5). Fail-closed antes, durante y después de la ejecución. DNS resuelto en el otro extremo. SSH solo conecta si el servidor presenta la clave indicada; SOCKS5 no cifra entre el servidor y el proxy |
-| Permiso para salir directo | Manual: confirmación en la UI cada vez. Automática: `ToolConfig.allow_direct` o `?allow_direct=true` en la acción del usuario |
+| Permiso para salir directo | Manual: confirmación en la UI cada vez. Automática: `ToolConfig.allow_direct` o `?allow_direct=true` en la acción del usuario. Por encima de ambos, `AppSettings.allow_direct_egress`: desactivado, nada que toque al objetivo sale directo (API 409, planificador y worker lo rechazan) |
 | Secretos | La config del VPS (fichero de WireGuard, clave privada SSH, contraseña SOCKS5) se guarda cifrada con Fernet (`SECRETS_ENCRYPTION_KEY`); nunca sale por la API |
 | Evidencias | Se sirven siempre como adjunto `application/octet-stream` con `nosniff` y `CSP: sandbox` |
 | Datos en la UI | Dominios y URLs maliciosos siempre *defanged* y nunca como enlaces |

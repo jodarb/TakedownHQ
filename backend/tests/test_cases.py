@@ -1,5 +1,5 @@
-"""Casos de takedown (etapa 1a): un caso por activo, solicitudes con su cronología, sugerencia de
-«Solicitado», permisos, visibilidad por cliente y lista de casos."""
+"""Casos de takedown: cada caso es una petición a una vía, con su cronología y sus evidencias;
+varios por activo, sugerencia de «Solicitado», permisos, visibilidad por cliente y lista."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -99,7 +99,7 @@ async def world(db):
     }
 
 
-def request_body(world, **kw) -> dict:
+def case_body(world, **kw) -> dict:
     return {
         "provider_id": str(world["provider"]),
         "route_kind": "registrar",
@@ -113,140 +113,250 @@ def request_body(world, **kw) -> dict:
     }
 
 
-async def test_sin_caso_y_alta_de_la_primera_solicitud_lo_abre(api, world):
-    base = f"/api/v1/assets/{world['asset']}/case"
-    async with login("ana") as c:
-        res = await c.get(base)
-        assert res.status_code == 200 and res.json() is None
+def cases_url(world, key="asset") -> str:
+    return f"/api/v1/assets/{world[key]}/cases"
 
-        res = await c.post(f"{base}/requests", json=request_body(world))
+
+async def upload(c: AsyncClient, world, title="captura nueva", case_id=None, key="asset") -> dict:
+    data = {"title": title}
+    if case_id:
+        data["case_id"] = case_id
+    res = await c.post(
+        f"/api/v1/assets/{world[key]}/evidence",
+        data=data,
+        files={"file": (f"{title}.txt", title.encode(), "text/plain")},
+    )
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+@pytest.fixture(autouse=True)
+def evidence_dir(tmp_path, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "evidence_dir", str(tmp_path))
+
+
+async def test_abrir_caso_como_borrador_y_enviarlo(api, world):
+    url = cases_url(world)
+    async with login("ana") as c:
+        assert (await c.get(url)).json() == []
+        res = await c.post(url, json=case_body(world))
         assert res.status_code == 201, res.text
         case = res.json()
-        assert case["status"] == "open"
-        [req] = case["requests"]
-        assert req["status"] == "draft" and req["sent_at"] is None
-        assert req["provider_id"] == str(world["provider"])
-        assert [e["kind"] for e in req["events"]] == ["created"]
+        assert case["number"] == 1 and case["status"] == "pending"
+        assert case["sent_at"] is None
+        assert case["provider_id"] == str(world["provider"])
+        assert case["channel_value"] == "abuse@registrador.example"
+        assert [e["kind"] for e in case["events"]] == ["created"]
         # Un borrador no sugiere «Solicitado».
         assert case["status_suggestion"] is None
 
-        # Abrir otro caso: no, uno por activo.
-        res = await c.post(base, json={})
-        assert res.status_code == 409
-
-
-async def test_enviar_sugiere_solicitado_y_queda_en_la_cronologia(api, world):
-    base = f"/api/v1/assets/{world['asset']}/case"
-    async with login("ana") as c:
-        case = (await c.post(f"{base}/requests", json=request_body(world))).json()
-        req_id = case["requests"][0]["id"]
         res = await c.patch(
-            f"{base}/requests/{req_id}",
-            json={"status": "sent", "reference": "TICKET-42", "note": "Enviado por correo"},
+            f"{url}/{case['id']}",
+            json={"status": "sent", "reference": "TICKET-42", "note": "Enviado"},
         )
         assert res.status_code == 200, res.text
         case = res.json()
-        req = case["requests"][0]
-        assert req["status"] == "sent" and req["sent_at"] is not None
-        assert req["reference"] == "TICKET-42"
-        status_event = req["events"][0]
-        assert status_event["kind"] == "status"
-        assert (status_event["from_status"], status_event["to_status"]) == ("draft", "sent")
-        assert status_event["note"] == "Enviado por correo"
+        assert case["status"] == "sent" and case["sent_at"] is not None
+        assert case["reference"] == "TICKET-42"
+        event = case["events"][0]
+        assert event["kind"] == "status" and event["note"] == "Enviado"
+        assert (event["from_status"], event["to_status"]) == ("pending", "sent")
         assert case["status_suggestion"] == "requested"
 
         # Respuesta del proveedor, fechada ayer.
         yesterday = (datetime.now(UTC) - timedelta(days=1)).isoformat()
         res = await c.post(
-            f"{base}/requests/{req_id}/events",
+            f"{url}/{case['id']}/events",
             json={"kind": "reply", "note": "Lo están revisando", "occurred_at": yesterday},
         )
         assert res.status_code == 201
-        kinds = [e["kind"] for e in res.json()["requests"][0]["events"]]
-        assert sorted(kinds) == ["created", "reply", "status"]
+        assert sorted(e["kind"] for e in res.json()["events"]) == ["created", "reply", "status"]
 
         # Una vez el activo está «Solicitado», ya no se sugiere.
         res = await c.post(f"/api/v1/assets/{world['asset']}/status", json={"status": "requested"})
         assert res.status_code == 200
-        assert (await c.get(base)).json()["status_suggestion"] is None
+        assert (await c.get(url)).json()[0]["status_suggestion"] is None
 
 
-async def test_las_solicitudes_anteriores_al_ultimo_cambio_de_estado_no_cuentan(api, db, world):
-    base = f"/api/v1/assets/{world['asset']}/case"
+async def test_varios_casos_abiertos_a_la_vez(api, db, world):
+    url = cases_url(world)
+    # Otro activo del mismo cliente (Ana lo ve): sus rutas no sirven para los casos del primero.
+    first_asset = await db.get(Asset, world["asset"])
+    sibling = Asset(type=AssetType.DOMAIN, value="phish-c.example", client_id=first_asset.client_id)
+    db.add(sibling)
+    await db.commit()
+    sibling_url = cases_url({"asset": sibling.id})
+    async with login("lector") as reader, login("ana") as c:
+        registrar = (await c.post(url, json=case_body(world, status="sent"))).json()
+        hosting = (
+            await c.post(
+                url,
+                json=case_body(
+                    world,
+                    provider_id=None,
+                    route_kind="hosting",
+                    provider_name="Hosting Ejemplo",
+                    channel_value="abuse@hosting.example",
+                ),
+            )
+        ).json()
+        assert (registrar["number"], hosting["number"]) == (1, 2)
+        await c.patch(f"{url}/{registrar['id']}", json={"status": "succeeded"})
+        third = (await c.post(url, json=case_body(world))).json()
+        assert third["number"] == 3
+
+        listed = (await c.get(url)).json()
+        # Abiertos primero y, dentro, del más reciente al más antiguo.
+        assert [(x["number"], x["status"]) for x in listed] == [
+            (3, "pending"),
+            (2, "pending"),
+            (1, "succeeded"),
+        ]
+
+        # Un caso se busca dentro de su activo.
+        res = await c.patch(f"{sibling_url}/{hosting['id']}", json={"reference": "X"})
+        assert res.status_code == 404
+
+        page = (await reader.get("/api/v1/cases")).json()
+        assert page["total"] == 3
+        item = next(i for i in page["items"] if i["number"] == 2)
+        assert item["provider_name"] == "Hosting Ejemplo"
+        assert item["status"] == "pending"
+
+
+async def test_las_solicitudes_anteriores_al_ultimo_cambio_de_estado_no_cuentan(api, world):
+    url = cases_url(world)
     async with login("ana") as c:
         old = (datetime.now(UTC) - timedelta(days=10)).isoformat()
-        res = await c.post(f"{base}/requests", json=request_body(world, status="sent", sent_at=old))
+        res = await c.post(url, json=case_body(world, status="sent", sent_at=old))
         assert res.status_code == 201
-        # Retirado y luego reactivado: la solicitud de hace 10 días no sugiere nada.
+        # Retirado y luego reactivado: el envío de hace 10 días no sugiere nada.
         for s in ("taken_down", "reactivated"):
             await c.post(f"/api/v1/assets/{world['asset']}/status", json={"status": s})
-        assert (await c.get(base)).json()["status_suggestion"] is None
-        # Una nueva, enviada ahora, sí.
-        res = await c.post(f"{base}/requests", json=request_body(world, status="sent"))
+        assert (await c.get(url)).json()[0]["status_suggestion"] is None
+        # Un caso nuevo, enviado ahora, sí.
+        res = await c.post(url, json=case_body(world, status="sent"))
         assert res.json()["status_suggestion"] == AssetStatus.REQUESTED.value
 
 
-async def test_cerrar_reabrir_y_solicitudes_en_caso_cerrado(api, world):
-    base = f"/api/v1/assets/{world['asset']}/case"
+async def test_resolver_y_volver_a_abrir(api, world):
+    url = cases_url(world)
     async with login("ana") as c:
-        assert (await c.post(base, json={"notes": "Campaña X"})).status_code == 201
-        res = await c.patch(base, json={"status": "closed", "close_reason": "Retirado"})
-        case = res.json()
-        assert case["status"] == "closed" and case["closed_at"] is not None
-        assert case["close_reason"] == "Retirado" and case["notes"] == "Campaña X"
-
-        res = await c.post(f"{base}/requests", json=request_body(world))
-        assert res.status_code == 409 and "reábrelo" in res.json()["detail"]
-        assert (await c.post(base, json={})).status_code == 409
-
-        case = (await c.patch(base, json={"status": "open"})).json()
-        assert case["status"] == "open" and case["closed_at"] is None
-        assert case["close_reason"] is None
-
-
-async def test_referencias_validadas(api, world):
-    base = f"/api/v1/assets/{world['asset']}/case/requests"
-    async with login("ana") as c:
-        res = await c.post(
-            base, json=request_body(world, evidence_ids=[str(world["foreign_evidence"])])
+        case = (await c.post(url, json=case_body(world, notes="Campaña X"))).json()
+        res = await c.patch(
+            f"{url}/{case['id']}", json={"status": "succeeded", "note": "Retirado"}
         )
-        assert res.status_code == 422 and "evidencia" in res.json()["detail"]
-        res = await c.post(base, json=request_body(world, provider_id=str(world["asset"])))
-        assert res.status_code == 422 and "proveedor" in res.json()["detail"]
-        res = await c.post(base, json=request_body(world, channel_value="   "))
-        assert res.status_code == 422
-        res = await c.post(base, json=request_body(world, status="resolved"))
-        assert res.status_code == 422  # Se crea como borrador o enviada.
+        case = res.json()
+        assert case["status"] == "succeeded" and case["closed_at"] is not None
+        # Resolver uno pendiente lo da por enviado.
+        assert case["sent_at"] is not None and case["notes"] == "Campaña X"
+        assert case["events"][0]["note"] == "Retirado"
+        assert case["status_suggestion"] is None
+        case = (await c.patch(f"{url}/{case['id']}", json={"status": "sent"})).json()
+        assert case["status"] == "sent" and case["closed_at"] is None
+        case = (await c.patch(f"{url}/{case['id']}", json={"status": "failed"})).json()
+        assert case["status"] == "failed" and case["closed_at"] is not None
+        case = (await c.patch(f"{url}/{case['id']}", json={"status": "pending"})).json()
+        assert case["sent_at"] is None and case["closed_at"] is None
+        # Una nota sin cambio de estado.
+        case = (await c.patch(f"{url}/{case['id']}", json={"note": "Sin novedad"})).json()
+        assert case["events"][0]["kind"] == "note"
 
-        res = await c.post(base, json=request_body(world, evidence_ids=[str(world["evidence"])]))
-        assert res.status_code == 201
-        assert res.json()["requests"][0]["evidence_ids"] == [str(world["evidence"])]
 
-
-async def test_solo_se_borran_borradores(api, world):
-    base = f"/api/v1/assets/{world['asset']}/case/requests"
+async def test_correo_y_evidencias_del_caso(api, world):
+    url = cases_url(world)
     async with login("ana") as c:
-        draft = (await c.post(base, json=request_body(world))).json()["requests"][0]["id"]
-        sent = (await c.post(base, json=request_body(world, status="sent"))).json()
-        sent_id = next(r["id"] for r in sent["requests"] if r["status"] == "sent")
-        assert (await c.delete(f"{base}/{sent_id}")).status_code == 409
-        assert (await c.delete(f"{base}/{draft}")).status_code == 204
-        assert (await c.delete(f"{base}/{draft}")).status_code == 404
+        # Lo subido antes de crear el caso es del activo, y pasa al caso al crearlo.
+        email = await upload(c, world, "Correo enviado · Phishing")
+        extra = await upload(c, world, "captura nueva")
+        assert email["case_id"] is None
+        res = await c.post(
+            url,
+            json=case_body(
+                world,
+                status="sent",
+                email_evidence_id=email["id"],
+                evidence_ids=[extra["id"]],
+            ),
+        )
+        assert res.status_code == 201, res.text
+        case = res.json()
+        assert case["email_evidence_id"] == email["id"]
+
+        # Subir directamente al caso.
+        direct = await upload(c, world, "otra", case_id=case["id"])
+        assert direct["case_id"] == case["id"]
+        # Anexar una del activo (p. ej. la de una herramienta).
+        res = await c.post(
+            f"{url}/{case['id']}/evidence/attach", json={"evidence_ids": [str(world["evidence"])]}
+        )
+        assert res.status_code == 200, res.text
+
+        evidence = (await c.get(f"/api/v1/assets/{world['asset']}/evidence")).json()
+        owners = {e["title"]: e["case_id"] for e in evidence}
+        assert owners == {
+            "Correo enviado · Phishing": case["id"],
+            "captura nueva": case["id"],
+            "otra": case["id"],
+            "captura": case["id"],
+        }
+
+        # Lo que ya es de un caso no se anexa a otro.
+        other = (await c.post(url, json=case_body(world))).json()
+        res = await c.post(
+            f"{url}/{other['id']}/evidence/attach", json={"evidence_ids": [extra["id"]]}
+        )
+        assert res.status_code == 422
+        # Ni evidencias de otro activo.
+        res = await c.post(
+            url, json=case_body(world, evidence_ids=[str(world["foreign_evidence"])])
+        )
+        assert res.status_code == 422
+        # Subir a un caso de otro activo, no.
+        res = await c.post(
+            f"/api/v1/assets/{world['asset']}/evidence",
+            data={"title": "x", "case_id": str(world["asset"])},
+            files={"file": ("x.txt", b"x", "text/plain")},
+        )
+        assert res.status_code == 404
+
+
+async def test_validacion(api, world):
+    url = cases_url(world)
+    async with login("ana") as c:
+        res = await c.post(url, json=case_body(world, provider_id=str(world["asset"])))
+        assert res.status_code == 422 and "proveedor" in res.json()["detail"]
+        res = await c.post(url, json=case_body(world, channel_value="   "))
+        assert res.status_code == 422
+        res = await c.post(url, json=case_body(world, status="succeeded"))
+        assert res.status_code == 422  # Se crea pendiente de enviar o enviado.
+
+
+async def test_solo_se_borran_los_pendientes(api, world):
+    url = cases_url(world)
+    async with login("ana") as c:
+        draft = (await c.post(url, json=case_body(world))).json()
+        sent = (await c.post(url, json=case_body(world, status="sent"))).json()
+        evidence = await upload(c, world, "del borrador", case_id=draft["id"])
+        assert (await c.delete(f"{url}/{sent['id']}")).status_code == 409
+        assert (await c.delete(f"{url}/{draft['id']}")).status_code == 204
+        assert (await c.delete(f"{url}/{draft['id']}")).status_code == 404
+        # Su evidencia vuelve al activo.
+        listed = (await c.get(f"/api/v1/assets/{world['asset']}/evidence")).json()
+        assert next(e for e in listed if e["id"] == evidence["id"])["case_id"] is None
 
 
 async def test_permisos_y_visibilidad(api, world):
     async with login("lector") as c:
-        res = await c.post(
-            f"/api/v1/assets/{world['asset']}/case/requests", json=request_body(world)
-        )
-        assert res.status_code == 403
-        assert (await c.get(f"/api/v1/assets/{world['asset']}/case")).status_code == 200
+        assert (await c.post(cases_url(world), json=case_body(world))).status_code == 403
+        assert (await c.get(cases_url(world))).status_code == 200
     async with login("ana") as c:
         # Activo de un cliente que no ve: 404, como si no existiera.
-        res = await c.post(
-            f"/api/v1/assets/{world['other']}/case/requests", json=request_body(world)
-        )
+        res = await c.post(cases_url(world, "other"), json=case_body(world))
         assert res.status_code == 404
+        assert (await c.get(cases_url(world, "other"))).status_code == 404
 
 
 async def test_lista_de_casos(api, world):
@@ -254,23 +364,21 @@ async def test_lista_de_casos(api, world):
         assert (await c.get("/api/v1/cases")).json() == {"items": [], "total": 0}
     async with login("lector") as reader, login("ana") as ana:
         await ana.post(
-            f"/api/v1/assets/{world['asset']}/case/requests",
-            json=request_body(world, status="sent", reference="TICKET-9"),
+            cases_url(world), json=case_body(world, status="sent", reference="TICKET-9")
         )
-        # El lector lo ve todo (all_clients por defecto); Ana, solo su cliente.
         page = (await reader.get("/api/v1/cases")).json()
         assert page["total"] == 1
         [item] = page["items"]
-        assert item["asset"]["value"] == "phish-a.example"
+        assert item["asset"]["value"] == "phish-a.example" and item["number"] == 1
         assert item["asset"]["client"]["name"] == "A"
-        assert item["requests_total"] == 1 and item["requests_by_status"] == {"sent": 1}
-        assert item["providers"] == ["Registrador Ejemplo"]
+        assert item["provider_name"] == "Registrador Ejemplo"
+        assert item["status"] == "sent" and item["reference"] == "TICKET-9"
 
         for query, expected in [
-            ("status=open", 1),
-            ("status=closed", 0),
-            ("request_status=sent", 1),
-            ("request_status=resolved", 0),
+            ("open=true", 1),
+            ("open=false", 0),
+            ("status=sent", 1),
+            ("status=succeeded", 0),
             (f"provider_id={world['provider']}", 1),
             ("q=ticket-9", 1),
             ("q=registrador", 1),
@@ -287,7 +395,7 @@ async def test_leer_correo_enviado(api, world):
         b"Subject: Phishing en phish-a.example\r\nDate: Wed, 09 Dec 2026 10:15:00 +0000\r\n"
         b"\r\nHola,\r\nOs pedimos la retirada.\r\n"
     )
-    url = f"/api/v1/assets/{world['asset']}/case/parse-email"
+    url = f"{cases_url(world)}/parse-email"
     async with login("ana") as c:
         res = await c.post(url, files={"file": ("enviado.eml", eml, "message/rfc822")})
         assert res.status_code == 200, res.text
@@ -298,9 +406,9 @@ async def test_leer_correo_enviado(api, world):
         assert data["body"] == "Hola,\nOs pedimos la retirada."
         bad = await c.post(url, files={"file": ("x.eml", b"nada", "message/rfc822")})
         assert bad.status_code == 422
-        # Ni lo guarda ni abre el caso.
-        assert (await c.get(f"/api/v1/assets/{world['asset']}/case")).json() is None
-        other = f"/api/v1/assets/{world['other']}/case/parse-email"
+        # Ni lo guarda ni abre ningún caso.
+        assert (await c.get(cases_url(world))).json() == []
+        other = f"{cases_url(world, 'other')}/parse-email"
         res = await c.post(other, files={"file": ("enviado.eml", eml, "message/rfc822")})
         assert res.status_code == 404
     async with login("lector") as c:

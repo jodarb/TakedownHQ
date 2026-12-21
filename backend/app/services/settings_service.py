@@ -46,3 +46,8 @@ async def evidence_max_bytes(db: AsyncSession) -> int:
 
 async def ioc_default_tlp(db: AsyncSession) -> Tlp:
     return Tlp((await get(db)).ioc_default_tlp)
+
+
+async def direct_egress_allowed(db: AsyncSession) -> bool:
+    """Si las herramientas que tocan al objetivo pueden salir por la IP del servidor (sin VPS)."""
+    return (await get(db)).allow_direct_egress

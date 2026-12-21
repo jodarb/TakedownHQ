@@ -157,8 +157,12 @@ export interface AssetRead {
   liveness_checked_at: string | null;
   /** Periódicas de herramientas en este activo (en marcha, apagadas o fijadas en el activo). */
   schedules: AssetToolSchedule[];
-  /** Cambio de estado que sugiere la comprobación de vida (el analista lo confirma). */
+  /** Cambio de estado que sugiere una regla del ciclo de vida (el analista lo confirma). */
   status_suggestion: AssetStatus | null;
+  status_suggestion_reason: string | null;
+  /** Nombre de la regla cuando hizo la sugerencia. */
+  status_suggestion_rule: string | null;
+  status_suggestion_at: string | null;
   created_at: string;
   updated_at: string;
 }

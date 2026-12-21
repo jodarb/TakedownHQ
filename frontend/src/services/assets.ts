@@ -72,11 +72,19 @@ export const assetsApi = {
   domain: (id: string) => request<AssetDomainLink>(`/assets/${id}/domain`),
   subdomains: (id: string) => request<AssetSubdomains>(`/assets/${id}/subdomains`),
   evidence: (id: string) => request<Evidence[]>(`/assets/${id}/evidence`),
-  uploadEvidence: (id: string, file: File, title: string, note: string | null) => {
+  /** Sube una evidencia al caso `caseId` del activo o, sin él, al activo. */
+  uploadEvidence: (
+    id: string,
+    file: File,
+    title: string,
+    note: string | null,
+    caseId: string | null = null,
+  ) => {
     const body = new FormData();
     body.append("file", file);
     body.append("title", title);
     if (note) body.append("note", note);
+    if (caseId) body.append("case_id", caseId);
     return request<Evidence>(`/assets/${id}/evidence`, { method: "POST", body });
   },
   history: (id: string) => request<AssetHistoryEntry[]>(`/assets/${id}/history`),

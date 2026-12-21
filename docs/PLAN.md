@@ -22,7 +22,7 @@ Tamaños: **S** = un día o menos, **M** = de 2 a 4 días, **L** = una semana o 
 
 ## Decisiones (2026-12-10)
 
-- **Un caso por activo**, de momento. El modelo deja un caso con un único activo. Pasar a varios activos por caso queda para más adelante, y conviene que la migración no lo impida.
+- **Un caso por activo**, de momento. *Cambiado el 2026-12-21: un caso es una petición a una vía, y un activo tiene varios, abiertos a la vez si se pide a varias vías en paralelo (migraciones `0031` y `0033`); las solicitudes ya no existen aparte y las evidencias son de cada caso. Cada caso tiene un solo estado: pendiente de enviar, enviado, resuelto con éxito o resuelto sin éxito (migración `0035`). Ver CLAUDE.md, «Casos de takedown».* El modelo deja un caso con un único activo. Pasar a varios activos por caso queda para más adelante, y conviene que la migración no lo impida.
 - **Envío manual** de las solicitudes. La app prepara el texto, lo deja listo para copiar o abrir en el cliente de correo o en el formulario web, y el analista lo marca como enviado. Sin SMTP por ahora.
 - **Claves de API: solo las fuentes gratuitas básicas.**
   - Sin clave: OpenPhish (feed de la comunidad) y crt.sh.

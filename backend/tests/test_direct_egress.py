@@ -3,12 +3,15 @@ VPS no se lanzan solas (alta, cambio de estado, periódicas) sin el permiso de l
 (`ToolConfig.allow_direct`) o el del usuario para esa acción (`allow_direct`)."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.models.asset import Asset, AssetStatus, AssetType
+from app.models.schedule import AssetToolSchedule, ScheduleSource
 from app.models.tool import ToolTrigger
-from app.services import tool_service
+from app.schemas.app_settings import AppSettingsUpdate
+from app.services import settings_service, tool_service
 
 
 @pytest.fixture(autouse=True)
@@ -68,3 +71,51 @@ async def test_cambio_de_estado(db, asset):
         db, asset, ToolTrigger.ON_STATUS_CHANGE, AssetStatus.REQUESTED, allow_direct=True
     )
     assert "liveness" in {r.tool_key for r in runs}
+
+
+async def block_direct_egress(db) -> None:
+    """Configuración general: salida por la IP del servidor desactivada."""
+    current = AppSettingsUpdate.model_validate(await settings_service.get(db), from_attributes=True)
+    await settings_service.update(db, current.model_copy(update={"allow_direct_egress": False}))
+
+
+async def test_bloqueo_general_ignora_los_permisos(db, asset):
+    await block_direct_egress(db)
+    await configure(db, "liveness", allow_direct=True)
+    keys = await dispatched(db, asset, allow_direct=True)
+    assert "liveness" not in keys
+    assert "whois" in keys
+
+
+async def test_bloqueo_general_no_afecta_al_vps(db, asset):
+    await block_direct_egress(db)
+    await configure(db, "liveness", use_vps=True)
+    assert "liveness" in await dispatched(db, asset)
+
+
+async def test_bloqueo_general_rechaza_la_ejecucion_manual(db, asset):
+    await block_direct_egress(db)
+    with pytest.raises(tool_service.DirectEgressBlockedError):
+        await tool_service.run_manually(db, asset, "liveness")
+    # Lo que no toca al objetivo, o sale por el VPS, se sigue lanzando.
+    assert (await tool_service.run_manually(db, asset, "whois")).tool_key == "whois"
+    await configure(db, "liveness", use_vps=True)
+    assert (await tool_service.run_manually(db, asset, "liveness")).tool_key == "liveness"
+
+
+async def test_bloqueo_general_frena_las_periodicas(db, asset):
+    now = datetime.now(UTC)
+    db.add(
+        AssetToolSchedule(
+            asset_id=asset.id,
+            tool_key="liveness",
+            source=ScheduleSource.ASSET,
+            interval_hours=6,
+            allow_direct=True,
+            next_run_at=now - timedelta(minutes=1),
+            started_at=now,
+        )
+    )
+    await db.commit()
+    await block_direct_egress(db)
+    assert await tool_service.schedule_due(db) == 0

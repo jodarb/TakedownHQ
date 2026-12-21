@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     health,
     iocs,
     legit_domains,
+    lifecycle,
     providers,
     tools,
     users,
@@ -37,6 +38,7 @@ protected.include_router(cases.asset_router, prefix="/assets", tags=["cases"])
 protected.include_router(cases.router, prefix="/cases", tags=["cases"])
 protected.include_router(app_settings.router, prefix="/settings", tags=["settings"])
 protected.include_router(tools.router, prefix="/tools", tags=["tools"])
+protected.include_router(lifecycle.router, prefix="/lifecycle", tags=["lifecycle"])
 protected.include_router(vps.router, prefix="/vps", tags=["vps"])
 protected.include_router(providers.router, prefix="/providers", tags=["providers"])
 protected.include_router(web_captures.router, prefix="/web-captures", tags=["web-captures"])

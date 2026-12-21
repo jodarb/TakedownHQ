@@ -26,6 +26,7 @@ from app.services import (
     audit_service,
     evidence_service,
     legit_domain_service,
+    lifecycle_service,
     provider_service,
     settings_service,
     tool_service,
@@ -157,6 +158,14 @@ async def execute(run_id: uuid.UUID) -> None:
                         if (p.match_rules or {}).get("host_suffixes")
                     ]
                 use_vps = bool(tool and tool.supports_vps and config and config.use_vps)
+                # Salida por la IP del servidor desactivada en la configuración general: lo que
+                # toque al objetivo sin VPS no se ejecuta (también lo que ya estaba en cola).
+                direct_blocked = bool(
+                    tool
+                    and tool.supports_vps
+                    and not use_vps
+                    and not await settings_service.direct_egress_allowed(db)
+                )
         except Exception as e:
             logger.exception("Error preparando la ejecución %s", run_id)
             await _fail(Session, run_id, f"Error preparando la ejecución: {e}")
@@ -166,7 +175,9 @@ async def execute(run_id: uuid.UUID) -> None:
         result: ToolResult | None = None
         error: str | None = None
         tool_params["egress"] = {}
-        if use_vps:
+        if direct_blocked and tool is not None:
+            error = tool_service.DIRECT_EGRESS_BLOCKED.format(tool=f"«{tool.name}»")
+        elif use_vps:
             try:
                 async with Session() as db:
                     tool_params["egress"] = await vps_service.ensure_tunnel(db)
@@ -271,6 +282,11 @@ async def execute(run_id: uuid.UUID) -> None:
                     new_status = await _apply_status_change(db, asset, result, snapshot.status)
                     run.output = result.output
                     run.status = ToolRunStatus.SUCCESS
+                    if new_status is None and tool.key == lifecycle_service.OBSERVER:
+                        # Una comprobación nueva: reglas del ciclo de vida (la propia ejecución
+                        # ya cuenta como observación).
+                        await db.flush()
+                        new_status = await lifecycle_service.evaluate(db, asset)
                 else:
                     run.status = ToolRunStatus.FAILED
                     run.error = error or "El activo ya no existe"
@@ -306,6 +322,7 @@ async def _apply_status_change(
     to_status, note = result.status_change
     if asset.status == to_status or asset.status != seen_status:
         return None
+    lifecycle_service.clear_suggestion(asset)
     change = AssetStatusChange(
         asset_id=asset.id, from_status=asset.status, to_status=to_status, note=note[:500]
     )
@@ -410,6 +427,28 @@ async def schedule_due() -> int:
 async def reap_orphaned(active_run_ids: set[uuid.UUID] | None, checked_at: datetime) -> int:
     async with _sessions() as Session, Session() as db:
         return await tool_service.reap_orphaned_runs(db, active_run_ids, checked_at)
+
+
+async def lifecycle_evaluate_due() -> int:
+    """Reglas del ciclo de vida con tiempo en el estado; lanza los disparadores de los activos que
+    cambian de estado, como un cambio manual."""
+    async with _sessions() as Session, Session() as db:
+        changed = await lifecycle_service.evaluate_due(db)
+        for asset_id in changed:
+            try:
+                asset = await db.get(Asset, asset_id)
+                if asset is not None:
+                    await tool_service.dispatch(
+                        db, asset, ToolTrigger.ON_STATUS_CHANGE, asset.status
+                    )
+            except Exception:
+                logger.exception("Error lanzando los disparadores del activo %s", asset_id)
+        return len(changed)
+
+
+async def lifecycle_refresh() -> int:
+    async with _sessions() as Session, Session() as db:
+        return await lifecycle_service.refresh_suggestions(db)
 
 
 async def purge_access_log() -> int:

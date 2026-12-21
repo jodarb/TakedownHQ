@@ -15,23 +15,27 @@ import {
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cn, defang, formatUtc, formatUtcDate } from "@/lib/utils";
 import { casesApi } from "@/services/cases";
-import type { CaseQuery, CaseStatus, RequestStatus, TakedownCaseListItem } from "@/types/cases";
+import type { CaseQuery, CaseStatus, TakedownCaseListItem } from "@/types/cases";
 import type { ClientRead } from "@/types/clients";
 
 import { AssetStatusBadge } from "../assets/AssetStatusBadge";
-import { CASE_STATUS_META, REQUEST_STATUS_META, REQUEST_STATUSES } from "./caseMeta";
+import { CASE_STATUS_META, CASE_STATUSES, ROUTE_KIND_LABELS } from "./caseMeta";
 
 const ALL = "all";
 const PAGE_SIZE = 200;
 const COLUMNS =
-  "grid grid-cols-[60px_minmax(220px,1fr)_minmax(110px,0.3fr)_90px_110px_minmax(200px,0.8fr)_minmax(160px,0.5fr)_110px] items-center gap-3 px-3";
+  "grid grid-cols-[60px_minmax(200px,1fr)_minmax(110px,0.3fr)_70px_150px_minmax(180px,0.6fr)_minmax(100px,0.3fr)_110px_100px] items-center gap-3 px-3";
 
-/** Lista de casos de takedown con filtros (en la URL). Cada fila abre el detalle del activo. */
+/** Filtro de estado (`?status=`): abiertos (por defecto), resueltos, uno de los cuatro o todos. */
+const OPEN = "open";
+const RESOLVED = "resolved";
+
+/** Lista de casos de takedown con filtros (en la URL). Cada fila abre el detalle del activo con
+ * ese caso desplegado. */
 export function CasesPage({ clients }: { clients: ClientRead[] }) {
   const [params, setParams] = useSearchParams();
-  // Por defecto, solo los abiertos.
-  const statusParam = params.get("status") ?? "open";
-  const requestStatus = (params.get("request_status") as RequestStatus | null) ?? undefined;
+  // Por defecto, solo los abiertos (pendientes de enviar y enviados).
+  const statusParam = params.get("status") ?? OPEN;
   const client = params.get("client") ?? undefined;
   const [query, setQuery] = useState(params.get("q") ?? "");
   const q = useDebouncedValue(query.trim());
@@ -55,8 +59,11 @@ export function CasesPage({ clients }: { clients: ClientRead[] }) {
   }, [q]);
 
   const filters: CaseQuery = {
-    status: statusParam === ALL ? undefined : (statusParam as CaseStatus),
-    request_status: requestStatus,
+    ...(statusParam === OPEN
+      ? { open: true }
+      : statusParam === RESOLVED
+        ? { open: false }
+        : statusParam !== ALL && { status: statusParam as CaseStatus }),
     client_id: client,
     q: q || undefined,
   };
@@ -108,29 +115,18 @@ export function CasesPage({ clients }: { clients: ClientRead[] }) {
           />
         </div>
         <Select value={statusParam} onValueChange={(v) => setFilter("status", v)}>
-          <SelectTrigger className="w-40" aria-label="Estado del caso">
+          <SelectTrigger className="w-52" aria-label="Estado del caso">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="open">Abiertos</SelectItem>
-            <SelectItem value="closed">Cerrados</SelectItem>
-            <SelectItem value={ALL}>Abiertos y cerrados</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={requestStatus ?? ALL}
-          onValueChange={(v) => setFilter("request_status", v === ALL ? undefined : v)}
-        >
-          <SelectTrigger className="w-52" aria-label="Con solicitudes en estado">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Solicitudes: todas</SelectItem>
-            {REQUEST_STATUSES.map((s) => (
+            <SelectItem value={OPEN}>Abiertos</SelectItem>
+            <SelectItem value={RESOLVED}>Resueltos</SelectItem>
+            {CASE_STATUSES.map((s) => (
               <SelectItem key={s} value={s}>
-                Con alguna «{REQUEST_STATUS_META[s].label}»
+                {CASE_STATUS_META[s].label}
               </SelectItem>
             ))}
+            <SelectItem value={ALL}>Todos</SelectItem>
           </SelectContent>
         </Select>
         <Select
@@ -154,8 +150,8 @@ export function CasesPage({ clients }: { clients: ClientRead[] }) {
       {error && <p className="p-4 text-sm text-destructive">{error}</p>}
       {!loading && !error && items.length === 0 && (
         <p className="p-6 text-sm text-muted-foreground">
-          No hay casos con estos filtros. Un caso se abre al crear la primera solicitud desde las
-          vías de takedown de un activo.
+          No hay casos con estos filtros. Los casos se abren en el detalle de cada activo, con
+          «Nuevo caso» o con «Abrir caso» en una de sus vías.
         </p>
       )}
 
@@ -173,15 +169,16 @@ export function CasesPage({ clients }: { clients: ClientRead[] }) {
               <span>Activo</span>
               <span>Cliente</span>
               <span>Caso</span>
+              <span>Estado</span>
+              <span>Vía</span>
+              <span>Referencia</span>
               <span>Estado del activo</span>
-              <span>Solicitudes</span>
-              <span>Proveedores</span>
               <span>Actividad</span>
             </div>
             {items.map((item) => (
               <Link
                 key={item.id}
-                to={`/assets/${item.asset.id}`}
+                to={`/assets/${item.asset.id}?case=${item.id}`}
                 className={cn(COLUMNS, "min-h-10 border-b py-1.5 text-left hover:bg-accent/50")}
               >
                 <span className="font-mono text-xs text-muted-foreground">
@@ -191,36 +188,28 @@ export function CasesPage({ clients }: { clients: ClientRead[] }) {
                   {defang(item.asset.value)}
                 </span>
                 <span className="truncate text-xs">{item.asset.client?.name ?? "—"}</span>
+                <span className="text-xs">Caso {item.number}</span>
                 <Badge
                   variant="outline"
-                  className={cn("border-transparent", CASE_STATUS_META[item.status].className)}
+                  className={cn("w-fit border-transparent", CASE_STATUS_META[item.status].className)}
                 >
                   {CASE_STATUS_META[item.status].label}
                 </Badge>
-                <AssetStatusBadge status={item.asset.status} />
-                <span className="flex flex-wrap gap-1">
-                  {item.requests_total === 0 ? (
-                    <span className="text-xs text-muted-foreground">Ninguna</span>
-                  ) : (
-                    REQUEST_STATUSES.filter((s) => item.requests_by_status[s]).map((s) => (
-                      <Badge
-                        key={s}
-                        variant="outline"
-                        className={cn("border-transparent", REQUEST_STATUS_META[s].className)}
-                      >
-                        {item.requests_by_status[s]} {REQUEST_STATUS_META[s].label.toLowerCase()}
-                      </Badge>
-                    ))
+                <span className="truncate text-xs" title={item.channel_value ?? undefined}>
+                  {item.route_kind && (
+                    <span className="text-muted-foreground">
+                      {ROUTE_KIND_LABELS[item.route_kind]} ·{" "}
+                    </span>
                   )}
+                  {item.provider_name ?? "—"}
                 </span>
-                <span className="truncate text-xs" title={item.providers.join(", ")}>
-                  {item.providers.join(", ") || "—"}
-                </span>
+                <span className="truncate font-mono text-xs">{item.reference ?? "—"}</span>
+                <AssetStatusBadge status={item.asset.status} />
                 <span
                   className="font-mono text-xs text-muted-foreground"
-                  title={item.last_activity_at ? formatUtc(item.last_activity_at) : undefined}
+                  title={formatUtc(item.last_activity_at)}
                 >
-                  {formatUtcDate(item.last_activity_at ?? item.opened_at)}
+                  {formatUtcDate(item.last_activity_at)}
                 </span>
               </Link>
             ))}

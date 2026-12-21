@@ -29,6 +29,7 @@ from app.schemas.tool import AssetPropertyChangeRead, ToolRunCreate, ToolRunPage
 from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
 from app.services import (
     asset_service,
+    case_service,
     evidence_service,
     ioc_suggestion_service,
     legit_domain_service,
@@ -203,6 +204,11 @@ async def set_asset_schedule(
     else:
         config = (await tool_service.get_configs(db))[tool_key]
         interval = data.interval_hours if data.mode == "interval" else None
+        if interval:
+            try:
+                await tool_service.ensure_direct_allowed(db, tool, config)
+            except tool_service.DirectEgressBlockedError as e:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
         direct = allow_direct and tool_service.goes_direct(tool, config)
         await schedule_service.set_on_asset(db, asset.id, tool_key, interval, direct)
     return AssetRead.model_validate(await _get_asset_or_404(asset_id, db))
@@ -354,7 +360,7 @@ async def run_asset_tool(
         )
     except tool_service.ToolNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
-    except tool_service.ToolNotApplicableError as e:
+    except (tool_service.ToolNotApplicableError, tool_service.DirectEgressBlockedError) as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except tool_service.ToolParamsError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
@@ -405,18 +411,25 @@ async def upload_asset_evidence(
     file: UploadFile = File(...),
     title: str = Form(..., min_length=1, max_length=EVIDENCE_TITLE_MAX),
     note: str | None = Form(default=None, max_length=EVIDENCE_NOTE_MAX),
+    case_id: uuid.UUID | None = Form(default=None),
     user: User = CAN_WRITE,
     db: AsyncSession = Depends(get_db),
 ) -> EvidenceRead:
-    """Sube un fichero de evidencia (multipart) con título y nota opcional."""
+    """Sube un fichero de evidencia (multipart) con título y nota opcional, a un caso del activo
+    (`case_id`) o, sin él, al activo."""
     await _get_asset_or_404(asset_id, db)
+    if case_id is not None:
+        try:
+            await case_service.check_upload_case(db, asset_id, case_id)
+        except case_service.CaseNotFoundError as e:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     if not title.strip():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="El título es obligatorio"
         )
     try:
         evidence = await evidence_service.create_evidence(
-            db, asset_id, file, title, note, actor=user
+            db, asset_id, file, title, note, actor=user, case_id=case_id
         )
     except evidence_service.EvidenceTooLargeError as e:
         raise HTTPException(

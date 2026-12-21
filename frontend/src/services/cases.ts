@@ -1,55 +1,55 @@
 import type {
+  CaseEventCreate,
   CaseQuery,
   ParsedEmail,
-  RequestEventCreate,
   TakedownCase,
+  TakedownCaseCreate,
   TakedownCaseList,
   TakedownCaseUpdate,
-  TakedownRequestCreate,
-  TakedownRequestUpdate,
 } from "@/types/cases";
 
 import { request, toSearchParams } from "./api";
 
-/** Casos de takedown: uno por activo (`/assets/{id}/case`) y la lista (`/cases`). */
+/**
+ * Casos de takedown: cada uno, una petición de retirada a una vía. Los de un activo van bajo
+ * `/assets/{id}/cases`; la lista de todos, en `/cases`. Lo que cambia un caso devuelve el caso.
+ */
 export const casesApi = {
   list: (query: CaseQuery, signal?: AbortSignal) =>
-    request<TakedownCaseList>(`/cases${toSearchParams({ ...query })}`, { signal }),
-  /** El caso del activo, o `null` si aún no tiene. */
-  get: (assetId: string) => request<TakedownCase | null>(`/assets/${assetId}/case`),
-  open: (assetId: string, notes: string | null = null) =>
-    request<TakedownCase>(`/assets/${assetId}/case`, {
+    request<TakedownCaseList>(
+      `/cases${toSearchParams({ ...query, open: query.open === undefined ? undefined : String(query.open) })}`,
+      { signal },
+    ),
+  /** Los casos del activo: los abiertos primero y, dentro, del más reciente al más antiguo. */
+  forAsset: (assetId: string) => request<TakedownCase[]>(`/assets/${assetId}/cases`),
+  open: (assetId: string, data: TakedownCaseCreate) =>
+    request<TakedownCase>(`/assets/${assetId}/cases`, {
       method: "POST",
-      body: JSON.stringify({ notes }),
+      body: JSON.stringify(data),
     }),
-  update: (assetId: string, data: TakedownCaseUpdate) =>
-    request<TakedownCase>(`/assets/${assetId}/case`, {
+  update: (assetId: string, caseId: string, data: TakedownCaseUpdate) =>
+    request<TakedownCase>(`/assets/${assetId}/cases/${caseId}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
-  /** Crea la solicitud (y el caso, si el activo no tiene). */
-  createRequest: (assetId: string, data: TakedownRequestCreate) =>
-    request<TakedownCase>(`/assets/${assetId}/case/requests`, {
+  addEvent: (assetId: string, caseId: string, data: CaseEventCreate) =>
+    request<TakedownCase>(`/assets/${assetId}/cases/${caseId}/events`, {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  updateRequest: (assetId: string, requestId: string, data: TakedownRequestUpdate) =>
-    request<TakedownCase>(`/assets/${assetId}/case/requests/${requestId}`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    }),
-  addEvent: (assetId: string, requestId: string, data: RequestEventCreate) =>
-    request<TakedownCase>(`/assets/${assetId}/case/requests/${requestId}/events`, {
+  /** Anexa al caso evidencias del activo que aún no son de ningún caso. */
+  attachEvidence: (assetId: string, caseId: string, evidenceIds: string[]) =>
+    request<TakedownCase>(`/assets/${assetId}/cases/${caseId}/evidence/attach`, {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({ evidence_ids: evidenceIds }),
     }),
-  /** Lee un correo ya enviado (.eml) para rellenar una solicitud. No guarda nada. */
+  /** Lee un correo ya enviado (.eml) para rellenar un caso. No guarda nada. */
   parseEmail: (assetId: string, file: File) => {
     const body = new FormData();
     body.append("file", file);
-    return request<ParsedEmail>(`/assets/${assetId}/case/parse-email`, { method: "POST", body });
+    return request<ParsedEmail>(`/assets/${assetId}/cases/parse-email`, { method: "POST", body });
   },
-  /** Solo borradores. */
-  deleteRequest: (assetId: string, requestId: string) =>
-    request<void>(`/assets/${assetId}/case/requests/${requestId}`, { method: "DELETE" }),
+  /** Solo los pendientes de enviar. */
+  remove: (assetId: string, caseId: string) =>
+    request<void>(`/assets/${assetId}/cases/${caseId}`, { method: "DELETE" }),
 };

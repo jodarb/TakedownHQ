@@ -9,12 +9,12 @@ from app.models.client import Client
 from app.models.evidence import Evidence
 from app.models.ioc import Ioc, IocSighting
 from app.models.legit_domain import LegitDomain
+from app.models.lifecycle_rule import LifecycleRule, RuleAction, RuleMatch
 from app.models.provider import Provider, ProviderKind
 from app.models.schedule import AssetToolSchedule, ScheduleSource, ScheduleStop
 from app.models.takedown_case import (
     TakedownCase,
-    TakedownRequest,
-    TakedownRequestEvent,
+    TakedownCaseEvent,
 )
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.user import User, UserClient, UserRole, UserSession
@@ -37,13 +37,15 @@ __all__ = [
     "Ioc",
     "IocSighting",
     "LegitDomain",
+    "LifecycleRule",
     "Provider",
     "ProviderKind",
+    "RuleAction",
+    "RuleMatch",
     "ScheduleSource",
     "ScheduleStop",
     "TakedownCase",
-    "TakedownRequest",
-    "TakedownRequestEvent",
+    "TakedownCaseEvent",
     "TimestampMixin",
     "ToolConfig",
     "ToolRun",

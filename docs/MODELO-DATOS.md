@@ -14,9 +14,9 @@ erDiagram
     assets ||--o{ web_captures : capturas
     assets ||--o{ evidence : evidencias
     assets ||--o{ ioc_sightings : avistamientos
-    assets ||--o| takedown_cases : caso
-    takedown_cases ||--o{ takedown_requests : solicitudes
-    takedown_requests ||--o{ takedown_request_events : cronologia
+    assets ||--o{ takedown_cases : casos
+    takedown_cases ||--o{ takedown_case_events : cronologia
+    takedown_cases ||--o{ evidence : evidencias
     iocs ||--o{ ioc_sightings : avistamientos
     tool_runs ||--o{ asset_property_changes : origen
     tool_runs ||--o{ web_captures : origen
@@ -37,7 +37,7 @@ Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
 | `clients` | `id` (UUID) | `name`, `notes` | `name` único. No se borra si tiene activos |
-| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, fechas (`detected_at`, `whois_created_at`, `created_at`) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
+| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, sugerencia de las reglas del ciclo de vida (`status_suggestion`, `status_suggestion_reason`, `status_suggestion_rule_id`, `status_suggestion_rule`, `status_suggestion_at`), fechas (`detected_at`, `whois_created_at`, `created_at`) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
 | `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500), autor (`actor_id`, `actor_name`; nulos si fue una herramienta) | — |
 
 Propiedades de `assets` que escriben las herramientas:
@@ -67,7 +67,7 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
-| `evidence` | `id` | `title`, `note`, `filename` (solo para mostrar), `content_type`, `size`, `sha256`, `storage_path` (`<activo>/<evidencia>`), `tool_key` y `tool_run_id` si la guardó una herramienta; autor (`actor_id`, `actor_name`) si la subió un usuario | — |
+| `evidence` | `id` | `title`, `note`, `filename` (solo para mostrar), `content_type`, `size`, `sha256`, `storage_path` (`<activo>/<evidencia>`), `case_id` (`SET NULL`: su caso; nulo = del activo), `tool_key` y `tool_run_id` si la guardó una herramienta; autor (`actor_id`, `actor_name`) si la subió un usuario | — |
 | `iocs` | `id` | `type` (texto), `value` normalizado, `tlp` (`clear`, `green`, `amber`, `red`), `confidence`, `tags`, `notes`, `shareable`, `first_seen`, `last_seen` | Único `(type, value)` |
 | `ioc_sightings` | `id` | Aparición en un activo: `source` (`manual` o clave de herramienta), `tool_run_id`, `context`, primera y última vez | Único `(ioc_id, asset_id)` |
 
@@ -75,9 +75,8 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
-| `takedown_cases` | `id` | `asset_id`, `status` (`open`, `closed`), `notes`, `close_reason`, `opened_at`, `closed_at`, autor | `asset_id` único (un caso por activo). En cascada con el activo |
-| `takedown_requests` | `id` | `case_id`, `provider_id` (`SET NULL`), copia de la vía (`route_kind`, `provider_name`, `route_reason`), canal (`channel_kind`, `channel_value`), `subject`, `body`, `evidence_ids` (JSONB), `reference`, `status` (texto), `sent_at`, `last_activity_at`, autor | En cascada con el caso |
-| `takedown_request_events` | `id` | `request_id`, `kind` (`created`, `status`, `reply`, `note`), `from_status`/`to_status`, `note`, `occurred_at`, autor | En cascada con la solicitud |
+| `takedown_cases` | `id` | Una petición de retirada a una vía: `asset_id`, `number` (dentro del activo: 1, 2, 3…), `status` (texto: `pending`, `sent` —abiertos—, `succeeded`, `failed` —resueltos—), `notes`, `opened_at`, `closed_at` (cuándo se resolvió), `provider_id` (`SET NULL`), copia de la vía (`route_kind`, `provider_name`, `route_reason`), canal (`channel_kind`, `channel_value`), `subject`, `body`, `reference`, `sent_at`, `email_evidence_id` (`SET NULL`), `last_activity_at`, autor | Varios por activo; `(asset_id, number)` único. En cascada con el activo. Las columnas de la vía son nulas solo en casos anteriores a la `0033` sin solicitud |
+| `takedown_case_events` | `id` | `case_id`, `kind` (`created`, `status`, `reply`, `note`), `from_status`/`to_status`, `note`, `occurred_at`, autor | En cascada con el caso |
 
 ### Usuarios y auditoría
 
@@ -93,7 +92,8 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido |
 |---|---|---|
-| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30). La fila se crea al primer uso |
+| `lifecycle_rules` | `id` | Reglas del ciclo de vida: `name`, `enabled`, `position` (orden de evaluación), `from_statuses` (JSONB), `to_status`, `action` (`suggest`, `apply`), `match` (`all`, `any`), `conditions` y `previous` (JSONB `[{signal, values}]`), `consecutive`, `min_days_in_status` |
+| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`). La fila se crea al primer uso |
 | `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
 | `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`, `ssh` o `socks5`), `config` cifrada (`enc:v1:…`): el fichero de wg-quick o, en SSH y SOCKS5, un JSON |
 
@@ -105,7 +105,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `AssetStatus` | `detected` → `confirmed` → `requested` → `taken_down`; ramas `rejected`, `reactivated`, `discarded`. Transiciones libres |
 | `AssetNature` | `malicious_registration`, `compromised`, `platform_abuse` (o sin fijar) |
 | `UserRole` | `reader`, `analyst`, `admin`, `master` (texto: se añaden sin migración) |
-| `RequestStatus` | `draft` → `sent` → `acknowledged` → `resolved`; ramas `rejected`, `no_response`. Transiciones libres (texto: se añaden sin migración) |
+| `CaseStatus` | `pending` (pendiente de enviar) → `sent` (enviado) → `succeeded` (resuelto con éxito) o `failed` (resuelto sin éxito). Transiciones libres (texto: se añaden sin migración) |
 | `IocType` | `domain`, `url`, `ip`, `email`, `hash_sha256`, `telegram_bot`, `telegram_chat`, `webhook`, `wallet`, `phone`, `other` (texto: se añaden sin migración) |
 
 ## Migraciones
@@ -113,4 +113,4 @@ Propiedades de `assets` que escriben las herramientas:
 - Se aplican solas al arrancar el backend (`alembic upgrade head`).
 - `docker compose exec backend alembic check` comprueba que los modelos y las migraciones están sincronizados (también en el CI).
 - Un tipo de activo nuevo necesita `ALTER TYPE asset_type ADD VALUE` en una migración.
-- `0008` precarga 30 proveedores en una base de datos nueva; `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos.
+- `0008` precarga 30 proveedores en una base de datos nueva; `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos; `0034`, como reglas del ciclo de vida, las dos que antes estaban en el código («Vuelve tras retirada» y «Posible caída»).

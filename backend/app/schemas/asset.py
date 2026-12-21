@@ -4,14 +4,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.asset import (
     ENABLED_ASSET_TYPES,
     AssetNature,
     AssetStatus,
     AssetType,
-    liveness_suggestion,
 )
 from app.models.asset_status_change import AssetHistoryField
 from app.schemas.client import ClientRef
@@ -232,17 +231,16 @@ class AssetRead(BaseModel):
     liveness_state: str | None = None
     liveness_reason: str | None = None
     liveness_checked_at: datetime | None = None
+    # Cambio de estado que sugiere una regla del ciclo de vida (el analista lo confirma): estado,
+    # motivo, nombre de la regla y desde cuándo.
+    status_suggestion: AssetStatus | None = None
+    status_suggestion_reason: str | None = None
+    status_suggestion_rule: str | None = None
+    status_suggestion_at: datetime | None = None
     # Periódicas de herramientas en este activo (en marcha, apagadas o fijadas en el activo).
     schedules: list[AssetToolScheduleRead] = []
     created_at: datetime
     updated_at: datetime
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def status_suggestion(self) -> AssetStatus | None:
-        """Cambio de estado que sugiere la comprobación de vida (el analista lo confirma)."""
-        return liveness_suggestion(self.status, self.liveness_state)
-
 
 class AssetSubdomains(BaseModel):
     count: int | None

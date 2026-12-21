@@ -40,6 +40,7 @@ async def test_valores_por_defecto(db):
     assert row.evidence_max_mb == 50
     assert row.ioc_default_tlp == "amber"
     assert row.access_log_days == 30
+    assert row.allow_direct_egress is True
 
 
 def test_rechaza_valores_fuera_de_rango():
@@ -50,6 +51,7 @@ def test_rechaza_valores_fuera_de_rango():
             evidence_max_mb=50,
             ioc_default_tlp=Tlp.AMBER,
             access_log_days=30,
+            allow_direct_egress=True,
         )
 
 

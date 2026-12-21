@@ -13,7 +13,7 @@ Los valores de esta página son los **por defecto** del código (`default_config
 | `hosting` | Hosting (IP/ASN) | dominio, URL, IP | No | al registrar | `hosting` |
 | `subdomains` | Subdominios (CT) | dominio, URL (en URL, solo a mano) | No | al registrar | `subdomain_count`, `subdomains` |
 | `web` | Webs y capturas | dominio, URL | **Sí** | solo a mano | `websites` (+ filas en `web_captures`) |
-| `liveness` | ¿Sigue en línea? | dominio, URL | **Sí** | al registrar (una vez) y al pasar a Solicitado (cada 6 h) | `liveness_state`, `liveness_reason`, `liveness_checked_at` (+ cambio de estado) |
+| `liveness` | ¿Sigue en línea? | dominio, URL | **Sí** | al registrar (una vez) y al pasar a Solicitado (cada 6 h) | `liveness_state`, `liveness_reason`, `liveness_checked_at`. Sus señales alimentan las reglas del ciclo de vida |
 | `dirbuster` | Descubrimiento de rutas | dominio, URL | **Sí** | solo a mano, por web | — (filas en `web_captures` con `path`) |
 | `download` | Contenido descargable | URL | **Sí** | al registrar | — (evidencias + IOC propuesto) |
 | `platform` | Detección de plataforma | Dominio, URL | No (sin red) | al registrar | `platform` (solo si está vacía) |
@@ -28,7 +28,6 @@ En URLs, las herramientas de dominio trabajan sobre el **host** de la URL (WHOIS
 |---|---|---|---|---|
 | `subdomains` | `max_subdomains` | 500 | 10–5.000 | Cuántos subdominios se guardan (se cuentan todos) |
 | `web` | `max_hosts` | 50 | 1–500 | Hosts (dominio + subdominios) que se visitan por ejecución |
-| `liveness` | `auto_status` | 0 | 0–1 | 1 = pasa a «Retirado» sin preguntar. «Reactivado» se aplica siempre |
 | `dirbuster` | `max_requests` | 500 | 1–5.000 | Peticiones máximas por web |
 | `dirbuster` | `concurrency` | 8 | 1–30 | Peticiones simultáneas |
 | `dirbuster` | `timeout_ms` | 8000 | 1.000–30.000 | Tiempo de espera por petición |
@@ -37,7 +36,7 @@ En URLs, las herramientas de dominio trabajan sobre el **host** de la URL (WHOIS
 Además, en cada herramienta:
 - **Activa** (`enabled`).
 - **Disparadores:** al registrar y al pasar a ciertos estados, cada uno **una vez** o **periódico cada N horas**.
-- **Salir por el VPS** (`use_vps`) y **permitir ejecuciones automáticas por la IP del servidor** (`allow_direct`), solo en las que tocan al objetivo.
+- **Salir por el VPS** (`use_vps`) y **permitir ejecuciones automáticas por la IP del servidor** (`allow_direct`), solo en las que tocan al objetivo. Si Configuración → General no permite salir por la IP del servidor (`AppSettings.allow_direct_egress`), las que no salen por el VPS no se ejecutan de ninguna forma y `allow_direct` no cuenta.
 
 ## Recursos compartidos
 

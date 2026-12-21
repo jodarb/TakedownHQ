@@ -72,6 +72,16 @@ def purge_captures(asset_ids: list[str]) -> int:
     return removed
 
 
+@celery_app.task(name="lifecycle.evaluate_due")
+def lifecycle_evaluate_due() -> int:
+    return asyncio.run(tool_runner.lifecycle_evaluate_due())
+
+
+@celery_app.task(name="lifecycle.refresh")
+def lifecycle_refresh() -> int:
+    return asyncio.run(tool_runner.lifecycle_refresh())
+
+
 @celery_app.task(name="audit.purge_access_log")
 def purge_access_log() -> int:
     return asyncio.run(tool_runner.purge_access_log())

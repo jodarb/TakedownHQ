@@ -302,6 +302,29 @@ async def test_aviso_contrasena_por_defecto_en_me(api, db, monkeypatch):
         assert res.status_code == 200 and res.json()["default_password"] is False
 
 
+async def test_reglas_del_ciclo_de_vida_solo_con_configuracion(api, db):
+    rule = {
+        "name": "Caída",
+        "from_statuses": ["requested"],
+        "to_status": "taken_down",
+        "conditions": [{"signal": "http_class", "values": ["4xx"]}],
+    }
+    await add_user(db, "analista", UserRole.ANALYST)
+    await add_user(db, "jefa", UserRole.ADMIN)
+    async with login("analista") as c:
+        assert (await c.get("/api/v1/lifecycle/rules")).status_code == 200
+        assert (await c.post("/api/v1/lifecycle/rules", json=rule)).status_code == 403
+    async with login("jefa") as c:
+        created = await c.post("/api/v1/lifecycle/rules", json=rule)
+        assert created.status_code == 201, created.text
+        rule_id = created.json()["id"]
+        res = await c.put(f"/api/v1/lifecycle/rules/{rule_id}", json=rule | {"action": "apply"})
+        assert res.json()["action"] == "apply"
+        assert (await c.put("/api/v1/lifecycle/rules/order", json={"ids": [rule_id]})).is_success
+        assert (await c.delete(f"/api/v1/lifecycle/rules/{rule_id}")).status_code == 204
+        assert (await c.get("/api/v1/lifecycle/rules")).json() == []
+
+
 # --- Registros de auditoría y de acceso -----------------------------------------------
 
 
@@ -310,6 +333,7 @@ def test_cada_accion_a_su_registro():
     assert category_for("create_user") == AuditCategory.USERS
     assert category_for("put_settings") == AuditCategory.ADMIN
     assert category_for("update_tool_config") == AuditCategory.ADMIN
+    assert category_for("create_lifecycle_rule") == AuditCategory.ADMIN
     assert category_for("create_client") == AuditCategory.ADMIN
     assert category_for("create_asset") == AuditCategory.ACTIVITY
     assert category_for("run_asset_tool") == AuditCategory.ACTIVITY

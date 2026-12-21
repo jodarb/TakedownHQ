@@ -25,7 +25,7 @@ from app.schemas.asset import (
     _normalize_url,
     normalize_domain,
 )
-from app.services import tool_service
+from app.services import lifecycle_service, tool_service
 from app.services.exceptions import ConflictError
 from app.tools.domains import registrable_domain
 
@@ -308,6 +308,7 @@ async def change_status(
     await db.refresh(change, ["changed_at"])
     asset.status = data.status
     asset.status_changed_at = change.changed_at
+    lifecycle_service.clear_suggestion(asset)
     await db.commit()
     await tool_service.dispatch(
         db, asset, ToolTrigger.ON_STATUS_CHANGE, data.status, allow_direct=allow_direct

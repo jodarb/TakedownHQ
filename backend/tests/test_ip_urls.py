@@ -51,7 +51,7 @@ def url(value: str, status: AssetStatus = AssetStatus.REQUESTED) -> AssetSnapsho
 @pytest.mark.parametrize("value", ["http://8.8.8.8/login", "http://[2001:db8::1]/login"])
 def test_ip_en_linea_si_la_web_responde(monkeypatch, value):
     seen = http(monkeypatch, {"reachable": True, "status": 200, "final_url": value})
-    result = TOOL.run(url(value), {"auto_status": 0}, {})
+    result = TOOL.run(url(value), {}, {})
     assert seen == [value]
     assert result.changes["liveness_state"] == Liveness.ONLINE.value
     assert result.output["dns"] == "ip"
@@ -60,7 +60,7 @@ def test_ip_en_linea_si_la_web_responde(monkeypatch, value):
 
 def test_ip_fuera_de_linea_solo_si_la_web_no_responde(monkeypatch):
     http(monkeypatch, {"reachable": False})
-    result = TOOL.run(url("http://8.8.8.8/login"), {"auto_status": 0}, {})
+    result = TOOL.run(url("http://8.8.8.8/login"), {}, {})
     assert result.changes["liveness_state"] == Liveness.OFFLINE.value
     assert result.changes["liveness_reason"] == "La web no responde"
     assert "NXDOMAIN" not in result.changes["liveness_reason"]
@@ -69,25 +69,25 @@ def test_ip_fuera_de_linea_solo_si_la_web_no_responde(monkeypatch):
 def test_ipv6_sin_respuesta_no_se_da_por_caida(monkeypatch):
     """La red de captura no tiene IPv6: sin respuesta, no se sabe si está caída."""
     http(monkeypatch, {"reachable": False})
-    result = TOOL.run(url("http://[2001:db8::1]/login"), {"auto_status": 1}, {})
+    result = TOOL.run(url("http://[2001:db8::1]/login"), {}, {})
     assert result.changes["liveness_state"] == Liveness.UNKNOWN.value
     assert "IPv6" in result.changes["liveness_reason"]
-    assert result.status_change is None
+    # Para las reglas del ciclo de vida no es «sin respuesta»: no se observó la web.
+    assert liveness.signals(result.output)["http_class"] is None
 
 
 def test_ipv6_que_responde_con_error_si_esta_fuera_de_linea(monkeypatch):
     http(monkeypatch, {"reachable": True, "status": 404, "final_url": "http://[2001:db8::1]/x"})
-    result = TOOL.run(url("http://[2001:db8::1]/x"), {"auto_status": 0}, {})
+    result = TOOL.run(url("http://[2001:db8::1]/x"), {}, {})
     assert result.changes["liveness_state"] == Liveness.OFFLINE.value
 
 
 def test_ip_sin_lanzador_no_se_pudo_comprobar(monkeypatch):
     http(monkeypatch, {"launcher_error": "Lanzador no disponible: timeout"})
-    result = TOOL.run(url("http://8.8.8.8/login"), {"auto_status": 1}, {})
+    result = TOOL.run(url("http://8.8.8.8/login"), {}, {})
     assert result.changes["liveness_state"] == Liveness.UNKNOWN.value
-    # Sin poder comprobarlo no se sugiere ni se aplica «Retirado».
-    assert "suggestion" not in result.output
-    assert result.status_change is None
+    assert liveness.signals(result.output)["liveness"] == Liveness.UNKNOWN.value
+    assert liveness.signals(result.output)["http_class"] is None
 
 
 @pytest.mark.parametrize(

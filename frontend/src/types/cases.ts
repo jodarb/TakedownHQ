@@ -3,72 +3,59 @@ import type { AssetStatus, AssetType } from "./assets";
 import type { ClientRef } from "./clients";
 import type { ChannelKind, RouteKind } from "./takedown";
 
-/** models/takedown_case.py → CaseStatus */
-export type CaseStatus = "open" | "closed";
+/** models/takedown_case.py → CaseStatus. Abiertos: pendiente de enviar y enviado; resueltos: con
+ * éxito y sin éxito. */
+export type CaseStatus = "pending" | "sent" | "succeeded" | "failed";
 
-/** models/takedown_case.py → RequestStatus */
-export type RequestStatus =
-  | "draft"
-  | "sent"
-  | "acknowledged"
-  | "resolved"
-  | "rejected"
-  | "no_response";
+/** models/takedown_case.py → CaseEventKind */
+export type CaseEventKind = "created" | "status" | "reply" | "note";
 
-/** models/takedown_case.py → RequestEventKind */
-export type RequestEventKind = "created" | "status" | "reply" | "note";
-
-/** schemas/takedown_case.py → RequestEventRead */
-export interface RequestEvent {
+/** schemas/takedown_case.py → CaseEventRead */
+export interface CaseEvent {
   id: string;
-  kind: RequestEventKind;
-  from_status: RequestStatus | null;
-  to_status: RequestStatus | null;
+  kind: CaseEventKind;
+  from_status: CaseStatus | null;
+  to_status: CaseStatus | null;
   note: string | null;
   occurred_at: string;
   actor_name: string | null;
 }
 
-/** schemas/takedown_case.py → TakedownRequestRead */
-export interface TakedownRequest {
-  id: string;
-  provider_id: string | null;
-  route_kind: RouteKind;
-  provider_name: string | null;
-  route_reason: string | null;
-  channel_kind: ChannelKind;
-  channel_value: string;
-  subject: string | null;
-  body: string | null;
-  evidence_ids: string[];
-  reference: string | null;
-  status: RequestStatus;
-  sent_at: string | null;
-  last_activity_at: string;
-  created_at: string;
-  actor_name: string | null;
-  /** Del más reciente al más antiguo. */
-  events: RequestEvent[];
-}
-
-/** schemas/takedown_case.py → TakedownCaseRead */
+/** schemas/takedown_case.py → TakedownCaseRead: una petición de retirada a una vía. */
 export interface TakedownCase {
   id: string;
   asset_id: string;
+  /** Número del caso dentro del activo (1, 2, 3…). */
+  number: number;
   status: CaseStatus;
   notes: string | null;
-  close_reason: string | null;
   opened_at: string;
   closed_at: string | null;
   actor_name: string | null;
-  requests: TakedownRequest[];
-  /** «Solicitado» si ya se ha enviado alguna solicitud y el activo aún no lo está. */
+  /** La vía (nulos solo en casos antiguos que no tenían solicitud). */
+  provider_id: string | null;
+  route_kind: RouteKind | null;
+  provider_name: string | null;
+  route_reason: string | null;
+  channel_kind: ChannelKind | null;
+  channel_value: string | null;
+  subject: string | null;
+  body: string | null;
+  reference: string | null;
+  sent_at: string | null;
+  /** El correo enviado (.eml), una de las evidencias del caso. */
+  email_evidence_id: string | null;
+  last_activity_at: string;
+  /** Del más reciente al más antiguo. */
+  events: CaseEvent[];
+  /** «Solicitado» si ya se ha enviado y el activo aún no lo está. */
   status_suggestion: AssetStatus | null;
 }
 
 /** schemas/takedown_case.py → TakedownCaseListItem */
 export interface TakedownCaseListItem {
   id: string;
+  number: number;
   status: CaseStatus;
   opened_at: string;
   closed_at: string | null;
@@ -80,10 +67,12 @@ export interface TakedownCaseListItem {
     status: AssetStatus;
     client: ClientRef | null;
   };
-  requests_total: number;
-  requests_by_status: Partial<Record<RequestStatus, number>>;
-  providers: string[];
-  last_activity_at: string | null;
+  route_kind: RouteKind | null;
+  provider_name: string | null;
+  channel_value: string | null;
+  reference: string | null;
+  sent_at: string | null;
+  last_activity_at: string;
 }
 
 export interface TakedownCaseList {
@@ -93,7 +82,8 @@ export interface TakedownCaseList {
 
 export interface CaseQuery {
   status?: CaseStatus;
-  request_status?: RequestStatus;
+  /** true: pendientes de enviar y enviados; false: resueltos. */
+  open?: boolean;
   client_id?: string;
   provider_id?: string;
   q?: string;
@@ -101,15 +91,8 @@ export interface CaseQuery {
   offset?: number;
 }
 
-/** schemas/takedown_case.py → TakedownCaseUpdate (solo los campos enviados). */
-export interface TakedownCaseUpdate {
-  status?: CaseStatus;
-  notes?: string | null;
-  close_reason?: string | null;
-}
-
-/** schemas/takedown_case.py → TakedownRequestCreate */
-export interface TakedownRequestCreate {
+/** schemas/takedown_case.py → TakedownCaseCreate */
+export interface TakedownCaseCreate {
   provider_id: string | null;
   route_kind: RouteKind;
   provider_name: string | null;
@@ -118,10 +101,35 @@ export interface TakedownRequestCreate {
   channel_value: string;
   subject: string | null;
   body: string | null;
-  evidence_ids: string[];
   reference: string | null;
-  status: "draft" | "sent";
+  notes: string | null;
+  status: "pending" | "sent";
   sent_at: string | null;
+  /** Evidencias del activo (sin caso) que pasan al caso. */
+  evidence_ids: string[];
+  /** El correo enviado, ya subido como evidencia del activo; pasa al caso. */
+  email_evidence_id: string | null;
+}
+
+/** schemas/takedown_case.py → TakedownCaseUpdate (solo los campos enviados). */
+export interface TakedownCaseUpdate {
+  status?: CaseStatus;
+  notes?: string | null;
+  channel_kind?: ChannelKind;
+  channel_value?: string;
+  subject?: string | null;
+  body?: string | null;
+  reference?: string | null;
+  sent_at?: string | null;
+  note?: string | null;
+  email_evidence_id?: string | null;
+}
+
+/** schemas/takedown_case.py → CaseEventCreate */
+export interface CaseEventCreate {
+  kind: "reply" | "note";
+  note: string;
+  occurred_at: string | null;
 }
 
 /** services/email_parse.py → ParsedAttachment */
@@ -143,24 +151,4 @@ export interface ParsedEmail {
   message_id: string | null;
   body: string | null;
   attachments: ParsedAttachment[];
-}
-
-/** schemas/takedown_case.py → TakedownRequestUpdate (solo los campos enviados). */
-export interface TakedownRequestUpdate {
-  channel_kind?: ChannelKind;
-  channel_value?: string;
-  subject?: string | null;
-  body?: string | null;
-  evidence_ids?: string[];
-  reference?: string | null;
-  status?: RequestStatus;
-  sent_at?: string | null;
-  note?: string | null;
-}
-
-/** schemas/takedown_case.py → RequestEventCreate */
-export interface RequestEventCreate {
-  kind: "reply" | "note";
-  note: string;
-  occurred_at: string | null;
 }

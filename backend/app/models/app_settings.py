@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, String
+from sqlalchemy import Boolean, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -27,3 +27,8 @@ class AppSettings(TimestampMixin, Base):
     ioc_default_tlp: Mapped[str] = mapped_column(String(8), default="amber", server_default="amber")
     # Días que se guarda el registro de acceso (Auditoría → Acceso); lo más antiguo se borra.
     access_log_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    # Salida por la IP del servidor en las herramientas que tocan al objetivo (`Tool.supports_vps`)
+    # sin VPS. Desactivada, ninguna se lanza así (ni a mano ni sola): solo por el VPS.
+    allow_direct_egress: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true"
+    )

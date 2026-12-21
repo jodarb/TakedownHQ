@@ -75,7 +75,9 @@ export function ToolsSection({
   onSaved: (tool: ToolRead) => void;
 }) {
   const shown = tools?.filter((t) => matches(t, query)) ?? [];
-  const inactivityDays = useAppSettings()?.schedule_inactivity_days;
+  const appSettings = useAppSettings();
+  const inactivityDays = appSettings?.schedule_inactivity_days;
+  const directEgress = appSettings?.allow_direct_egress ?? true;
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
@@ -115,6 +117,7 @@ export function ToolsSection({
             onShowLegit={onShowLegit}
             onSaved={onSaved}
             inactivityDays={inactivityDays}
+            directEgress={directEgress}
           />
         ))}
       </fieldset>
@@ -225,6 +228,7 @@ function ToolCard({
   onShowLegit,
   onSaved,
   inactivityDays,
+  directEgress,
 }: {
   tool: ToolRead;
   vpsConfigured: boolean;
@@ -233,6 +237,8 @@ function ToolCard({
   onSaved: (tool: ToolRead) => void;
   /** Medida de seguridad de las periódicas (Configuración → General). */
   inactivityDays: number | undefined;
+  /** Si la configuración general permite salir por la IP del servidor. */
+  directEgress: boolean;
 }) {
   const id = useId();
   const [form, setForm] = useState<ToolConfigUpdate>(() => ({
@@ -403,7 +409,14 @@ function ToolCard({
                   </span>
                 </span>
               </label>
-              {!form.use_vps && (
+              {!form.use_vps && !directEgress && (
+                <p className="text-xs text-destructive">
+                  La salida por la IP del servidor está desactivada en Configuración → General:
+                  mientras no salga por el VPS, esta herramienta no se ejecutará (ni a mano ni
+                  sola).
+                </p>
+              )}
+              {!form.use_vps && directEgress && (
                 <label className="flex items-start gap-3 text-sm">
                   <Switch
                     checked={form.allow_direct}

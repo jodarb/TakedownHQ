@@ -13,6 +13,8 @@ class EvidenceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    # Caso al que está anexada; nulo = del activo.
+    case_id: uuid.UUID | None = None
     title: str
     note: str | None
     filename: str

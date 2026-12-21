@@ -3,12 +3,14 @@
 export type SettingsSection =
   | "general"
   | "herramientas"
+  | "ciclo"
   | "vps"
   | "legitimos";
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   "general",
   "herramientas",
+  "ciclo",
   "vps",
   "legitimos",
 ];

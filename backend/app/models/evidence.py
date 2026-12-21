@@ -9,7 +9,8 @@ from app.models.base import Base
 
 class Evidence(Base):
     """Fichero de evidencia de un activo, con título y nota: lo sube el analista o lo guarda una
-    herramienta (`tool_key` y `tool_run_id`, p. ej. «Contenido descargable»). El fichero se guarda
+    herramienta (`tool_key` y `tool_run_id`, p. ej. «Contenido descargable»). Es de un caso
+    (`case_id`) o, si no, del activo (las de las herramientas, hasta que se anexan a un caso). El fichero se guarda
     en settings.evidence_dir (`storage_path`, relativo) con un nombre propio, nunca con el
     original."""
 
@@ -18,6 +19,10 @@ class Evidence(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     asset_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("assets.id", ondelete="CASCADE"), index=True
+    )
+    # Caso al que está anexada; nulo = del activo. Si se borra el caso, vuelve al activo.
+    case_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("takedown_cases.id", ondelete="SET NULL"), default=None, index=True
     )
     title: Mapped[str] = mapped_column(String(200))
     note: Mapped[str | None] = mapped_column(Text, default=None)

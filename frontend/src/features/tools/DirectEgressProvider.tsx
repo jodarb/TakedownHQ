@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { TriangleAlert } from "lucide-react";
+import { Ban, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
 import { defang } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import { casesApi } from "@/services/cases";
+import { settingsApi } from "@/services/settings";
 import { toolsApi } from "@/services/tools";
 import { vpsApi } from "@/services/vps";
 import type {
@@ -28,6 +29,7 @@ import type { ToolRead } from "@/types/tools";
 import { settingsPath } from "../settings/settingsLinks";
 import { useAppSettings } from "../settings/useAppSettings";
 import { ASSET_STATUS_META } from "../assets/assetStatuses";
+import { CASE_STATUS_META, caseResolution, isOpen } from "../cases/caseMeta";
 import { inactivityText } from "./periodic";
 import { scheduleLabel } from "./toolMeta";
 import {
@@ -42,6 +44,7 @@ import {
 
 type Pending =
   | { kind: "manual"; request: DirectEgressRequest; vpsConfigured: boolean | null }
+  | { kind: "blocked"; request: DirectEgressRequest; vpsConfigured: boolean | null }
   | {
       kind: "auto";
       trigger: AutoTrigger;
@@ -50,7 +53,17 @@ type Pending =
       vpsConfigured: boolean | null;
     }
   | { kind: "closure"; target: string; status: AssetStatus; tools: string[] }
-  | { kind: "case"; target: string; status: AssetStatus; pending: number };
+  | { kind: "case"; target: string; status: AssetStatus; open: number; sent: number };
+
+/** Si la configuración general permite salir por la IP del servidor. Si no se puede leer, se trata
+ * como permitida: el backend la comprueba igualmente y rechaza la acción. */
+async function isDirectEgressAllowed(): Promise<boolean> {
+  try {
+    return (await settingsApi.get()).allow_direct_egress;
+  } catch {
+    return true;
+  }
+}
 
 async function isVpsConfigured(): Promise<boolean | null> {
   try {
@@ -69,6 +82,10 @@ async function isVpsConfigured(): Promise<boolean | null> {
  *   objetivo sin VPS (y sin permiso propio en su configuración): lanzarlas por la IP del servidor,
  *   hacer la acción sin ellas o cancelar.
  * La configuración de herramientas y del VPS se lee en el momento de preguntar.
+ *
+ * Si la configuración general no permite salir por la IP del servidor (`allow_direct_egress`), las
+ * acciones manuales no se pueden aceptar (se explica por qué y cómo usar el VPS) y el alta o el
+ * cambio de estado no preguntan: el backend no lanza esas herramientas.
  */
 export function DirectEgressProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -103,7 +120,7 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
         for (const t of autoDirectTools(all, type, trigger)) byKey.set(t.key, t);
       }
       const tools = [...byKey.values()];
-      if (tools.length === 0) return "skip";
+      if (tools.length === 0 || !(await isDirectEgressAllowed())) return "skip";
       // Si el disparador está en modo periódico, también arranca su periódica en el activo.
       const label = (t: ToolRead) => {
         const hours =
@@ -126,9 +143,14 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
     return {
       confirmAuto: askAuto,
       confirmClosure,
-      confirm: async (request) =>
-        (await ask({ kind: "manual", request, vpsConfigured: await isVpsConfigured() })) ===
-        "allow",
+      confirm: async (request) => {
+        const [allowed, vpsConfigured] = await Promise.all([
+          isDirectEgressAllowed(),
+          isVpsConfigured(),
+        ]);
+        const kind = allowed ? "manual" : "blocked";
+        return (await ask({ kind, request, vpsConfigured })) === "allow";
+      },
       createAsset: async (data: AssetCreate) => {
         const choice = await askAuto([data.type], { kind: "create" }, data.value);
         if (choice === "cancel") return null;
@@ -150,25 +172,25 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
             result = await assetsApi.stopSchedules(asset.id, "closure");
           }
         }
-        // Con el caso abierto: ¿cerrarlo también? (el estado ya ha cambiado: un fallo aquí no lo
-        // deshace, solo deja el caso abierto).
+        // Con casos abiertos: ¿resolverlos también? Retirado → con éxito; Descartado → sin éxito
+        // (el estado ya ha cambiado: un fallo aquí no lo deshace, solo deja los casos abiertos).
         try {
-          const open = await casesApi.get(asset.id);
-          if (open?.status === "open") {
-            const awaiting = open.requests.filter((r) =>
-              ["sent", "acknowledged", "no_response"].includes(r.status),
-            ).length;
-            const closeCase = await ask({
+          const open = (await casesApi.forAsset(asset.id)).filter((c) => isOpen(c.status));
+          if (open.length > 0) {
+            const resolveCases = await ask({
               kind: "case",
               target: asset.value,
               status: data.status,
-              pending: awaiting,
+              open: open.length,
+              sent: open.filter((c) => c.status === "sent").length,
             });
-            if (closeCase === "allow") {
-              await casesApi.update(asset.id, {
-                status: "closed",
-                close_reason: `El activo pasó a «${ASSET_STATUS_META[data.status].label}»`,
-              });
+            if (resolveCases === "allow") {
+              for (const c of open) {
+                await casesApi.update(asset.id, c.id, {
+                  status: caseResolution(data.status),
+                  note: `El activo pasó a «${ASSET_STATUS_META[data.status].label}»`,
+                });
+              }
             }
           }
         } catch {
@@ -209,6 +231,30 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
               </DialogFooter>
             </>
           )}
+          {pending?.kind === "blocked" && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Ban className="size-5 text-destructive" />
+                  Salida por la IP del servidor desactivada
+                </DialogTitle>
+                <DialogDescription>
+                  «{pending.request.toolName}» se conectaría a{" "}
+                  <Target value={pending.request.target} /> directamente desde el servidor, y la
+                  configuración general no lo permite. Solo puede salir por el VPS.
+                </DialogDescription>
+              </DialogHeader>
+              <Reason
+                vpsConfigured={pending.vpsConfigured}
+                toolName={pending.request.toolName}
+              />
+              <DialogFooter>
+                <Button variant="outline" onClick={() => close("cancel")} autoFocus>
+                  Cerrar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
           {pending?.kind === "closure" && (
             <>
               <DialogHeader>
@@ -240,21 +286,30 @@ export function DirectEgressProvider({ children }: { children: ReactNode }) {
           {pending?.kind === "case" && (
             <>
               <DialogHeader>
-                <DialogTitle>¿Cerrar también el caso?</DialogTitle>
+                <DialogTitle>
+                  {pending.open === 1
+                    ? "¿Resolver también el caso?"
+                    : "¿Resolver también los casos?"}
+                </DialogTitle>
                 <DialogDescription>
                   <Target value={pending.target} /> ha pasado a «
-                  {ASSET_STATUS_META[pending.status].label}» y su caso de takedown sigue abierto.
-                  {pending.pending > 0 &&
-                    ` Tiene ${pending.pending === 1 ? "una solicitud pendiente" : `${pending.pending} solicitudes pendientes`} de respuesta.`}{" "}
-                  Se puede reabrir más adelante.
+                  {ASSET_STATUS_META[pending.status].label}» y{" "}
+                  {pending.open === 1
+                    ? "tiene un caso de takedown abierto."
+                    : `tiene ${pending.open} casos de takedown abiertos.`}
+                  {pending.sent > 0 &&
+                    ` ${pending.sent === 1 ? "Uno está enviado" : `${pending.sent} están enviados`} y a la espera del proveedor.`}{" "}
+                  {pending.open === 1 ? "Quedaría" : "Quedarían"} como «
+                  {CASE_STATUS_META[caseResolution(pending.status)].label}». El estado se puede
+                  cambiar después en cada caso.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
                 <Button variant="outline" onClick={() => close("skip")}>
-                  Dejarlo abierto
+                  {pending.open === 1 ? "Dejarlo abierto" : "Dejarlos abiertos"}
                 </Button>
                 <Button onClick={() => close("allow")} autoFocus>
-                  Cerrar el caso
+                  {pending.open === 1 ? "Resolver el caso" : `Resolver los ${pending.open} casos`}
                 </Button>
               </DialogFooter>
             </>

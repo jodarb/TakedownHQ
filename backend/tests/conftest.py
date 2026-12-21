@@ -45,7 +45,10 @@ async def db() -> AsyncIterator[AsyncSession]:
     engine = create_async_engine(TEST_DB_URL, poolclass=NullPool)
     async with engine.begin() as conn:
         if not _schema_rebuilt:
-            await conn.run_sync(Base.metadata.drop_all)
+            # Se borra el esquema entero y no con `drop_all`: los modelos actuales no saben borrar
+            # lo que dejó una versión anterior (p. ej. una clave que ya no existe).
+            await conn.execute(text("DROP SCHEMA public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
             _schema_rebuilt = True
         await conn.run_sync(Base.metadata.create_all)
     try:

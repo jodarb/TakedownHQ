@@ -6,11 +6,12 @@ Mira tres cosas, de la más concluyente a la menos:
 3. HTTP: si la web (o la URL) sigue sirviendo contenido. Se comprueba en el contenedor aislado
    (POST /check del lanzador), nunca desde el worker, y sin captura de pantalla.
 
-Deja en el activo el estado (online | offline | unknown) y el motivo. La sugerencia de cambio de
-estado se calcula al leer el activo (`liveness_suggestion`); con «cambio automático» la herramienta
-lo aplica ella misma. La reactivación (retirado que vuelve a estar en línea) se aplica siempre.
+Deja en el activo el estado (online | offline | unknown) y el motivo. No decide cambios de estado:
+cada ejecución es una observación con sus señales (`signals`) y las reglas del ciclo de vida que
+configura el administrador (services/lifecycle_service.py) deciden qué sugerir o aplicar.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -20,9 +21,9 @@ import dns.resolver
 import httpx
 
 from app.core.config import settings as app_settings
-from app.models.asset import AssetStatus, AssetType, Liveness, liveness_suggestion
+from app.models.asset import AssetStatus, AssetType, Liveness
 from app.tools import rdap
-from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult
 from app.tools.domains import is_ip, is_ipv6
 from app.tools.hosting import _resolver
 from app.tools.whois import fetch_domain
@@ -94,8 +95,9 @@ class LivenessTool(Tool):
     name = "¿Sigue en línea?"
     description = (
         "Comprobación ligera y periódica: DNS (existe y resuelve), estado RDAP (suspendido por el "
-        "registro o el registrador) y respuesta HTTP en un contenedor aislado. Sugiere «Retirado» "
-        "cuando un activo deja de estar en línea y, si uno retirado vuelve, lo pasa a «Reactivado»."
+        "registro o el registrador) y respuesta HTTP en un contenedor aislado. Sus resultados son las "
+        "señales que usan las reglas de Configuración → Ciclo de vida para sugerir o aplicar "
+        "cambios de estado."
     )
     asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = ("liveness_state", "liveness_reason", "liveness_checked_at")
@@ -120,26 +122,9 @@ class LivenessTool(Tool):
         "URLs cuyo host es una IP: no hay DNS ni RDAP que consultar, así que solo cuenta la "
         "respuesta de la web. Si es una IPv6 y no responde, queda como «No se pudo comprobar» "
         "(la red de captura puede no tener IPv6).",
-        "Posible caída: un activo Confirmado, Solicitado o Reactivado que pasa a estar fuera de "
-        "línea se marca en la lista y su detalle ofrece pasarlo a «Retirado». El cambio solo se "
-        "aplica sin intervención con «Cambiar el estado automáticamente» = 1.",
-        "Reactivación: un activo Retirado que vuelve a estar en línea pasa siempre a "
-        "«Reactivado», con una nota en el historial, y la lista lo resalta en rojo. Para vigilar "
-        "los retirados, activa el disparador «al pasar a Retirado» en modo periódico.",
-    )
-    settings_schema = (
-        ToolSetting(
-            key="auto_status",
-            label="Cambiar el estado automáticamente",
-            default=0,
-            minimum=0,
-            maximum=1,
-            help=(
-                "0 = solo sugerir «Retirado» en el detalle del activo; 1 = aplicarlo, con una nota "
-                "en el historial. «Reactivado» (un activo retirado que vuelve a estar en línea) se "
-                "aplica siempre."
-            ),
-        ),
+        "Señales para las reglas del ciclo de vida: el resultado (en línea, fuera de línea, no se "
+        "pudo comprobar), la respuesta HTTP (2xx, 3xx, 4xx, 5xx o sin respuesta) y su código, el "
+        "DNS, la suspensión en el registro (RDAP) y la página de cuenta suspendida.",
     )
 
     def run(
@@ -191,7 +176,12 @@ class LivenessTool(Tool):
             else:
                 status, final_url = http.get("status"), http.get("final_url")
                 title = (http.get("title") or "").lower()
-                output["http"] = {"status": status, "final_url": final_url, "title": http.get("title")}
+                output["http"] = {
+                    "status": status,
+                    "final_url": final_url,
+                    "title": http.get("title"),
+                    "reachable": bool(http.get("reachable")),
+                }
                 if not http.get("reachable") and is_ipv6(host):
                     # La red de captura no tiene IPv6 (Docker no la habilita por defecto): sin
                     # respuesta no se distingue «caída» de «inalcanzable desde aquí». Nunca se da
@@ -202,6 +192,7 @@ class LivenessTool(Tool):
                 elif not http.get("reachable"):
                     offline.append("La web no responde")
                 elif any(h in (final_url or "").lower() or h in title for h in SUSPENDED_HINTS):
+                    output["suspended"] = True
                     offline.append("La web muestra una página de cuenta suspendida")
                 elif status is not None and status >= 400:
                     offline.append(f"La web responde HTTP {status}")
@@ -219,15 +210,6 @@ class LivenessTool(Tool):
             )
         output.update(state=state.value, reason=reason)
 
-        suggestion = liveness_suggestion(asset.status, state.value)
-        status_change = None
-        if suggestion:
-            output["suggestion"] = suggestion.value
-            # La reactivación se aplica siempre (un activo retirado que vuelve requiere atención
-            # inmediata); «Retirado», solo con el cambio automático activado.
-            if suggestion == AssetStatus.REACTIVATED or settings.get("auto_status"):
-                status_change = (suggestion, f"Automático («{self.name}»): {reason}")
-
         return ToolResult(
             changes={
                 "liveness_state": state.value,
@@ -235,5 +217,108 @@ class LivenessTool(Tool):
                 "liveness_checked_at": datetime.now(UTC),
             },
             output=output,
-            status_change=status_change,
         )
+
+
+# --- Señales para las reglas del ciclo de vida -------------------------------------------------
+# Cada ejecución correcta de esta herramienta es una observación. `signals` la traduce a valores
+# de texto comparables; las reglas (models/lifecycle_rule.py) preguntan «¿la señal X está entre
+# estos valores?». Si una señal no se pudo observar (p. ej. no hubo petición HTTP porque el
+# dominio no resuelve), vale None y ninguna condición sobre ella se cumple.
+
+
+@dataclass(frozen=True)
+class Signal:
+    key: str
+    label: str
+    # Valores posibles (valor, etiqueta); vacío = lista libre (códigos HTTP).
+    values: tuple[tuple[str, str], ...]
+    help: str = ""
+
+
+YES_NO = (("yes", "Sí"), ("no", "No"))
+SIGNALS: tuple[Signal, ...] = (
+    Signal(
+        "liveness",
+        "Resultado",
+        (
+            ("online", "En línea"),
+            ("offline", "Fuera de línea"),
+            ("unknown", "No se pudo comprobar"),
+        ),
+        "El resultado global de «¿Sigue en línea?» (ver sus criterios).",
+    ),
+    Signal(
+        "http_class",
+        "Respuesta HTTP",
+        (
+            ("2xx", "2xx"),
+            ("3xx", "3xx"),
+            ("4xx", "4xx"),
+            ("5xx", "5xx"),
+            ("none", "Sin respuesta"),
+        ),
+        "Clase del código de la respuesta final (tras las redirecciones). Sin valor si no se "
+        "comprobó la web (el dominio no resuelve).",
+    ),
+    Signal(
+        "http_code",
+        "Código HTTP",
+        (),
+        "Códigos exactos de la respuesta final, p. ej. 404, 410, 451.",
+    ),
+    Signal(
+        "dns",
+        "DNS",
+        (
+            ("ok", "Resuelve"),
+            ("nxdomain", "No existe (NXDOMAIN)"),
+            ("no_ips", "Sin direcciones IP"),
+            ("error", "Error de resolución"),
+        ),
+        "Sin valor en URLs cuyo host es una IP.",
+    ),
+    Signal(
+        "rdap_hold",
+        "Suspendido en el registro (RDAP)",
+        YES_NO,
+        "client hold, server hold, redemption period, pending delete o inactive.",
+    ),
+    Signal(
+        "suspended_page",
+        "Página de cuenta suspendida",
+        YES_NO,
+        "La web muestra la página de «cuenta suspendida» de un hosting (cPanel, Plesk…).",
+    ),
+)
+SIGNAL_KEYS = frozenset(s.key for s in SIGNALS)
+
+
+def signals(output: dict[str, Any] | None) -> dict[str, str | None]:
+    """Señales de una ejecución (también de las anteriores a las reglas, que no guardaban
+    `http.reachable` ni `suspended`)."""
+    output = output or {}
+    http = output.get("http")
+    http_class = http_code = None
+    if isinstance(http, dict) and not output.get("http_error"):
+        status = http.get("status")
+        reachable = http.get("reachable", status is not None)
+        if not reachable or status is None:
+            http_class = "none"
+        else:
+            http_class, http_code = f"{int(status) // 100}xx", str(status)
+    dns_state = output.get("dns")
+    rdap = output.get("rdap_status")
+    suspended = output.get("suspended")
+    if suspended is None:
+        suspended = "página de cuenta suspendida" in str(output.get("reason") or "")
+    return {
+        "liveness": output.get("state"),
+        "http_class": http_class,
+        "http_code": http_code,
+        "dns": dns_state if dns_state in ("ok", "nxdomain", "no_ips", "error") else None,
+        "rdap_hold": (
+            None if rdap is None else ("yes" if set(rdap) & HOLD_STATUSES else "no")
+        ),
+        "suspended_page": None if http_class is None else ("yes" if suspended else "no"),
+    }

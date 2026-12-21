@@ -10,6 +10,8 @@ Primera versión, aún en desarrollo.
 
 ### Al actualizar (desde una instalación anterior)
 
+- **Haz una copia de la base de datos antes de actualizar.** La migración `0033` convierte cada solicitud de takedown en un caso propio (con su cronología y sus evidencias) y no se puede deshacer. La `0035` deja cada caso con un solo estado: los borradores pasan a «Pendiente de enviar»; los enviados, con acuse o sin respuesta, a «Enviado»; los resueltos (y los cerrados de un activo retirado), a «Resuelto con éxito», y los rechazados y el resto de cerrados, a «Resuelto sin éxito». El motivo del cierre pasa a una nota del caso.
+- **Reglas del ciclo de vida:** la migración `0034` convierte en reglas editables los cambios de estado que antes estaban en el código: «Vuelve tras retirada» (aplica) y «Posible caída» (aplica si tenías «Cambiar el estado automáticamente» = 1 en «¿Sigue en línea?»; si no, sugiere). Ese parámetro desaparece. Reinicia `worker` y `beat` para cargar las tareas nuevas.
 - **Puertos en `.env`: solo el número.** Postgres y Redis se publican ya siempre en `127.0.0.1`, y la web de producción en `FRONTEND_BIND` (`127.0.0.1` por defecto). Si tenías `127.0.0.1:5432` o similar en `FRONTEND_PORT`, `POSTGRES_EXPOSE_PORT` o `REDIS_EXPOSE_PORT`, deja solo el puerto.
 - **En un servidor, pasa al modo de producción:** añade `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` a `.env`, y comprueba que `POSTGRES_PASSWORD` está definida (es obligatoria en producción).
 - **Usuario inicial `admin` / `admin`.** En una instalación nueva sin `MASTER_PASSWORD`, el master inicial es `admin` con la contraseña `admin` (antes, `master` con una contraseña generada). Las instalaciones que ya tienen un master no cambian. Si tu `.env` copia el ejemplo antiguo, `MASTER_USERNAME=master` se mantiene.
@@ -17,6 +19,7 @@ Primera versión, aún en desarrollo.
 
 ### Activos y ciclo de vida
 
+- **Reglas del ciclo de vida** (Configuración → Ciclo de vida): el administrador decide qué cambios de estado se sugieren o se aplican solos. Cada regla tiene estados de origen y destino, condiciones sobre las comprobaciones de «¿Sigue en línea?» (resultado, respuesta y código HTTP, DNS, suspensión en el registro, página de suspendido), N comprobaciones seguidas, la comprobación anterior («pasa de 2xx a 4xx») y el tiempo mínimo en el estado. Ninguna regla está fija en el código, tampoco la de reactivación.
 - Alta de dominios y URLs, con normalización y valores *defanged* (`hxxps://ejemplo[.]com`). Alta rápida desde la barra lateral.
 - Clientes, naturaleza del activo (registro malicioso, sitio comprometido, abuso de plataforma) y ciclo de vida: detectado → confirmado → solicitado → retirado, con las ramas rechazado, reactivado y descartado.
 - Historial de estado, cliente y naturaleza con hora UTC y autor. ID visible incremental e inmutable (`#12`), garantizado en la base de datos.
@@ -41,15 +44,16 @@ Primera versión, aún en desarrollo.
 - Salida opcional por un VPS propio con WireGuard; si el túnel cae, la ejecución falla y nunca sale por la IP del servidor. Configuración del VPS cifrada en la base de datos.
 - Dos métodos de salida más, además de WireGuard: **SSH** (un túnel a tu VPS con una clave, sin instalar nada en él; solo se conecta si el servidor presenta la clave indicada) y **SOCKS5** (un proxy propio o de un proveedor, con usuario y contraseña opcionales; no cifra entre el servidor y el proxy). Configuración → VPS de salida explica los pros y contras de cada uno y, debajo, una sección «Cómo funciona la salida por el VPS» con diagramas: una descripción general y una pestaña por método con quién ve qué, cómo prepararlo y qué revisar si falla. Si la salida no está disponible, «Probar conexión» dice la causa.
 - Nada contacta con un objetivo desde la IP del servidor sin permiso expreso: confirmación en cada acción manual y permiso explícito para las automáticas.
+- Configuración → General → «Permitir salir por la IP del servidor»: desactivado, las herramientas que tocan al objetivo solo pueden salir por el VPS; sin él no se ejecutan de ninguna forma (ni a mano, ni por disparador, ni periódicas, ni las que ya estaban en cola).
 
 ### Takedown e inteligencia
 
 - Vías de takedown ordenadas según la naturaleza del activo (registrador, hosting, CDN, DNS, registro del TLD, plataforma y listas de bloqueo), con sus canales de abuso. Si el activo está en una plataforma, su vía va la primera, y nunca se propone registrar como activo el dominio de una plataforma conocida.
-- Casos de takedown: un caso por activo con sus solicitudes a cada vía (canal, texto, evidencias adjuntas, referencia del proveedor y estado: borrador, enviada, con acuse, resuelta, rechazada o sin respuesta) y la cronología de cada una. El envío es manual y la app lo registra. Pestaña «Casos» con filtros, y caja «Caso» en la ficha del activo con las evidencias del caso.
-- Al crear una solicitud, el canal se rellena con el que ya conoce la vía (p. ej. el buzón de abuso del registrador). Se puede arrastrar el correo ya enviado (`.eml`) para rellenar destinatarios, asunto, texto y fecha, y anexar ficheros nuevos; el correo y los ficheros quedan como evidencias del caso.
-- El caso sugiere pasar el activo a «Solicitado» al enviar la primera solicitud, y al cerrar el activo se pregunta si cerrar también el caso.
+- Casos de takedown: cada caso es una petición de retirada a una vía (canal, texto, referencia del proveedor y estado: pendiente de enviar, enviado, resuelto con éxito o resuelto sin éxito, que se cambia desde la propia fila del caso), con su correo enviado, sus evidencias y su cronología. Un activo puede tener varios casos abiertos a la vez para pedir la retirada a varias vías en paralelo. El envío es manual y la app lo registra. Pestaña «Casos» con filtros, y caja «Takedown» en la ficha del activo: los casos abiertos arriba, debajo todas las vías (cada una con sus casos y «Abrir caso»), y plegados los casos resueltos, los proveedores por completar en el catálogo y los ficheros del activo sin caso.
+- Al abrir un caso, el canal se rellena con el que ya conoce la vía (p. ej. el buzón de abuso del registrador). Arrastrando el correo ya enviado (`.eml`) se rellenan destinatarios, asunto, texto y fecha, se elige la vía por el destinatario, el caso queda registrado como enviado y el correo se guarda en él. Las evidencias se anexan aparte, a cada caso.
+- El caso sugiere pasar el activo a «Solicitado» al enviar la primera solicitud, y al cerrar el activo se pregunta si resolver también sus casos abiertos (con éxito si se ha retirado; sin éxito si se descarta).
 - Catálogo de proveedores con reglas de reconocimiento; los descubiertos se añaden con un clic.
-- IOCs propuestos por las herramientas y aceptados por el analista, con TLP, confianza y etiquetas; exportación a CSV, STIX 2.1 (OpenCTI) y MISP, solo de los compartibles y con TLP que lo permita.
+- IOCs propuestos por las herramientas (botón «IOCs» en la cabecera del activo, que abre en una ventana los IOCs marcados y los propuestos) y aceptados por el analista, con TLP, confianza y etiquetas; exportación a CSV, STIX 2.1 (OpenCTI) y MISP, solo de los compartibles y con TLP que lo permita.
 
 ### Usuarios
 

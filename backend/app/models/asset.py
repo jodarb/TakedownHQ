@@ -156,6 +156,18 @@ class Asset(TimestampMixin, Base):
     liveness_checked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )
+    # Cambio de estado que sugiere una regla del ciclo de vida (acción «sugerir»; ver
+    # services/lifecycle_service.py): estado, motivo, regla (id y nombre en ese momento) y cuándo.
+    # Se borra al cambiar el estado o cuando la regla deja de cumplirse.
+    status_suggestion: Mapped[AssetStatus | None] = mapped_column(
+        asset_status_enum, default=None, nullable=True
+    )
+    status_suggestion_reason: Mapped[str | None] = mapped_column(Text, default=None)
+    status_suggestion_rule_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
+    status_suggestion_rule: Mapped[str | None] = mapped_column(String(100), default=None)
+    status_suggestion_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
 
     client: Mapped[Client | None] = relationship(back_populates="assets")
     # Periódicas del activo (se cargan siempre: van en AssetRead).
@@ -168,20 +180,6 @@ class Asset(TimestampMixin, Base):
         passive_deletes=True,
         order_by="AssetStatusChange.changed_at.desc()",
     )
-
-
-def liveness_suggestion(status: AssetStatus, liveness: str | None) -> AssetStatus | None:
-    """Cambio de estado que sugiere la comprobación de vida: «Retirado» si un activo confirmado,
-    solicitado o reactivado deja de estar en línea, y «Reactivado» si uno retirado vuelve."""
-    if liveness == Liveness.OFFLINE and status in (
-        AssetStatus.CONFIRMED,
-        AssetStatus.REQUESTED,
-        AssetStatus.REACTIVATED,
-    ):
-        return AssetStatus.TAKEN_DOWN
-    if liveness == Liveness.ONLINE and status == AssetStatus.TAKEN_DOWN:
-        return AssetStatus.REACTIVATED
-    return None
 
 
 # Inmutabilidad del ID visible (`number`): la misma función y trigger que crea la migración 0023,

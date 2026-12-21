@@ -49,9 +49,20 @@ interface Column {
   max: number;
 }
 
-/** Aviso en texto de la columna «Aviso» de la lista (ver StatusAlert de AssetsTable). */
-export function statusAlert(asset: AssetRead): { kind: "down" | "back"; label: string } | null {
+/**
+ * Aviso en texto de la columna «Aviso» de la lista (ver StatusAlert de AssetsTable): la sugerencia
+ * de una regla del ciclo de vida («Posible caída» si sugiere «Retirado») o, si no hay, que es un
+ * reactivado.
+ */
+export function statusAlert(
+  asset: AssetRead,
+): { kind: "down" | "suggest" | "back"; label: string } | null {
   if (asset.status_suggestion === "taken_down") return { kind: "down", label: "Posible caída" };
+  if (asset.status_suggestion)
+    return {
+      kind: "suggest",
+      label: `Sugiere ${ASSET_STATUS_META[asset.status_suggestion].label}`,
+    };
   if (asset.status === "reactivated") return { kind: "back", label: "Vuelve tras retirada" };
   return null;
 }

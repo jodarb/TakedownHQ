@@ -7,6 +7,8 @@ export const EVIDENCE_NOTE_MAX = 2000;
 /** schemas/evidence.py → EvidenceRead. Timestamps en ISO 8601 (UTC). */
 export interface Evidence {
   id: string;
+  /** Caso al que está anexada; `null` = del activo (p. ej. las que guarda una herramienta). */
+  case_id: string | null;
   title: string;
   note: string | null;
   /** Nombre original del fichero (solo para mostrar y descargar). */

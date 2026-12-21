@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lock, Server, ShieldCheck, SlidersHorizontal, Wrench } from "lucide-react";
+import { Lock, Server, ShieldCheck, SlidersHorizontal, Workflow, Wrench } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router";
 
 import { HealthIndicator } from "@/components/common/HealthIndicator";
@@ -12,6 +12,7 @@ import type { ToolRead } from "@/types/tools";
 import type { VpsRead } from "@/types/vps";
 
 import { useAuth } from "../auth/authContext";
+import { LifecycleSection } from "../lifecycle/LifecycleSection";
 import { LegitDomainsSection } from "../tools/LegitDomainsSection";
 import { ToolsSection } from "../tools/ToolsSection";
 import { VpsDocs } from "../tools/VpsDocs";
@@ -38,7 +39,7 @@ const NO_VPS: VpsRead = {
 /**
  * Configuración de la aplicación, en subsecciones (en la URL: `?seccion=`, ver
  * `settingsLinks.ts`): General (lo que no es de una herramienta concreta), Herramientas (con su
- * buscador, `?q=`), VPS de salida y Dominios legítimos (lista común a varias herramientas). Sin
+ * buscador, `?q=`), Ciclo de vida (reglas de cambio de estado), VPS de salida y Dominios legítimos (lista común a varias herramientas). Sin
  * permiso para cambiar la configuración, todo se ve en solo lectura (el backend lo impide
  * igualmente). Usuarios y Auditoría tienen su propia página (/users); los antiguos
  * `?seccion=usuarios|auditoria` redirigen a ella.
@@ -97,8 +98,8 @@ export function SettingsPage() {
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Configuración</h2>
             <p className="text-sm text-muted-foreground">
-              Ajustes generales de la aplicación, de cada herramienta, del VPS de salida y de la
-              lista de dominios legítimos.
+              Ajustes generales de la aplicación, de cada herramienta, de las reglas del ciclo de
+              vida, del VPS de salida y de la lista de dominios legítimos.
             </p>
           </div>
           {/* Estado de la API, PostgreSQL y Redis: solo aquí, no en la cabecera de la app. */}
@@ -133,6 +134,13 @@ export function SettingsPage() {
             {tools && <span className="text-xs text-muted-foreground">{tools.length}</span>}
           </SectionTab>
           <SectionTab
+            active={section === "ciclo"}
+            onClick={() => show("ciclo")}
+            icon={<Workflow className="size-4" />}
+          >
+            Ciclo de vida
+          </SectionTab>
+          <SectionTab
             active={section === "vps"}
             onClick={() => show("vps")}
             icon={<Server className="size-4" />}
@@ -165,6 +173,8 @@ export function SettingsPage() {
           <fieldset disabled={!canManage} className="contents">
             <GeneralSection />
           </fieldset>
+        ) : section === "ciclo" ? (
+          <LifecycleSection tools={tools} readOnly={!canManage} />
         ) : section === "legitimos" ? (
           <fieldset disabled={!canManage} className="contents">
             <LegitDomainsSection tools={tools} onCountChange={setLegitCount} />

@@ -31,7 +31,7 @@ TakedownHQ sustituye esa rutina por **un activo dado de alta**:
 
 - **Todo el análisis, solo.** WHOIS, DNS, hosting, subdominios, capturas, análisis del kit de phishing, certificado TLS, contenido descargable y plataforma, lanzados al registrar el activo, al cambiar de estado o cuando tú quieras.
 - **A quién denunciarlo, y en qué orden.** Registrador, hosting, CDN, DNS, plataforma, registro del TLD y listas de bloqueo, ordenados según la naturaleza del activo y con su canal de abuso, cada uno con la herramienta que lo identificó.
-- **Cada solicitud, con su rastro.** Un caso por activo, con las solicitudes a cada vía, sus evidencias, las respuestas del proveedor y su cronología. Arrastra el correo ya enviado y la solicitud se rellena sola.
+- **Cada solicitud, con su rastro.** Un caso por cada vía a la que pides la retirada (varios abiertos a la vez), con sus evidencias, las respuestas del proveedor y su cronología. Arrastra el correo ya enviado y el caso se rellena solo.
 - **Sin dar la cara.** Las visitas a los sitios maliciosos salen de contenedores efímeros y aislados, y pueden salir por tu propio VPS. Nada toca al objetivo desde la IP del servidor sin tu permiso expreso.
 - **Tuya.** Autoalojada con Docker Compose, para redes internas o detrás de una VPN. Los activos, las evidencias y los registros se quedan en tu servidor.
 
@@ -84,7 +84,7 @@ Las herramientas **proponen y el analista decide**: sugieren «Solicitado» cuan
 | 🧪 **Análisis aislado** | Cada visita a un sitio malicioso, en un contenedor efímero con Chromium que solo llega a IPs públicas y se destruye al terminar |
 | 🎣 **Kit de phishing al descubierto** | Qué datos pide (contraseña, tarjeta, OTP, DNI, IBAN…), adónde los envía, indicadores de kit (bots de Telegram, webhooks, Firebase…) y dominios hermanos del certificado |
 | 🧭 **Vías de takedown** | A quién denunciar y en qué orden según la naturaleza del activo (registro malicioso, sitio comprometido o abuso de plataforma), con sus canales de abuso |
-| 📁 **Casos y solicitudes** | Un caso por activo con sus solicitudes, evidencias, respuestas y cronología; el canal conocido ya rellenado y el correo enviado (`.eml`) leído para completar la solicitud |
+| 📁 **Casos y solicitudes** | Un caso por cada vía a la que se pide, varios abiertos a la vez, con evidencias, respuestas y cronología; el canal conocido ya rellenado y el correo enviado (`.eml`) leído para completar el caso |
 | 🔁 **Seguimiento periódico** | «¿Sigue en línea?» cada N horas desde que pides la retirada; avisa de la posible caída y marca lo que vuelve |
 | 🕵️ **Salida por VPS** | Las herramientas que tocan al objetivo pueden salir por tu VPS (WireGuard o SSH) o por un proxy SOCKS5; si la salida cae, fallan en vez de salir por la IP del servidor |
 | 🧷 **IOCs** | Las herramientas los proponen y tú los aceptas, con TLP, confianza y etiquetas; exportación a CSV, STIX 2.1 (OpenCTI) y MISP, solo lo compartible |

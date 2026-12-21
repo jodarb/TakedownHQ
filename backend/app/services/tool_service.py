@@ -12,7 +12,7 @@ from app.models.schedule import ScheduleStop
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.user import User, actor_fields
 from app.schemas.tool import ToolConfigUpdate
-from app.services import schedule_service, web_capture_service
+from app.services import schedule_service, settings_service, web_capture_service
 from app.tools import TOOLS, Tool
 from app.workers.celery_app import celery_app
 
@@ -42,6 +42,16 @@ class ToolSettingsError(ValueError):
 
 class ToolParamsError(ValueError):
     pass
+
+
+class DirectEgressBlockedError(Exception):
+    """La herramienta saldría por la IP del servidor y la configuración general no lo permite."""
+
+
+DIRECT_EGRESS_BLOCKED = (
+    "La salida por la IP del servidor está desactivada en Configuración → General: {tool} solo "
+    "puede salir por el VPS (activa «Salir por el VPS» en su configuración)."
+)
 
 
 async def get_configs(db: AsyncSession) -> dict[str, ToolConfig]:
@@ -100,11 +110,24 @@ def goes_direct(tool: Tool, config: ToolConfig) -> bool:
     return tool.supports_vps and not config.use_vps
 
 
-def auto_allowed(tool: Tool, config: ToolConfig, allow_direct: bool = False) -> bool:
+def auto_allowed(
+    tool: Tool, config: ToolConfig, allow_direct: bool = False, direct_egress: bool = True
+) -> bool:
     """Puede lanzarse sin que nadie pulse «Ejecutar»: no toca al objetivo, sale por el VPS (si este
     cae, la ejecución falla) o hay permiso expreso para salir por la IP del servidor, de la
-    herramienta (`config.allow_direct`) o de esta acción del usuario (`allow_direct`)."""
-    return not goes_direct(tool, config) or config.allow_direct or allow_direct
+    herramienta (`config.allow_direct`) o de esta acción del usuario (`allow_direct`). Si la
+    configuración general no permite salir por la IP del servidor (`direct_egress`), ningún permiso
+    vale."""
+    if not goes_direct(tool, config):
+        return True
+    return direct_egress and (config.allow_direct or allow_direct)
+
+
+async def ensure_direct_allowed(db: AsyncSession, tool: Tool, config: ToolConfig) -> None:
+    """Rechaza una acción que saldría por la IP del servidor si la configuración general no lo
+    permite (`AppSettings.allow_direct_egress`)."""
+    if goes_direct(tool, config) and not await settings_service.direct_egress_allowed(db):
+        raise DirectEgressBlockedError(DIRECT_EGRESS_BLOCKED.format(tool=f"«{tool.name}»"))
 
 
 def _validated_settings(tool: Tool, values: dict[str, int]) -> dict[str, int]:
@@ -176,6 +199,7 @@ async def dispatch(
     Un cambio de estado reanuda además las periódicas que apagó la medida de N días sin cambios
     (`schedule_inactivity_days`)."""
     configs = await get_configs(db)
+    direct_egress = await settings_service.direct_egress_allowed(db)
     if trigger == ToolTrigger.ON_STATUS_CHANGE:
         await schedule_service.resume(db, [asset.id], [ScheduleStop.INACTIVITY])
     keys = []
@@ -185,7 +209,7 @@ async def dispatch(
             not config.enabled
             or asset.type not in tool.asset_types
             or tool.manual_only_for(asset.type)
-            or not auto_allowed(tool, config, allow_direct)
+            or not auto_allowed(tool, config, allow_direct, direct_egress)
         ):
             continue
         if trigger == ToolTrigger.ON_CREATE and config.trigger_on_create:
@@ -218,6 +242,7 @@ async def run_manually(
     tool = get_tool(key)
     if asset.type not in tool.asset_types:
         raise ToolNotApplicableError(f"{tool.name} no aplica a activos de tipo {asset.type.value}")
+    await ensure_direct_allowed(db, tool, (await get_configs(db))[key])
     stored = await _resolve_run_params(db, asset, key, params or {})
     (run,) = await _create_runs(
         db, [(key, asset.id)], ToolTrigger.MANUAL, params=stored, actor=actor
@@ -267,12 +292,14 @@ async def schedule_due(db: AsyncSession) -> int:
     minutos. Antes aplica la medida de seguridad: apaga las de activos sin cambio de estado en N
     días (`schedule_inactivity_days`). No lanza una periódica si la herramienta está inactiva o ya
     no aplica, si el activo está descartado, si hay una ejecución suya en cola o en curso o si
-    saldría por la IP del servidor sin permiso (de la herramienta o el que se dio al arrancarla);
+    saldría por la IP del servidor sin permiso (de la herramienta o el que se dio al arrancarla) o
+    con la salida por la IP del servidor desactivada en la configuración general;
     esas se vuelven a mirar tras SCHEDULE_RETRY, para que no ocupen el lote de las que sí se
     pueden lanzar."""
     now = datetime.now(UTC)
     await schedule_service.stop_inactive(db, now)
     configs = await get_configs(db)
+    direct_egress = await settings_service.direct_egress_allowed(db)
     rows = await schedule_service.due(db, now, SCHEDULE_BATCH)
     busy = set(
         (
@@ -293,7 +320,7 @@ async def schedule_due(db: AsyncSession) -> int:
             or not config.enabled
             or asset.type not in tool.asset_types
             or tool.manual_only_for(asset.type)
-            or not auto_allowed(tool, config, row.allow_direct)
+            or not auto_allowed(tool, config, row.allow_direct, direct_egress)
             or (asset.id, row.tool_key) in busy
         ):
             row.next_run_at = now + min(timedelta(hours=row.interval_hours or 0), SCHEDULE_RETRY)

@@ -44,9 +44,11 @@ async def create_evidence(
     title: str,
     note: str | None,
     actor: User | None = None,
+    case_id: uuid.UUID | None = None,
 ) -> Evidence:
     """Guarda el fichero en disco (calculando SHA-256 y tamaño) y registra la evidencia, con el
-    usuario que la sube como autor."""
+    usuario que la sube como autor, en el caso `case_id` (ya comprobado que es del activo) o, sin
+    él, en el activo."""
     max_bytes = await settings_service.evidence_max_bytes(db)
     evidence_id = uuid.uuid4()
     relative = f"{asset_id}/{evidence_id}"
@@ -74,6 +76,7 @@ async def create_evidence(
     evidence = Evidence(
         id=evidence_id,
         asset_id=asset_id,
+        case_id=case_id,
         title=title.strip(),
         note=(note or "").strip() or None,
         filename=_clean_filename(file.filename),

@@ -17,6 +17,7 @@ class AppSettingsUpdate(BaseModel):
     evidence_max_mb: int = Field(ge=EVIDENCE_MB[0], le=EVIDENCE_MB[1])
     ioc_default_tlp: Tlp
     access_log_days: int = Field(ge=ACCESS_LOG_DAYS[0], le=ACCESS_LOG_DAYS[1])
+    allow_direct_egress: bool = True
 
 
 class AppSettingsRead(AppSettingsUpdate):
