@@ -50,6 +50,7 @@ export const ACTION_LABELS: Record<string, string> = {
   delete_client_credits: "Créditos quitados a un cliente",
   update_tool_config: "Configuración de herramienta",
   put_tool_wordlist: "Diccionario de herramienta",
+  put_tool_api_keys: "Claves de API de herramienta",
   put_vps: "Configuración del VPS",
   delete_vps: "Borrado del VPS",
   test_vps: "Prueba del VPS",

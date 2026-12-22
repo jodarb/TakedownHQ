@@ -2,8 +2,9 @@
 
 - **Save Page Now:** pide a archive.org que guarde la página. Quien la visita es archive.org, no
   este servidor. El enlace al archivo, con su fecha, sirve como evidencia externa aunque la web
-  caiga. Sin claves usa el «Save Page Now» anónimo; con `ARCHIVE_ORG_ACCESS_KEY` y
-  `ARCHIVE_ORG_SECRET_KEY`, la API autenticada (SPN2), con más margen. archive.org limita las
+  caiga. Sin claves usa el «Save Page Now» anónimo; con las claves S3 de archive.org
+  (Configuración → Herramientas o `ARCHIVE_ORG_ACCESS_KEY` y `ARCHIVE_ORG_SECRET_KEY` en el .env),
+  la API autenticada (SPN2), con más margen. archive.org limita las
   peticiones: se reintenta con espera.
 - **Consulta CDX:** fecha del primer y del último archivado (de la URL y de su host, o del dominio
   y sus subdominios), que ayuda a fechar la campaña.
@@ -17,9 +18,16 @@ from typing import Any
 
 import httpx
 
-from app.core.config import settings as app_config
 from app.models.asset import AssetStatus, AssetType
-from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+from app.tools.base import (
+    AssetSnapshot,
+    DefaultConfig,
+    Tool,
+    ToolApiKey,
+    ToolError,
+    ToolResult,
+    ToolSetting,
+)
 from app.tools.domains import target_host
 
 HEADERS = {"User-Agent": "TakedownHQ/0.1"}
@@ -130,9 +138,15 @@ class _Retry(Exception):
     """Fallo pasajero de «Save Page Now» (límite de peticiones o error del servidor)."""
 
 
-def save_page(client: httpx.Client, url: str, waits: tuple[int, ...] = SAVE_RETRY_WAITS):
-    """Guarda `url` en archive.org, con reintentos. Devuelve {archived_url, archived_at}."""
-    access, secret = app_config.archive_org_access_key, app_config.archive_org_secret_key
+def save_page(
+    client: httpx.Client,
+    url: str,
+    keys: dict[str, str] | None = None,
+    waits: tuple[int, ...] = SAVE_RETRY_WAITS,
+):
+    """Guarda `url` en archive.org, con reintentos. Devuelve {archived_url, archived_at}. Con las
+    dos claves de `keys` (access y secret), SPN2; si no, el anónimo."""
+    access, secret = (keys or {}).get("access"), (keys or {}).get("secret")
     last = ""
     for attempt in range(len(waits) + 1):
         try:
@@ -170,10 +184,26 @@ class WaybackTool(Tool):
             help="Con 0 solo consulta las fechas de archivado, sin pedir una copia nueva.",
         ),
     )
+    api_keys = (
+        ToolApiKey(
+            name="access",
+            label="archive.org · clave de acceso S3",
+            env="ARCHIVE_ORG_ACCESS_KEY",
+            help="Opcional, con la secreta: «Save Page Now» autenticado, con más margen. Sin "
+            "ellas, el anónimo.",
+            url="https://archive.org/account/s3.php",
+        ),
+        ToolApiKey(
+            name="secret",
+            label="archive.org · clave secreta S3",
+            env="ARCHIVE_ORG_SECRET_KEY",
+            url="https://archive.org/account/s3.php",
+        ),
+    )
     criteria = (
         "En URLs guarda la propia URL; en dominios, https://dominio/.",
-        "Sin claves usa «Save Page Now» anónimo; con ARCHIVE_ORG_ACCESS_KEY y "
-        "ARCHIVE_ORG_SECRET_KEY, la API autenticada.",
+        "Sin claves usa «Save Page Now» anónimo; con las dos claves S3 de archive.org, la API "
+        "autenticada.",
         "Si archive.org limita las peticiones o falla, reintenta dos veces con espera.",
         "Primer y último archivado: de la URL exacta y de la raíz de su host, o de la raíz del "
         "dominio.",
@@ -200,7 +230,7 @@ class WaybackTool(Tool):
         with httpx.Client(headers=HEADERS) as client:
             if settings.get("save_page", 1):
                 try:
-                    output.update(save_page(client, url))
+                    output.update(save_page(client, url, params.get("api_keys")))
                     output["saved"] = True
                 except (ToolError, httpx.HTTPError) as e:
                     output["saved"] = False

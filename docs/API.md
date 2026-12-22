@@ -173,6 +173,7 @@ Cada caso es una petición de retirada a una vía; un activo tiene varios, abier
 | PUT · DELETE | `/credits/clients/{client_id}` | Créditos de un cliente (`mode`, `amount`, `period`, `carry_over`, `starts_at` opcional) · quitárselos |
 | GET | `/tools` | Catálogo de herramientas con su configuración, parámetros y criterios |
 | PUT | `/tools/{tool}/config` | Activa, disparadores y modo, parámetros, `use_vps`, `allow_direct` |
+| PUT | `/tools/{tool}/api-keys` | Claves de API (`{keys: {nombre: valor \| null}}`): guarda cifradas o quita (`null`). Nunca devuelve los valores; `ToolRead.api_keys` dice de dónde sale cada una (`web`, `env` o nada). `settings.manage` |
 | GET · PUT | `/tools/{tool}/wordlist` | Diccionario (`dirbuster`). PUT con un `.txt` multipart que reemplaza el anterior |
 | GET · POST | `/legit-domains` | Dominios legítimos: lista · alta |
 | DELETE | `/legit-domains/{dominio}` | Baja |

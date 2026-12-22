@@ -59,14 +59,14 @@ function OutLink({ href, children }: { href: string; children: ReactNode }) {
 
 interface SourceSummary {
   name: string;
-  status: "listed" | "clean" | "disabled" | "error";
+  status: "listed" | "clean" | "error";
   summary?: string;
 }
 
 /**
  * «Reputación» (dominios y URLs): en qué servicios aparece ya como malicioso, con su veredicto y
- * desde cuándo; de la última ejecución, cuántas fuentes se pudieron consultar (las demás, sin
- * clave o caídas, en el tooltip).
+ * desde cuándo; de la última ejecución, cuántas fuentes se pudieron consultar (las caídas, en el
+ * tooltip). Las fuentes sin clave no se consultan y no salen.
  */
 export function ReputationField({
   assetId,
@@ -84,7 +84,9 @@ export function ReputationField({
 
   const sources = (Array.isArray(run?.output?.sources) ? run.output.sources : []) as SourceSummary[];
   const consulted = sources.filter((s) => s.status === "listed" || s.status === "clean");
-  const skipped = sources.filter((s) => s.status === "disabled" || s.status === "error");
+  // Ejecuciones de antes guardaban también las fuentes sin clave («disabled»): no se muestran.
+  const shown = sources.filter((s) => (s.status as string) !== "disabled");
+  const skipped = shown.filter((s) => s.status === "error");
 
   return (
     <span className="grid gap-1.5">
@@ -123,12 +125,12 @@ export function ReputationField({
             ))}
         </span>
       )}
-      {run && sources.length > 0 && (
+      {run && shown.length > 0 && (
         <span
           className="text-xs text-muted-foreground"
           title={skipped.map((s) => s.summary ?? s.name).join("\n") || undefined}
         >
-          {consulted.length} de {sources.length} fuentes consultadas
+          {consulted.length} de {shown.length} fuentes consultadas
           {run.finished_at && <> · {formatUtc(run.finished_at)}</>}
           {skipped.length > 0 && <> · sin consultar: {skipped.map((s) => s.name).join(", ")}</>}
         </span>

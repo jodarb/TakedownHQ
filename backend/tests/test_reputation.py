@@ -52,11 +52,8 @@ def clean_feed_cache():
 
 
 @pytest.fixture
-def keys(monkeypatch):
-    monkeypatch.setattr(reputation.app_config, "urlhaus_auth_key", "uh")
-    monkeypatch.setattr(reputation.app_config, "google_safe_browsing_key", "sb")
-    monkeypatch.setattr(reputation.app_config, "virustotal_api_key", "vt")
-    monkeypatch.setattr(reputation.app_config, "urlscan_api_key", None)
+def keys():
+    return {"urlhaus": "uh", "safebrowsing": "sb", "virustotal": "vt"}
 
 
 def test_openphish_url_exacta_y_dominio():
@@ -128,7 +125,7 @@ def test_todas_las_fuentes(keys):
     }
     with make_client(routes) as client:
         sources = reputation.check_all(
-            client, AssetType.URL, URL, "phish.example.net", {"openphish_cache_hours": 6}
+            client, AssetType.URL, URL, "phish.example.net", {"openphish_cache_hours": 6}, keys
         )
     by_key = {s["key"]: s for s in sources}
     assert by_key["openphish"]["status"] == reputation.LISTED
@@ -146,19 +143,17 @@ def test_todas_las_fuentes(keys):
     assert reputation.listed_names(found)[-2:] == ["Google Safebrowsing", "Netcraft"]
 
 
-def test_sin_claves_y_fuente_caida(monkeypatch):
-    for key in ("urlhaus_auth_key", "google_safe_browsing_key", "virustotal_api_key"):
-        monkeypatch.setattr(reputation.app_config, key, None)
+def test_sin_claves_y_fuente_caida():
     routes = {
         reputation.OPENPHISH_FEED: httpx.Response(503),
         reputation.URLSCAN_API: httpx.Response(200, json={"total": 0, "results": []}),
     }
     with make_client(routes) as client:
-        sources = reputation.check_all(client, AssetType.DOMAIN, "ok.test", "ok.test", {})
+        sources = reputation.check_all(client, AssetType.DOMAIN, "ok.test", "ok.test", {}, {})
     by_key = {s["key"]: s for s in sources}
+    # Sin clave, URLhaus, Safe Browsing y VirusTotal no aparecen.
+    assert set(by_key) == {"openphish", "urlscan"}
     assert by_key["openphish"]["status"] == reputation.ERROR
-    assert by_key["virustotal"]["status"] == reputation.DISABLED
-    assert "VIRUSTOTAL_API_KEY" in by_key["virustotal"]["detail"]
     assert by_key["urlscan"]["status"] == reputation.CLEAN
 
 
@@ -171,7 +166,7 @@ def test_falla_si_no_se_consulta_ninguna(monkeypatch):
         reputation.ReputationTool().run(snapshot(AssetType.DOMAIN, "a.test"), {}, {})
 
 
-def test_virustotal_limite(keys):
+def test_virustotal_limite():
     routes = {f"{reputation.VIRUSTOTAL_API}/": httpx.Response(429)}
     with make_client(routes) as client:
         result = reputation.check_virustotal(client, "vt", AssetType.DOMAIN, "a.test", "a.test")
@@ -236,7 +231,7 @@ def test_listas_de_bloqueo_ya_incluidas():
     assert len(route.channels) == 3
 
 
-def test_salida_serializable(keys, monkeypatch):
+def test_salida_serializable(monkeypatch):
     monkeypatch.setattr(
         reputation,
         "check_all",

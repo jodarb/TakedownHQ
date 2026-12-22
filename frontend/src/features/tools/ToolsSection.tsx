@@ -1,5 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Check, FileUp, Loader2, Search, Server, ShieldCheck, Users } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  FileUp,
+  KeyRound,
+  Loader2,
+  Search,
+  Server,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { formatUtc } from "@/lib/utils";
 import { toolsApi } from "@/services/tools";
 import type { AssetStatus } from "@/types/assets";
-import type { ToolConfigUpdate, ToolRead, ToolWordlist } from "@/types/tools";
+import type { ToolApiKey, ToolConfigUpdate, ToolRead, ToolWordlist } from "@/types/tools";
 import type { VpsRead } from "@/types/vps";
 
 import { ASSET_STATUSES, ASSET_STATUS_META } from "../assets/assetStatuses";
@@ -239,6 +249,150 @@ function WordlistSection({ toolKey, noun }: { toolKey: string; noun: string }) {
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
+  );
+}
+
+/** Claves de API de la herramienta: se guardan cifradas y nunca se vuelven a mostrar. La de la web
+ * manda sobre la del .env. */
+function ApiKeysSection({ tool, onSaved }: { tool: ToolRead; onSaved: (tool: ToolRead) => void }) {
+  return (
+    <div className="grid gap-3">
+      <h3 className="flex items-center gap-1.5 text-sm font-medium">
+        <KeyRound className="size-3.5" /> Claves de API
+      </h3>
+      <p className="text-xs text-muted-foreground">
+        Se guardan cifradas y no se vuelven a mostrar. La que guardes aquí sustituye a la del{" "}
+        <code>.env</code>; si la quitas, se usa la del <code>.env</code> si la hay.
+      </p>
+      {tool.api_keys.map((k) => (
+        <ApiKeyRow key={k.name} toolKey={tool.key} apiKey={k} onSaved={onSaved} />
+      ))}
+    </div>
+  );
+}
+
+function ApiKeyRow({
+  toolKey,
+  apiKey,
+  onSaved,
+}: {
+  toolKey: string;
+  apiKey: ToolApiKey;
+  onSaved: (tool: ToolRead) => void;
+}) {
+  const id = useId();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function save(next: string | null) {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      onSaved(await toolsApi.setApiKeys(toolKey, { [apiKey.name]: next }));
+      setValue("");
+      setDone(next === null ? "Quitada" : "Guardada");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-1.5 rounded-md border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor={id}>{apiKey.label}</Label>
+        <ApiKeySource apiKey={apiKey} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id={id}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            // Dentro del formulario de la herramienta: Intro guarda la clave, no la configuración.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (value.trim()) void save(value);
+            }
+          }}
+          placeholder={apiKey.source === "web" ? "Nueva clave (sustituye a la guardada)" : "Clave"}
+          className="font-mono sm:max-w-md"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy || !value.trim()}
+          onClick={() => void save(value)}
+        >
+          {busy && <Loader2 className="animate-spin" />}
+          Guardar clave
+        </Button>
+        {apiKey.source === "web" && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void save(null)}
+          >
+            Quitar
+          </Button>
+        )}
+        {done && (
+          <span className="flex items-center gap-1 text-sm text-success">
+            <Check className="size-4" /> {done}
+          </span>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {apiKey.help} En el <code>.env</code>: <code>{apiKey.env}</code>.
+        {apiKey.url && (
+          <>
+            {" "}
+            <a
+              href={apiKey.url}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+            >
+              Conseguir la clave <ExternalLink className="size-3" />
+            </a>
+          </>
+        )}
+      </p>
+      {apiKey.error && <p className="text-xs text-destructive">{apiKey.error}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+function ApiKeySource({ apiKey }: { apiKey: ToolApiKey }) {
+  if (apiKey.source === "web") {
+    return (
+      <Badge variant="outline" className="border-success/40 text-success">
+        Guardada en la web{apiKey.in_env && " · sustituye a la del .env"}
+      </Badge>
+    );
+  }
+  if (apiKey.source === "env") {
+    return (
+      <Badge variant="outline" className="border-info/40 text-info">
+        Desde el .env
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="text-muted-foreground">
+      Sin clave
+    </Badge>
   );
 }
 
@@ -513,6 +667,8 @@ function ToolCard({
           )}
 
           {tool.needs_wordlist && <WordlistSection toolKey={tool.key} noun={tool.wordlist_noun} />}
+
+          {tool.api_keys.length > 0 && <ApiKeysSection tool={tool} onSaved={onSaved} />}
 
           {tool.needs_legit_domains && (
             <div className="grid gap-1">

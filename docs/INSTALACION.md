@@ -49,7 +49,7 @@ cp .env.example .env
 |---|---|
 | `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` (descomenta la línea): modo producción |
 | `POSTGRES_PASSWORD` | Una contraseña larga y aleatoria (`openssl rand -hex 32`; no dejes `app`). En producción es obligatoria |
-| `SECRETS_ENCRYPTION_KEY` | Clave para cifrar la configuración del VPS. Genérala con el comando de abajo. **Guárdala junto a las copias de seguridad:** sin ella no se puede leer lo cifrado |
+| `SECRETS_ENCRYPTION_KEY` | Clave para cifrar la configuración del VPS y las claves de API guardadas desde la web. Genérala con el comando de abajo. **Guárdala junto a las copias de seguridad:** sin ella no se puede leer lo cifrado |
 | `FRONTEND_PORT` | Puerto de la web en el servidor (`5173` por defecto). Solo el número |
 | `SANDBOX_FIREWALL_ALLOW` | Vacío. Solo si tu VPS de salida está en una red privada, su rango CIDR |
 
@@ -177,7 +177,7 @@ Hay que guardar tres cosas. Las dos primeras se pueden copiar en caliente, con l
 |---|---|---|
 | Base de datos | Volumen `pgdata` | Se pierde todo: activos, historial, IOCs, usuarios, configuración |
 | Evidencias y capturas | Volúmenes `evidence` y `captures` | Se pierden los ficheros (la BD sigue apuntando a ellos) |
-| `.env` | Carpeta del proyecto | Sin `SECRETS_ENCRYPTION_KEY` no se puede leer la configuración del VPS (hay que volver a pegarla) |
+| `.env` | Carpeta del proyecto | Sin `SECRETS_ENCRYPTION_KEY` no se puede leer la configuración del VPS ni las claves de API guardadas desde la web (hay que volver a pegarlas) |
 
 ```bash
 cd /ruta/a/TakedownHQ

@@ -69,7 +69,7 @@ Además, en cada herramienta:
 | `hosting` | DNS de Team Cymru (ASN) y RDAP del RIR | No |
 | `dns` | Resolvers públicos | No |
 | `platform` | Nada: el catálogo y la lista integrada `KNOWN_PLATFORMS` ([tools/platforms.py](../backend/app/tools/platforms.py)) | No |
-| `reputation` | Feed de OpenPhish (en caché), URLhaus, Google Safe Browsing (Lookup API v4), VirusTotal (API v3, 4 consultas/min) y búsqueda de urlscan.io | URLhaus: `URLHAUS_AUTH_KEY`; Safe Browsing: `GOOGLE_SAFE_BROWSING_KEY`; VirusTotal: `VIRUSTOTAL_API_KEY`; urlscan.io: opcional (`URLSCAN_API_KEY`). Sin su clave, la fuente queda desactivada y el resto funciona |
+| `reputation` | Feed de OpenPhish (en caché), URLhaus, Google Safe Browsing (Lookup API v4), VirusTotal (API v3, 4 consultas/min) y búsqueda de urlscan.io | URLhaus: `URLHAUS_AUTH_KEY`; Safe Browsing: `GOOGLE_SAFE_BROWSING_KEY`; VirusTotal: `VIRUSTOTAL_API_KEY`; urlscan.io: opcional (`URLSCAN_API_KEY`). Sin su clave, la fuente no se consulta ni sale en el resultado, y el resto funciona. Todas se pueden guardar también en su tarjeta de Configuración → Herramientas |
 | `shortener` | Nada: la cadena de redirecciones de la última captura y la lista de acortadores | No |
 | `wayback` | «Save Page Now» y CDX de archive.org | Opcional: `ARCHIVE_ORG_ACCESS_KEY` y `ARCHIVE_ORG_SECRET_KEY` (API autenticada, más margen) |
 | Dominios parecidos (por cliente) | Resolvers públicos (NS, A, AAAA, MX) y RDAP de las registradas | No |

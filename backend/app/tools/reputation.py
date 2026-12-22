@@ -13,7 +13,10 @@ Fuentes:
 - **urlscan.io**: búsqueda de escaneos públicos (sin lanzar ninguno). Con `URLSCAN_API_KEY`, más
   margen.
 
-Una fuente sin clave queda desactivada con un aviso y la herramienta sigue con las demás. Una fuente
+Las claves se guardan en Configuración → Herramientas o en el .env (`Tool.api_keys`; manda la
+de la web) y llegan en `params["api_keys"]`.
+
+Una fuente sin clave no se consulta ni aparece en el resultado; la herramienta sigue con las demás. Una fuente
 que falla no hace fallar la ejecución: su resultado es «no se pudo consultar». Si no se pudo
 consultar ninguna, la ejecución falla y no se toca el activo.
 
@@ -32,9 +35,16 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from app.core.config import settings as app_config
 from app.models.asset import AssetStatus, AssetType
-from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
+from app.tools.base import (
+    AssetSnapshot,
+    DefaultConfig,
+    Tool,
+    ToolApiKey,
+    ToolError,
+    ToolResult,
+    ToolSetting,
+)
 from app.tools.domains import is_ip, target_host
 
 HEADERS = {"User-Agent": "TakedownHQ/0.1"}
@@ -49,7 +59,6 @@ URLSCAN_API = "https://urlscan.io/api/v1/search/"
 # Estado de cada fuente en la salida.
 LISTED = "listed"  # Aparece como malicioso
 CLEAN = "clean"  # Consultada y no aparece
-DISABLED = "disabled"  # Falta su clave
 ERROR = "error"  # No se pudo consultar
 
 SOURCE_NAMES = {
@@ -373,7 +382,6 @@ def check_urlscan(
 STATUS_LABELS = {
     LISTED: "lo marca",
     CLEAN: "no aparece",
-    DISABLED: "desactivada",
     ERROR: "no se pudo consultar",
 }
 
@@ -426,8 +434,9 @@ class ReputationTool(Tool):
     description = (
         "Comprueba si el dominio o la URL ya aparece como malicioso en OpenPhish, URLhaus, Google "
         "Safe Browsing, VirusTotal y urlscan.io. No toca al objetivo: solo consulta esos "
-        "servicios. Las fuentes que necesitan clave se desactivan si falta en el .env. Las listas "
-        "de bloqueo donde ya aparece no se proponen en las vías de takedown."
+        "servicios. Las fuentes que necesitan clave (abajo o en el .env) solo se consultan si la "
+        "tienen. "
+        "Las listas de bloqueo donde ya aparece no se proponen en las vías de takedown."
     )
     asset_types = frozenset({AssetType.DOMAIN, AssetType.URL})
     writes = ("reputation",)
@@ -448,6 +457,37 @@ class ReputationTool(Tool):
             help="El feed se descarga entero; no se consulta por activo.",
         ),
     )
+    api_keys = (
+        ToolApiKey(
+            name="urlhaus",
+            label="URLhaus (abuse.ch) · Auth-Key",
+            env="URLHAUS_AUTH_KEY",
+            help="Gratuita. Sin ella, URLhaus no se consulta.",
+            url="https://auth.abuse.ch/",
+        ),
+        ToolApiKey(
+            name="safebrowsing",
+            label="Google Safe Browsing · clave de API",
+            env="GOOGLE_SAFE_BROWSING_KEY",
+            help="Clave de Google Cloud con la Safe Browsing API activada. Solo para uso no "
+            "comercial (para uso comercial, Web Risk).",
+            url="https://developers.google.com/safe-browsing/v4/get-started",
+        ),
+        ToolApiKey(
+            name="virustotal",
+            label="VirusTotal · clave de API",
+            env="VIRUSTOTAL_API_KEY",
+            help="La pública admite 4 consultas por minuto.",
+            url="https://www.virustotal.com/gui/my-apikey",
+        ),
+        ToolApiKey(
+            name="urlscan",
+            label="urlscan.io · clave de API",
+            env="URLSCAN_API_KEY",
+            help="Opcional: la búsqueda funciona sin clave, con menos margen.",
+            url="https://urlscan.io/user/profile/",
+        ),
+    )
     criteria = (
         "OpenPhish: en URLs, la URL exacta (sin barra final ni fragmento); en dominios, cualquier "
         "URL del feed cuyo host sea el dominio o un subdominio suyo.",
@@ -457,8 +497,8 @@ class ReputationTool(Tool):
         "Cuenta como marcado si algún motor lo da como malicioso, phishing o malware.",
         "urlscan.io: escaneos públicos de la URL o del dominio; cuenta como marcado si alguno tiene "
         "veredicto malicioso.",
-        "Una fuente sin clave o que falla no cuenta; si no se pudo consultar ninguna, la ejecución "
-        "falla y el activo no cambia.",
+        "Las fuentes sin clave no se consultan ni salen en el resultado. Una que falla no cuenta; si "
+        "no se pudo consultar ninguna, la ejecución falla y el activo no cambia.",
     )
 
     def run(
@@ -468,7 +508,9 @@ class ReputationTool(Tool):
         if not host:
             raise ToolError("El activo no tiene host que consultar")
         with httpx.Client(headers=HEADERS, timeout=TIMEOUT, follow_redirects=True) as client:
-            sources = check_all(client, asset.type, asset.value, host, settings)
+            sources = check_all(
+                client, asset.type, asset.value, host, settings, params.get("api_keys") or {}
+            )
         consulted = [s for s in sources if s["status"] in (LISTED, CLEAN)]
         if not consulted:
             reasons = "; ".join(f"{s['name']}: {s.get('detail')}" for s in sources)
@@ -483,19 +525,16 @@ class ReputationTool(Tool):
 
 
 def check_all(
-    client: httpx.Client, asset_type: AssetType, value: str, host: str, settings: dict[str, Any]
+    client: httpx.Client,
+    asset_type: AssetType,
+    value: str,
+    host: str,
+    settings: dict[str, Any],
+    keys: dict[str, str],
 ) -> list[dict[str, Any]]:
-    """Consulta cada fuente; una que falla da «no se pudo consultar» y no para las demás."""
-    keys = {
-        "urlhaus": app_config.urlhaus_auth_key,
-        "safebrowsing": app_config.google_safe_browsing_key,
-        "virustotal": app_config.virustotal_api_key,
-    }
-    env_names = {
-        "urlhaus": "URLHAUS_AUTH_KEY",
-        "safebrowsing": "GOOGLE_SAFE_BROWSING_KEY",
-        "virustotal": "VIRUSTOTAL_API_KEY",
-    }
+    """Consulta cada fuente; una que falla da «no se pudo consultar» y no para las demás. `keys`:
+    las claves resueltas (`params["api_keys"]`); las fuentes que la necesitan y no la tienen no se
+    consultan ni aparecen."""
     sources: list[dict[str, Any]] = []
 
     def guarded(key: str, fn) -> None:
@@ -519,13 +558,13 @@ def check_all(
         "virustotal": check_virustotal,
     }
     for key, fn in checks.items():
-        if not keys[key]:
-            sources.append(_source(key, DISABLED, detail=f"Falta {env_names[key]} en el .env"))
+        # Sin clave, la fuente no se consulta ni aparece en el resultado.
+        if not keys.get(key):
             continue
         guarded(key, lambda fn=fn, k=keys[key]: fn(client, k, asset_type, value, host))
     guarded(
         "urlscan",
-        lambda: check_urlscan(client, app_config.urlscan_api_key, asset_type, value, host),
+        lambda: check_urlscan(client, keys.get("urlscan"), asset_type, value, host),
     )
     for s in sources:
         s["summary"] = _summary({k: v for k, v in s.items() if v is not None})

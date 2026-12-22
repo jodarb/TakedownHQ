@@ -57,6 +57,9 @@ class ToolConfig(TimestampMixin, Base):
     # Rotación de user agents (solo herramientas con Tool.needs_user_agents) en las ejecuciones
     # automáticas y por defecto en las manuales: todos los de la lista o solo el principal.
     ua_rotation: Mapped[bool] = mapped_column(default=True, server_default="true")
+    # Claves de API guardadas desde la web (Tool.api_keys): nombre → valor cifrado (core/secrets).
+    # Nunca salen por la API. Mandan sobre la variable del .env.
+    api_keys: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
 class ToolRun(Base):

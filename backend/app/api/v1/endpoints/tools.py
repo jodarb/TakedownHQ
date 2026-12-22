@@ -6,13 +6,15 @@ from app.core.database import get_db
 from app.core.permissions import Perm
 from app.models.tool import ToolConfig, ToolWordlist
 from app.schemas.tool import (
+    ToolApiKeyRead,
+    ToolApiKeysUpdate,
     ToolConfigRead,
     ToolConfigUpdate,
     ToolRead,
     ToolSettingRead,
     ToolWordlistRead,
 )
-from app.services import tool_service
+from app.services import tool_key_service, tool_service
 from app.tools import TOOLS, Tool
 
 router = APIRouter()
@@ -38,6 +40,7 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         needs_user_agents=tool.needs_user_agents,
         legit_domains_usage=tool.legit_domains_usage,
         criteria=list(tool.criteria),
+        api_keys=[ToolApiKeyRead(**k) for k in tool_key_service.describe(tool, config)],
         settings_schema=[
             ToolSettingRead(
                 key=s.key,
@@ -84,6 +87,23 @@ async def update_tool_config(
     except tool_service.ToolSettingsError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     return _read(TOOLS[tool_key], config)
+
+
+@router.put("/{tool_key}/api-keys", response_model=ToolRead, dependencies=CAN_MANAGE)
+async def put_tool_api_keys(
+    tool_key: str, data: ToolApiKeysUpdate, db: AsyncSession = Depends(get_db)
+) -> ToolRead:
+    """Guarda (cifradas) o quita las claves de API de la herramienta. Nunca devuelve los valores."""
+    try:
+        tool = tool_service.get_tool(tool_key)
+    except tool_service.ToolNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tool not found") from e
+    config = (await tool_service.get_configs(db))[tool_key]
+    try:
+        config = await tool_key_service.set_keys(db, config, data.keys)
+    except tool_key_service.ToolKeyError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+    return _read(tool, config)
 
 
 @router.get("/{tool_key}/wordlist", response_model=ToolWordlistRead | None)

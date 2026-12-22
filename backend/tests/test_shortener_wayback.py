@@ -103,7 +103,6 @@ def test_cdx_sin_capturas():
 
 
 def test_save_page_anonimo_con_reintento(monkeypatch):
-    monkeypatch.setattr(wayback.app_config, "archive_org_access_key", None)
     calls = []
 
     def handler(request):
@@ -125,7 +124,6 @@ def test_save_page_anonimo_con_reintento(monkeypatch):
 
 
 def test_save_page_se_rinde(monkeypatch):
-    monkeypatch.setattr(wayback.app_config, "archive_org_access_key", None)
     monkeypatch.setattr(wayback.time, "sleep", lambda s: None)
     with _client(lambda r: httpx.Response(503)) as client, pytest.raises(ToolError) as e:
         wayback.save_page(client, "https://a.test/")
@@ -133,8 +131,6 @@ def test_save_page_se_rinde(monkeypatch):
 
 
 def test_spn2_con_claves(monkeypatch):
-    monkeypatch.setattr(wayback.app_config, "archive_org_access_key", "k")
-    monkeypatch.setattr(wayback.app_config, "archive_org_secret_key", "s")
     monkeypatch.setattr(wayback.time, "sleep", lambda s: None)
 
     def handler(request):
@@ -151,7 +147,7 @@ def test_spn2_con_claves(monkeypatch):
         )
 
     with _client(handler) as client:
-        saved = wayback.save_page(client, "https://a.test/")
+        saved = wayback.save_page(client, "https://a.test/", {"access": "k", "secret": "s"})
     assert saved["archived_url"] == "https://web.archive.org/web/20261222130000/https://a.test/"
 
 
@@ -160,7 +156,7 @@ def test_wayback_guarda_aunque_spn_responda_error(monkeypatch):
     monkeypatch.setattr(
         wayback,
         "save_page",
-        lambda client, url: (_ for _ in ()).throw(ToolError("archive.org 523")),
+        lambda client, url, keys=None: (_ for _ in ()).throw(ToolError("archive.org 523")),
     )
     now = wayback.datetime.now(wayback.UTC).strftime("%Y%m%d%H%M%S")
 

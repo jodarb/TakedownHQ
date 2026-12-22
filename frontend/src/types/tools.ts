@@ -39,6 +39,23 @@ export interface ToolSetting {
   help: string;
 }
 
+/** schemas/tool.py → ToolApiKeyRead. El valor nunca sale de la API. */
+export interface ToolApiKey {
+  name: string;
+  label: string;
+  /** Variable del .env. */
+  env: string;
+  help: string;
+  /** Dónde se consigue. */
+  url: string;
+  /** De dónde viene la que se usa: la web (manda), el .env o ninguna. */
+  source: "web" | "env" | null;
+  /** Hay valor en el .env (aunque mande el de la web). */
+  in_env: boolean;
+  /** La guardada en la web no se puede descifrar (cambió SECRETS_ENCRYPTION_KEY). */
+  error: string | null;
+}
+
 /** schemas/tool.py → ToolConfigRead */
 export interface ToolConfig extends ToolConfigUpdate {
   updated_at: string;
@@ -72,6 +89,8 @@ export interface ToolRead {
   needs_user_agents: boolean;
   /** Criterios de la herramienta, uno por línea (ayuda en Configuración → Herramientas). */
   criteria: string[];
+  /** Claves de servicios de terceros (las guardadas en la web mandan sobre las del .env). */
+  api_keys: ToolApiKey[];
 }
 
 /** schemas/tool.py → ToolWordlistRead */

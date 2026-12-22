@@ -53,6 +53,28 @@ class ToolSettingRead(BaseModel):
     help: str
 
 
+class ToolApiKeyRead(BaseModel):
+    """Clave de API de la herramienta, sin su valor (nunca sale por la API)."""
+
+    name: str
+    label: str
+    env: str
+    help: str = ""
+    url: str = ""
+    # De dónde viene la que se usa: "web" (Configuración → Herramientas), "env" o nulo (sin clave).
+    source: str | None = None
+    # Hay valor en el .env (aunque mande el de la web).
+    in_env: bool = False
+    # La guardada en la web no se puede descifrar (cambió SECRETS_ENCRYPTION_KEY).
+    error: str | None = None
+
+
+class ToolApiKeysUpdate(BaseModel):
+    """Claves a guardar (cifradas) o a quitar (`null` o vacío). Las que no se envían no cambian."""
+
+    keys: dict[str, str | None]
+
+
 class ToolRead(BaseModel):
     key: str
     name: str
@@ -79,6 +101,8 @@ class ToolRead(BaseModel):
     needs_user_agents: bool = False
     # Criterios de la herramienta, uno por línea (ayuda en Configuración → Herramientas).
     criteria: list[str] = []
+    # Claves de servicios de terceros (las de la web mandan sobre las del .env).
+    api_keys: list[ToolApiKeyRead] = []
 
 
 class ToolWordlistRead(BaseModel):

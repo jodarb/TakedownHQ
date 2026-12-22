@@ -29,6 +29,7 @@ from app.services import (
     lifecycle_service,
     provider_service,
     settings_service,
+    tool_key_service,
     tool_service,
     vps_service,
     web_capture_service,
@@ -165,6 +166,8 @@ async def execute(run_id: uuid.UUID) -> None:
                         for p in providers
                         if (p.match_rules or {}).get("host_suffixes")
                     ]
+                if tool is not None and tool.api_keys:
+                    tool_params["api_keys"] = tool_key_service.resolve(tool, config)
                 if tool is not None and tool.needs_last_capture:
                     tool_params["capture"] = await _last_capture(db, asset)
                 use_vps = bool(tool and tool.supports_vps and config and config.use_vps)

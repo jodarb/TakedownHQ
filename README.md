@@ -97,7 +97,7 @@ Las herramientas **proponen y el analista decide**: sugieren «Solicitado» cuan
 
 ## 🔎 Fuentes
 
-Casi ninguna necesita clave de API. Las que la piden («Reputación») son opcionales: sin su clave, esa fuente queda desactivada y el resto funciona. Van en `.env` (ver `.env.example`).
+Casi ninguna necesita clave de API. Las que la piden («Reputación») son opcionales: sin su clave, esa fuente no se consulta y el resto funciona. Un admin las guarda en Configuración → Herramientas (cifradas) o van en `.env` (ver `.env.example`).
 
 | Herramienta | De dónde saca los datos |
 |---|---|

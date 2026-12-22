@@ -526,9 +526,10 @@ function formatOutput(value: unknown): string {
   if (Array.isArray(value)) {
     if (!value.length) return "—";
     // Listas de objetos (p. ej. las fuentes de «Reputación»): su resumen o su etiqueta, uno por
-    // línea.
+    // línea. Las fuentes sin clave de ejecuciones antiguas («disabled») no se muestran.
     if (value.every((v) => v && typeof v === "object")) {
       return value
+        .filter((v: Record<string, unknown>) => v.status !== "disabled")
         .map((v: Record<string, unknown>) =>
           String(v.summary ?? v.label ?? JSON.stringify(v)),
         )

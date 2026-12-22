@@ -61,7 +61,7 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido |
 |---|---|---|
-| `tool_configs` | `tool_key` | `enabled`, `trigger_on_create`, `create_interval_hours`, `trigger_statuses`, `status_intervals` (estado → horas), `settings` (JSONB), `use_vps`, `allow_direct`, `ua_rotation` (todos los user agents o solo el principal; `true`) |
+| `tool_configs` | `tool_key` | `enabled`, `trigger_on_create`, `create_interval_hours`, `trigger_statuses`, `status_intervals` (estado → horas), `settings` (JSONB), `use_vps`, `allow_direct`, `ua_rotation` (todos los user agents o solo el principal; `true`), `api_keys` (JSONB, nombre → clave de API cifrada con Fernet; `0041`) |
 | `tool_runs` | `id` | `tool_key`, `asset_id`, `trigger` (`on_create`, `on_status_change`, `scheduled`, `manual`), `status` (`pending`, `running`, `success`, `failed`), `params`, `output`, `error`, fechas y autor de las manuales (`actor_id`, `actor_name`) |
 | `asset_tool_schedules` | `id` | Periódica por `(asset_id, tool_key)` (única): `source` (`trigger` \| `asset`), `trigger`, `interval_hours` (nulo = desactivada), `next_run_at`, `started_at`, `allow_direct`, `stopped_at`, `stopped_reason` (`manual`, `closure`, `inactivity`) |
 | `asset_property_changes` | `id` | Log: `field` (`dns_records.MX`, `web.<host>`…), `old_value`, `new_value`, `tool_key`, `tool_run_id` |

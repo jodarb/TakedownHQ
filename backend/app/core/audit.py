@@ -66,6 +66,7 @@ _CATEGORIES: dict[str, AuditCategory] = {
             "delete_client_credits",
             "update_tool_config",
             "put_tool_wordlist",
+            "put_tool_api_keys",
             "put_vps",
             "delete_vps",
             "test_vps",

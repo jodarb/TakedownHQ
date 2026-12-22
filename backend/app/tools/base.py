@@ -55,6 +55,19 @@ class ToolSetting:
 
 
 @dataclass(frozen=True)
+class ToolApiKey:
+    """Clave de un servicio de terceros que usa la herramienta. Un admin la guarda en
+    Configuración → Herramientas (cifrada en `tool_configs.api_keys`) o va en `env` del .env; la de
+    la web manda. El worker pasa las resueltas en `params["api_keys"]` = {name: valor}."""
+
+    name: str
+    label: str
+    env: str  # Variable del .env (y atributo de app.core.config.settings en minúsculas)
+    help: str = ""
+    url: str = ""  # Dónde se consigue
+
+
+@dataclass(frozen=True)
 class DefaultConfig:
     """Configuración inicial de la herramienta (luego se edita desde la UI)."""
 
@@ -111,6 +124,8 @@ class Tool(ABC):
     # worker se la pasa en `params["capture"]` = {requested_url, final_url, status_code,
     # redirect_chain, captured_at, reachable}, o None si no hay ninguna.
     needs_last_capture: ClassVar[bool] = False
+    # Claves de servicios de terceros (ver ToolApiKey): llegan en `params["api_keys"]`.
+    api_keys: ClassVar[tuple["ToolApiKey", ...]] = ()
     # Criterios de la herramienta (qué decide y por qué), uno por línea. La UI los muestra como
     # ayuda en Configuración → Herramientas.
     criteria: ClassVar[tuple[str, ...]] = ()
