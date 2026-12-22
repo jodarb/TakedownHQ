@@ -21,12 +21,42 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 _PHONE_RE = re.compile(r"^\+?[0-9]{6,15}$")
 
 
+# Caracteres invisibles que se cuelan al copiar de informes, correos o PDF.
+_INVISIBLE_RE = re.compile("[\u200b-\u200d\u2060\ufeff\u00ad]")
+# Esquema defanged al principio: hxxp, hXXps, h**p, h__ps, [https], fxp…
+_SCHEME_RE = re.compile(
+    r"^\[?(?:h(?:xx|\*\*|__|tt)p(s?)|(https?))\]?(?=\s*(?:\[|:))", re.IGNORECASE
+)
+_FTP_RE = re.compile(r"^\[?fxp\]?(?=\s*(?:\[|:))", re.IGNORECASE)
+# Separador del esquema: [:]//, :[//], [://], (://), [:/], : // …
+_SEP_RE = re.compile(
+    r"^([a-z]+)\s*(?:[\[(]\s*:\s*[\])]\s*//|:\s*[\[(]\s*//\s*[\])]|[\[(]\s*:\s*//\s*[\])]"
+    r"|[\[(]\s*:\s*/\s*[\])]\s*/|:\s*//)\s*",
+    re.IGNORECASE,
+)
+# Punto: [.], (.), {.}, [ . ], [dot], (dot), {dot}, \.
+_DOT_RE = re.compile(r"[\[({]\s*(?:\.|dot)\s*[\])}]|\\\.", re.IGNORECASE)
+# Punto con un solo corchete (ejemplo[.com, ejemplo.]com), solo entre caracteres de nombre.
+_HALF_DOT_RE = re.compile(r"(?<=[a-z0-9-])(?:\[\.|\.\])(?=[a-z0-9-])", re.IGNORECASE)
+_AT_RE = re.compile(r"[\[({]\s*(?:@|at)\s*[\])}]", re.IGNORECASE)
+_SLASH_RE = re.compile(r"[\[(]\s*/\s*[\])]")
+_COLON_RE = re.compile(r"[\[(]\s*:\s*[\])]")
+
+
 def refang(value: str) -> str:
-    """Revierte el defang habitual: hxxps://ejemplo[.]com → https://ejemplo.com"""
-    value = re.sub(r"^hxxp", "http", value, flags=re.IGNORECASE)
-    value = re.sub(r"\[(\.|dot)\]|\((\.|dot)\)", ".", value, flags=re.IGNORECASE)
-    value = re.sub(r"\[(@|at)\]", "@", value, flags=re.IGNORECASE)
-    return value.replace("[:]", ":").replace("[://]", "://")
+    """Revierte el defang habitual de dominios, URLs, IPs y correos:
+    hxxps[:]//ejemplo[.]com[/]ruta → https://ejemplo.com/ruta. No toca un valor sin defang."""
+    value = _INVISIBLE_RE.sub("", value).strip()
+    value = _SCHEME_RE.sub(
+        lambda m: (m.group(2) or "http" + m.group(1)).lower(), value, count=1
+    )
+    value = _FTP_RE.sub("ftp", value, count=1)
+    value = _SEP_RE.sub(lambda m: m.group(1) + "://", value, count=1)
+    value = _DOT_RE.sub(".", value)
+    value = _HALF_DOT_RE.sub(".", value)
+    value = _AT_RE.sub("@", value)
+    value = _SLASH_RE.sub("/", value)
+    return _COLON_RE.sub(":", value)
 
 
 def normalize_domain(value: str) -> str:
@@ -156,9 +186,13 @@ class AssetPatch(BaseModel):
     requested_at: datetime | None = None
     ticket: str | None = Field(default=None, max_length=TICKET_MAX)
     taken_down_at: datetime | None = None
+    # «No consume crédito» (Configuración → Créditos). No admite `null`.
+    credit_exempt: bool | None = None
 
     @model_validator(mode="after")
     def clean(self) -> "AssetPatch":
+        if "credit_exempt" in self.model_fields_set and self.credit_exempt is None:
+            raise ValueError("«No consume crédito» debe ser verdadero o falso")
         if "notes" in self.model_fields_set:
             self.notes = (self.notes or "").strip() or None
         if "ticket" in self.model_fields_set:
@@ -230,6 +264,8 @@ class AssetRead(BaseModel):
     requested_at: datetime | None = None
     ticket: str | None = None
     taken_down_at: datetime | None = None
+    # «No consume crédito»: no gasta un crédito del cliente.
+    credit_exempt: bool = False
     whois_created_at: datetime | None
     registrar: str | None
     registrar_iana_id: str | None

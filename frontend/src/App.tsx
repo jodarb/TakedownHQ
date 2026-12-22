@@ -173,7 +173,10 @@ export default function App() {
           <Route path="cases" element={<CasesPage clients={clients ?? []} />} />
           <Route path="providers" element={<ProvidersPage />} />
           <Route path="iocs" element={<IocsPage clients={clients ?? []} />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route
+            path="settings"
+            element={<SettingsPage onClientsChange={() => void refresh()} />}
+          />
           <Route path="users" element={<UsersPage />} />
           <Route path="audit" element={<AuditPage />} />
           {/* Antigua página de herramientas (enlaces guardados): a su subsección. */}

@@ -100,6 +100,8 @@ async def update_config(db: AsyncSession, key: str, data: ToolConfigUpdate) -> T
     config.use_vps = data.use_vps
     # El permiso solo tiene sentido en las que tocan al objetivo.
     config.allow_direct = data.allow_direct and get_tool(key).supports_vps
+    # Solo cuenta en las que visitan al objetivo con los user agents de la rotación.
+    config.ua_rotation = data.ua_rotation or not get_tool(key).needs_user_agents
     await db.commit()
     await db.refresh(config)
     return config
@@ -244,6 +246,10 @@ async def run_manually(
         raise ToolNotApplicableError(f"{tool.name} no aplica a activos de tipo {asset.type.value}")
     await ensure_direct_allowed(db, tool, (await get_configs(db))[key])
     stored = await _resolve_run_params(db, asset, key, params or {})
+    # Rotación de user agents elegida por el analista (si no, la de la configuración).
+    rotation = (params or {}).get("ua_rotation")
+    if tool.needs_user_agents and isinstance(rotation, bool):
+        stored = {**(stored or {}), "ua_rotation": rotation}
     (run,) = await _create_runs(
         db, [(key, asset.id)], ToolTrigger.MANUAL, params=stored, actor=actor
     )

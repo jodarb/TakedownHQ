@@ -151,7 +151,13 @@ async def execute(run_id: uuid.UUID) -> None:
                 if tool is not None and tool.needs_legit_domains:
                     tool_params["legit_domains"] = await legit_domain_service.domains(db)
                 if tool is not None and tool.needs_user_agents:
-                    tool_params["user_agents"] = await settings_service.user_agents(db)
+                    # Todos los user agents o solo el principal: lo elegido al lanzarla a mano o,
+                    # si no, la configuración de la herramienta (automáticas y periódicas).
+                    tool_params["user_agents"] = select_user_agents(
+                        tool_params.pop("ua_rotation", None),
+                        config,
+                        await settings_service.user_agents(db),
+                    )
                 if tool is not None and tool.needs_platform_catalog:
                     providers = await provider_service.list_providers(db, active_only=True)
                     tool_params["platform_catalog"] = [
@@ -350,6 +356,16 @@ def _web_state(capture: WebCapture | None) -> str | None:
     if not capture.reachable:
         return "Sin respuesta"
     return f"{capture.status_code} · {capture.final_url}"
+
+
+def select_user_agents(
+    requested: object, config: ToolConfig | None, agents: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """User agents de una ejecución: todos (rotación) o solo el principal. Manda lo elegido al
+    lanzarla a mano (`params["ua_rotation"]`); si no, la configuración de la herramienta (las
+    automáticas y las periódicas). Sin configuración, rotación."""
+    rotation = requested if isinstance(requested, bool) else (config.ua_rotation if config else True)
+    return agents if rotation else agents[:1]
 
 
 def _save_screenshot(root: Path, stem: Path, b64: str | None, variant: int = 0) -> str | None:

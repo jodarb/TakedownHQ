@@ -37,8 +37,9 @@ Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
 | `clients` | `id` (UUID) | `name`, `notes` | `name` único. No se borra si tiene activos |
-| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, sugerencia de las reglas del ciclo de vida (`status_suggestion`, `status_suggestion_reason`, `status_suggestion_rule_id`, `status_suggestion_rule`, `status_suggestion_at`), fechas (`detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`), `ticket` (texto libre) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
-| `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500), autor (`actor_id`, `actor_name`; nulos si fue una herramienta) | — |
+| `client_credits` | `client_id` (FK `clients`, `CASCADE`) | `mode` (`fixed` \| `periodic`), `amount`, `period` (`month` \| `quarter` \| `year`, solo periódica), `carry_over`, `starts_at` | Sin fila, el cliente no tiene créditos. El consumo no se guarda: se cuentan los activos del cliente desde `starts_at` sin `credit_exempt` |
+| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, sugerencia de las reglas del ciclo de vida (`status_suggestion`, `status_suggestion_reason`, `status_suggestion_rule_id`, `status_suggestion_rule`, `status_suggestion_at`), fechas (`detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`), `ticket` (texto libre), `credit_exempt` («No consume crédito») y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
+| `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`, `credit`: `counts` / `exempt`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500), autor (`actor_id`, `actor_name`; nulos si fue una herramienta) | — |
 
 Propiedades de `assets` que escriben las herramientas:
 
@@ -55,7 +56,7 @@ Propiedades de `assets` que escriben las herramientas:
 
 | Tabla | Clave | Contenido |
 |---|---|---|
-| `tool_configs` | `tool_key` | `enabled`, `trigger_on_create`, `create_interval_hours`, `trigger_statuses`, `status_intervals` (estado → horas), `settings` (JSONB), `use_vps`, `allow_direct` |
+| `tool_configs` | `tool_key` | `enabled`, `trigger_on_create`, `create_interval_hours`, `trigger_statuses`, `status_intervals` (estado → horas), `settings` (JSONB), `use_vps`, `allow_direct`, `ua_rotation` (todos los user agents o solo el principal; `true`) |
 | `tool_runs` | `id` | `tool_key`, `asset_id`, `trigger` (`on_create`, `on_status_change`, `scheduled`, `manual`), `status` (`pending`, `running`, `success`, `failed`), `params`, `output`, `error`, fechas y autor de las manuales (`actor_id`, `actor_name`) |
 | `asset_tool_schedules` | `id` | Periódica por `(asset_id, tool_key)` (única): `source` (`trigger` \| `asset`), `trigger`, `interval_hours` (nulo = desactivada), `next_run_at`, `started_at`, `allow_direct`, `stopped_at`, `stopped_reason` (`manual`, `closure`, `inactivity`) |
 | `asset_property_changes` | `id` | Log: `field` (`dns_records.MX`, `web.<host>`…), `old_value`, `new_value`, `tool_key`, `tool_run_id` |
@@ -93,7 +94,7 @@ Propiedades de `assets` que escriben las herramientas:
 | Tabla | Clave | Contenido |
 |---|---|---|
 | `lifecycle_rules` | `id` | Reglas del ciclo de vida: `name`, `enabled`, `position` (orden de evaluación), `from_statuses` (JSONB), `to_status`, `action` (`suggest`, `apply`), `match` (`all`, `any`), `conditions` y `previous` (JSONB `[{signal, values}]`), `consecutive`, `min_days_in_status` |
-| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`), `asset_list_columns` (JSONB, columnas de la lista de activos en orden; todas por defecto), `extra_user_agents` (JSONB, user agents añadidos a los de por defecto: `{label, user_agent, mobile}`). La fila se crea al primer uso |
+| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`), `asset_list_columns` (JSONB, columnas de la lista de activos en orden; todas por defecto), `extra_user_agents` (JSONB, user agents añadidos a los de por defecto: `{label, user_agent, mobile}`), `client_credits_enabled` (`false`), `credit_defaults` (JSONB, configuración general de créditos: `{mode, amount, period, carry_over, apply_to_new}`; nula hasta guardarla). La fila se crea al primer uso |
 | `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
 | `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`, `ssh` o `socks5`), `config` cifrada (`enc:v1:…`): el fichero de wg-quick o, en SSH y SOCKS5, un JSON |
 
@@ -104,6 +105,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `AssetType` | `domain`, `url` (habilitados); `ip`, `social_profile`, `social_post`, `mobile_app`, `email`, `phone`, `marketplace_listing`, `other` (ocultos) |
 | `AssetStatus` | `detected` → `confirmed` → `requested` → `taken_down`; ramas `rejected`, `reactivated`, `discarded`. Transiciones libres |
 | `AssetNature` | `malicious_registration`, `compromised`, `platform_abuse` (o sin fijar) |
+| `CreditMode` · `CreditPeriod` | `fixed`, `periodic` · `month`, `quarter`, `year` (texto: se añaden sin migración) |
 | `UserRole` | `reader`, `analyst`, `admin`, `master` (texto: se añaden sin migración) |
 | `CaseStatus` | `pending` (pendiente de enviar) → `sent` (enviado) → `succeeded` (resuelto con éxito) o `failed` (resuelto sin éxito). Transiciones libres (texto: se añaden sin migración) |
 | `IocType` | `domain`, `url`, `ip`, `email`, `hash_sha256`, `telegram_bot`, `telegram_chat`, `webhook`, `wallet`, `phone`, `other` (texto: se añaden sin migración) |

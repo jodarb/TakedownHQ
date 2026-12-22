@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     DDL,
+    Boolean,
     DateTime,
     Enum,
     ForeignKey,
@@ -128,6 +129,9 @@ class Asset(TimestampMixin, Base):
     requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # Referencia del ticket (interno o del proveedor), texto libre.
     ticket: Mapped[str | None] = mapped_column(Text, default=None)
+    # El analista lo marca si el activo no debe gastar un crédito del cliente (ver
+    # models/client_credit.py). Los cambios quedan en el historial.
+    credit_exempt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Cuándo se retiró: a mano o, si está vacía, al pasar el activo a «Retirado» (`apply_status`).
     taken_down_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # Fecha de creación del dominio según WHOIS/RDAP. Solo para activos de tipo dominio.

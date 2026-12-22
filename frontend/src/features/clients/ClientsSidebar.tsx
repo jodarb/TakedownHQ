@@ -8,6 +8,7 @@ import { clientsApi } from "@/services/clients";
 import type { ClientRead } from "@/types/clients";
 
 import { useAuth } from "../auth/authContext";
+import { CreditCounter } from "../credits/CreditCounter";
 
 /** Filtro de cliente: todos, sin cliente o el id de un cliente concreto. */
 export type ClientFilter = "all" | "unassigned" | (string & {});
@@ -107,6 +108,9 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
             onClick={() => onSelect(client.id)}
             icon={<Building2 />}
             count={client.asset_count}
+            // Créditos consumidos y restantes: solo si la opción general está activada y el
+            // cliente tiene créditos (si no, el backend no los envía).
+            detail={client.credits && <CreditCounter credits={client.credits} />}
             action={
               canManage && (
                 <Button
@@ -134,11 +138,13 @@ interface FilterItemProps {
   onClick: () => void;
   icon: ReactNode;
   count?: number;
+  /** Línea debajo del nombre (créditos del cliente). */
+  detail?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }
 
-function FilterItem({ active, onClick, icon, count, action, children }: FilterItemProps) {
+function FilterItem({ active, onClick, icon, count, detail, action, children }: FilterItemProps) {
   return (
     <li className="group relative px-1.5">
       <button
@@ -152,7 +158,14 @@ function FilterItem({ active, onClick, icon, count, action, children }: FilterIt
         )}
       >
         {icon}
-        <span className="truncate">{children}</span>
+        {detail ? (
+          <span className="grid min-w-0 gap-0.5">
+            <span className="truncate">{children}</span>
+            <span className="font-normal">{detail}</span>
+          </span>
+        ) : (
+          <span className="truncate">{children}</span>
+        )}
         {count !== undefined && (
           <span className="ml-auto font-mono text-xs text-muted-foreground group-hover:invisible">
             {count.toLocaleString("es-ES")}

@@ -1,4 +1,10 @@
+import { createContext } from "react";
+
 import type { PhishingAnalysis, WebCapture } from "@/types/webCaptures";
+
+/** Rotación de user agents de «dirbuster» en su configuración: la opción por defecto de
+ * «Capturar» en las rutas descubiertas. */
+export const DirbusterUaRotationContext = createContext(true);
 
 /** Una visita de la captura: la del user agent principal (`label` nulo) o una variante. */
 export interface WebVisit {

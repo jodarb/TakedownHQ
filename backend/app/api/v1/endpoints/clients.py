@@ -9,7 +9,7 @@ from app.core.permissions import Perm
 from app.core.scope import ClientScope
 from app.models.client import Client
 from app.schemas.client import ClientCreate, ClientRead
-from app.services import client_service
+from app.services import client_service, credit_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
@@ -26,7 +26,10 @@ async def _get_client_or_404(client_id: uuid.UUID, db: AsyncSession) -> Client:
 
 async def _read(db: AsyncSession, client: Client) -> ClientRead:
     count = await client_service.count_assets(db, client.id)
-    return ClientRead.model_validate(client).model_copy(update={"asset_count": count})
+    credits = await credit_service.visible_statuses(db, [client.id])
+    return ClientRead.model_validate(client).model_copy(
+        update={"asset_count": count, "credits": credits.get(client.id)}
+    )
 
 
 @router.get("", response_model=list[ClientRead])
@@ -35,8 +38,12 @@ async def list_clients(
 ) -> list[ClientRead]:
     """Clientes que ve el usuario (el cliente de la ruta lo comprueba `ensure_visible`)."""
     rows = await client_service.list_clients(db, scope)
+    credits = await credit_service.visible_statuses(db, [c.id for c, _ in rows])
     return [
-        ClientRead.model_validate(c).model_copy(update={"asset_count": n}) for c, n in rows
+        ClientRead.model_validate(c).model_copy(
+            update={"asset_count": n, "credits": credits.get(c.id)}
+        )
+        for c, n in rows
     ]
 
 
@@ -51,6 +58,8 @@ async def create_client(data: ClientCreate, db: AsyncSession = Depends(get_db)) 
         client = await client_service.create_client(db, data)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    # Si la configuración general de créditos se aplica a los clientes nuevos.
+    await credit_service.on_client_created(db, client.id)
     return await _read(db, client)
 
 

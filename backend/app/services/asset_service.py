@@ -10,7 +10,12 @@ from sqlalchemy.orm import joinedload
 
 from app.core.scope import FULL, ClientScope
 from app.models.asset import Asset, AssetStatus, AssetType, Liveness
-from app.models.asset_status_change import AssetHistoryField, AssetStatusChange
+from app.models.asset_status_change import (
+    CREDIT_COUNTS,
+    CREDIT_EXEMPT,
+    AssetHistoryField,
+    AssetStatusChange,
+)
 from app.models.client import Client
 from app.models.tool import ToolTrigger
 from app.models.user import User, actor_fields
@@ -257,9 +262,9 @@ async def patch_asset(
     actor: User | None = None,
     scope: ClientScope = FULL,
 ) -> Asset:
-    """Cliente, naturaleza, notas, ticket y fechas de detección, solicitud y retirada: los únicos
-    campos editables tras el alta. Los cambios de cliente y naturaleza quedan en el historial del
-    activo."""
+    """Cliente, naturaleza, notas, ticket, «no consume crédito» y fechas de detección, solicitud y
+    retirada: los únicos campos editables tras el alta. Los cambios de cliente, naturaleza y «no
+    consume crédito» quedan en el historial del activo."""
     fields = data.model_fields_set & {
         "client_id",
         "nature",
@@ -268,6 +273,7 @@ async def patch_asset(
         "requested_at",
         "ticket",
         "taken_down_at",
+        "credit_exempt",
     }
     if "client_id" in fields and data.client_id != asset.client_id:
         client = await _check_client(db, data.client_id, scope)
@@ -287,6 +293,16 @@ async def patch_asset(
                 field=AssetHistoryField.NATURE,
                 from_value=asset.nature.value if asset.nature else None,
                 to_value=data.nature.value if data.nature else None,
+                **actor_fields(actor),
+            )
+        )
+    if "credit_exempt" in fields and data.credit_exempt != asset.credit_exempt:
+        db.add(
+            AssetStatusChange(
+                asset_id=asset.id,
+                field=AssetHistoryField.CREDIT,
+                from_value=CREDIT_EXEMPT if asset.credit_exempt else CREDIT_COUNTS,
+                to_value=CREDIT_EXEMPT if data.credit_exempt else CREDIT_COUNTS,
                 **actor_fields(actor),
             )
         )

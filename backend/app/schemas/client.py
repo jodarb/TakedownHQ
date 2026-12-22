@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.credit import ClientCreditStatus
+
 
 class ClientCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
@@ -33,5 +35,7 @@ class ClientRead(BaseModel):
     name: str
     notes: str | None
     asset_count: int = 0
+    # Créditos y consumo; nulo si el cliente no tiene o la opción general está desactivada.
+    credits: ClientCreditStatus | None = None
     created_at: datetime
     updated_at: datetime

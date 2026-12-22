@@ -62,6 +62,8 @@ export interface AssetPatch {
   ticket?: string | null;
   /** ISO 8601 (UTC). Se rellena sola al pasar a «Retirado» si está vacía. */
   taken_down_at?: string | null;
+  /** «No consume crédito». */
+  credit_exempt?: boolean;
 }
 
 /** schemas/asset.py → AssetStatusUpdate */
@@ -88,11 +90,11 @@ export interface AssetStatusChange extends AssetHistoryBase {
 }
 
 /**
- * Cambio de cliente (nombre que tenía en ese momento) o de naturaleza (valor de AssetNature).
- * Nulo = sin cliente / sin determinar.
+ * Cambio de cliente (nombre que tenía en ese momento), de naturaleza (valor de AssetNature) o de
+ * «No consume crédito» (`counts` / `exempt`). Nulo = sin cliente / sin determinar.
  */
 export interface AssetValueChange extends AssetHistoryBase {
-  field: "client" | "nature";
+  field: "client" | "nature" | "credit";
   from_value: string | null;
   to_value: string | null;
 }
@@ -147,6 +149,8 @@ export interface AssetRead {
   ticket: string | null;
   /** Retirada: a mano o la hora del (primer) paso a «Retirado». */
   taken_down_at: string | null;
+  /** «No consume crédito»: no gasta un crédito del cliente. */
+  credit_exempt: boolean;
   whois_created_at: string | null;
   registrar: string | null;
   registrar_iana_id: string | null;

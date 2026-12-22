@@ -68,3 +68,12 @@ class AppSettings(TimestampMixin, Base):
     extra_user_agents: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
+    # Clientes con créditos (Configuración → Créditos). Desactivado, no se muestran ni se cuentan,
+    # aunque los clientes tengan su configuración (se conserva).
+    client_credits_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    # Configuración general de créditos, la que se aplica a todos los clientes y, si lo indica
+    # `apply_to_new`, a los nuevos: {mode, amount, period, carry_over, apply_to_new}. Nula hasta
+    # que un admin la guarda.
+    credit_defaults: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FolderSearch,
@@ -17,6 +18,12 @@ import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +50,7 @@ import {
 import { PhishingAnalysis } from "./PhishingAnalysis";
 import { RedirectChain } from "./RedirectChain";
 import { TlsCertificate } from "./TlsCertificate";
-import { reachableAny } from "./webVisits";
+import { DirbusterUaRotationContext, reachableAny } from "./webVisits";
 
 const HISTORY_PAGE = 5;
 
@@ -82,6 +89,8 @@ interface WebsCardProps {
   onRunStarted: () => void;
   /** Salida de «dirbuster» (VPS o directa): marca junto a «Buscar rutas» y bloqueo si el VPS no está disponible. */
   dirbusterVps?: VpsStatus;
+  /** Rotación de user agents en la configuración de «dirbuster» (opción por defecto de «Capturar»). */
+  dirbusterUaRotation?: boolean;
 }
 
 /** Nombre de «dirbuster» en los avisos (marca de salida y confirmación de salida directa). */
@@ -114,6 +123,7 @@ export function WebsCard({
   dirbusterRunning,
   onRunStarted,
   dirbusterVps,
+  dirbusterUaRotation = true,
 }: WebsCardProps) {
   const [preview, setPreview] = useState<Preview | null>(null);
   // Webs del dominio ya registradas como activos URL (URL visitada → id del activo).
@@ -191,6 +201,7 @@ export function WebsCard({
 
   return (
     <DirbusterVpsContext value={dirbusterVps}>
+      <DirbusterUaRotationContext value={dirbusterUaRotation}>
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Webs</CardTitle>
@@ -296,6 +307,7 @@ export function WebsCard({
           </DialogContent>
         </Dialog>
       </Card>
+      </DirbusterUaRotationContext>
     </DirbusterVpsContext>
   );
 }
@@ -588,13 +600,14 @@ function RouteItem({
   onRunStarted: () => void;
 }) {
   const vps = useContext(DirbusterVpsContext);
+  const defaultRotation = useContext(DirbusterUaRotationContext);
   const { confirm: confirmDirect } = useContext(DirectEgressContext);
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canRun = useCan("tool.run");
   const captured = Boolean(route.screenshot_url || route.analysis || route.tls);
 
-  async function capture() {
+  async function capture(uaRotation: boolean) {
     const url = route.final_url || route.requested_url;
     if (!url) return;
     if (vps === "direct" && !(await confirmDirect({ toolName: DIRBUSTER_NAME, target: url }))) {
@@ -603,7 +616,7 @@ function RouteItem({
     setCapturing(true);
     setError(null);
     try {
-      await assetsApi.runTool(assetId, "dirbuster", { capture_url: url });
+      await assetsApi.runTool(assetId, "dirbuster", { capture_url: url, ua_rotation: uaRotation });
       onRunStarted();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -639,20 +652,36 @@ function RouteItem({
         </div>
         {register && <span className="shrink-0 self-start">{register}</span>}
         {canRun && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 shrink-0 self-start px-2 text-xs"
-            disabled={capturing || vpsBlocked(vps)}
-            onClick={() => void capture()}
-            title={
-              vpsBlockedReason(vps) ?? "Captura completa de esta ruta (pantallazo, phishing y TLS)"
-            }
-          >
-            {capturing ? <Loader2 className="animate-spin" /> : <Camera />}
-            {captured ? "Recapturar" : "Capturar"}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 shrink-0 self-start px-2 text-xs"
+                disabled={capturing || vpsBlocked(vps)}
+                title={
+                  vpsBlockedReason(vps) ??
+                  "Captura completa de esta ruta (pantallazo, phishing y TLS)"
+                }
+              >
+                {capturing ? <Loader2 className="animate-spin" /> : <Camera />}
+                {captured ? "Recapturar" : "Capturar"}
+                <ChevronDown className="size-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {[true, false].map((rotation) => (
+                <DropdownMenuItem key={String(rotation)} onSelect={() => void capture(rotation)}>
+                  <Users />
+                  {rotation ? "Con todos los user agents" : "Solo con el principal"}
+                  {rotation === defaultRotation && (
+                    <span className="ml-auto pl-3 text-xs text-muted-foreground">por defecto</span>
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
     </li>

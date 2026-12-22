@@ -26,6 +26,9 @@ class ToolConfigUpdate(BaseModel):
     # Permiso expreso para que las ejecuciones automáticas salgan por la IP del servidor cuando no
     # usa el VPS (solo si ToolRead.supports_vps).
     allow_direct: bool = False
+    # Rotar el user agent (todos los de la lista) o solo el principal (solo si
+    # ToolRead.needs_user_agents). Vale para las automáticas y por defecto para las manuales.
+    ua_rotation: bool = True
 
     @model_validator(mode="after")
     def _intervals(self) -> "ToolConfigUpdate":
@@ -69,6 +72,9 @@ class ToolRead(BaseModel):
     # Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué (la UI lo enlaza).
     needs_legit_domains: bool = False
     legit_domains_usage: str = ""
+    # Visita al objetivo con los user agents de la rotación: admite `config.ua_rotation` y el
+    # parámetro `ua_rotation` en la ejecución manual.
+    needs_user_agents: bool = False
     # Criterios de la herramienta, uno por línea (ayuda en Configuración → Herramientas).
     criteria: list[str] = []
 

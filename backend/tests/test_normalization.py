@@ -28,10 +28,41 @@ def asset_value(type_: AssetType, raw: str, **extra) -> str:
         ("usuario[@]ejemplo[.]com", "usuario@ejemplo.com"),
         ("https[://]ejemplo[.]com", "https://ejemplo.com"),
         ("ejemplo.com", "ejemplo.com"),
+        # Variantes del esquema y su separador
+        ("hxxps[:]//ejemplo[.]com/a", "https://ejemplo.com/a"),
+        ("h**ps://ejemplo.com", "https://ejemplo.com"),
+        ("h__ps://ejemplo.com", "https://ejemplo.com"),
+        ("[https]://ejemplo[.]com", "https://ejemplo.com"),
+        ("https:[//]ejemplo.com", "https://ejemplo.com"),
+        ("hxxps : // ejemplo[.]com", "https://ejemplo.com"),
+        ("fxp://ejemplo[.]com", "ftp://ejemplo.com"),
+        # Variantes del punto, la barra y la arroba
+        ("ejemplo{.}com", "ejemplo.com"),
+        ("ejemplo[ . ]com", "ejemplo.com"),
+        ("ejemplo(dot)com", "ejemplo.com"),
+        ("ejemplo\\.com", "ejemplo.com"),
+        ("ejemplo[.com", "ejemplo.com"),
+        ("ejemplo.]com", "ejemplo.com"),
+        ("https://ejemplo[.]com[/]login", "https://ejemplo.com/login"),
+        ("usuario(at)ejemplo[.]com", "usuario@ejemplo.com"),
+        ("1.2.3[.]4", "1.2.3.4"),
+        # Caracteres invisibles pegados de un informe
+        ("\u200bhxxps://ejemplo[.]com\ufeff", "https://ejemplo.com"),
+        # Sin defang no cambia (corchetes legítimos en la ruta)
+        ("https://ejemplo.com/a.js?c=[1]", "https://ejemplo.com/a.js?c=[1]"),
     ],
 )
 def test_refang(raw, expected):
     assert refang(raw) == expected
+
+
+def test_url_defanged_se_da_de_alta_sin_defang():
+    raw = "hxxps[:]//Login[.]Ejemplo[.]com[/]Cuenta"
+    assert asset_value(AssetType.URL, raw) == "https://login.ejemplo.com/Cuenta"
+
+
+def test_dominio_defanged_con_variantes():
+    assert asset_value(AssetType.DOMAIN, "sub{.}ejemplo[dot]COM") == "sub.ejemplo.com"
 
 
 # --- Dominios ------------------------------------------------------------------------------

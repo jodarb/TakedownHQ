@@ -24,6 +24,9 @@ export interface ToolConfigUpdate {
   /** Permiso expreso para que las ejecuciones automáticas salgan por la IP del servidor cuando no
    * usa el VPS (solo si ToolRead.supports_vps). */
   allow_direct: boolean;
+  /** Rotar el user agent (todos los de Configuración → General) o solo el principal (solo si
+   * ToolRead.needs_user_agents). Vale para las automáticas y por defecto para las manuales. */
+  ua_rotation: boolean;
 }
 
 /** schemas/tool.py → ToolSettingRead */
@@ -62,6 +65,9 @@ export interface ToolRead {
   /** Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué. */
   needs_legit_domains: boolean;
   legit_domains_usage: string;
+  /** Visita al objetivo con los user agents de la rotación: admite `config.ua_rotation` y
+   * `params.ua_rotation` al lanzarla a mano. */
+  needs_user_agents: boolean;
   /** Criterios de la herramienta, uno por línea (ayuda en Configuración → Herramientas). */
   criteria: string[];
 }

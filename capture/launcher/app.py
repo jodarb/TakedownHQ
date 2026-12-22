@@ -3,7 +3,9 @@
 API mínima (solo accesible desde la red interna `capture-control`, compartida con el worker):
     POST /capture {"host"|"target", "proxy"?, "net"?, "user_agents"?}  →  captura completa (con
                                                           cada user agent: rotación)
-    POST /check   {"target", "proxy"?, "net"?}           →  comprobación ligera («¿Sigue en línea?»)
+    POST /check   {"target", "proxy"?, "net"?, "user_agents"?}  →  comprobación ligera («¿Sigue en
+                                                          línea?»), con cada user agent hasta que
+                                                          uno ve la web en línea
     POST /dirb    {"target","paths",...,"proxy"?,"net"?}  →  descubrimiento de rutas
     POST /download {"target","max_bytes","proxy"?}        →  descarga del fichero que sirve una URL
     POST /vps/ensure   {"env": {...}}                     →  levanta (o rehace) el túnel al VPS y
@@ -237,9 +239,11 @@ def capture(
 ) -> dict:
     args = [target, "--light"] if light else [target]
     timeout = TIMEOUT
-    if user_agents and not light:
+    if user_agents:
         encoded = base64.b64encode(json.dumps(user_agents).encode()).decode()
         args += ["--ua-b64", encoded]
+        if light:
+            args.append("--until-online")
         timeout += UA_TIMEOUT * (len(user_agents) - 1)
     return _run(
         args, timeout, {"host": target, "reachable": False}, net, proxy, log_config=CAPTURE_LOG
@@ -525,11 +529,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _check(self) -> None:
         try:
-            body = self._body()
+            body = self._body(limit=32_768)
             target = str(body["target"]).strip()
             proxy = body.get("proxy") or None
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             return self._send(400, {"error": "Se espera {\"target\": \"...\"}"})
+        user_agents = None
+        if body.get("user_agents") is not None:
+            user_agents = valid_user_agents(body["user_agents"])
+            if user_agents is None:
+                return self._send(400, {"error": "Lista de user agents no válida"})
         if HOST_RE.match(target.lower().strip(".")):
             target = target.lower().strip(".")
         elif not valid_target(target):
@@ -539,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
         net = _net_of(proxy)
         log.info("Comprobación de %s (red %s, proxy %s)", target, net, bool(proxy))
         try:
-            self._send(200, capture(target, net, proxy, light=True))
+            self._send(200, capture(target, net, proxy, light=True, user_agents=user_agents))
         except DockerException as e:
             log.exception("Error de Docker comprobando %s", target)
             self._send(502, {"host": target, "reachable": False, "error": f"Error de Docker: {e}"})

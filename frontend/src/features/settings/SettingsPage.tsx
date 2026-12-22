@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lock, Server, ShieldCheck, SlidersHorizontal, Workflow, Wrench } from "lucide-react";
+import { Coins, Lock, Server, ShieldCheck, SlidersHorizontal, Workflow, Wrench } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router";
 
 import { HealthIndicator } from "@/components/common/HealthIndicator";
@@ -12,6 +12,7 @@ import type { ToolRead } from "@/types/tools";
 import type { VpsRead } from "@/types/vps";
 
 import { useAuth } from "../auth/authContext";
+import { CreditsSection } from "../credits/CreditsSection";
 import { LifecycleSection } from "../lifecycle/LifecycleSection";
 import { LegitDomainsSection } from "../tools/LegitDomainsSection";
 import { ToolsSection } from "../tools/ToolsSection";
@@ -39,18 +40,23 @@ const NO_VPS: VpsRead = {
 /**
  * Configuración de la aplicación, en subsecciones (en la URL: `?seccion=`, ver
  * `settingsLinks.ts`): General (lo que no es de una herramienta concreta), Herramientas (con su
- * buscador, `?q=`), Ciclo de vida (reglas de cambio de estado), VPS de salida y Dominios legítimos (lista común a varias herramientas). Sin
- * permiso para cambiar la configuración, todo se ve en solo lectura (el backend lo impide
- * igualmente). Usuarios y Auditoría tienen su propia página (/users); los antiguos
+ * buscador, `?q=`), Ciclo de vida (reglas de cambio de estado), VPS de salida, Dominios legítimos
+ * (lista común a varias herramientas) y Créditos (clientes con créditos). Sin permiso para cambiar
+ * la configuración, todo se ve en solo lectura (el backend lo impide igualmente), salvo Créditos,
+ * que ni se muestra (solo admins). `onClientsChange`: los créditos cambiaron (recargar los clientes
+ * de la barra lateral). Usuarios y Auditoría tienen su propia página (/users); los antiguos
  * `?seccion=usuarios|auditoria` redirigen a ella.
  */
-export function SettingsPage() {
+export function SettingsPage({ onClientsChange }: { onClientsChange?: () => void }) {
   const [params, setParams] = useSearchParams();
   const { can } = useAuth();
   const canManage = can("settings.manage");
   const requested = params.get("seccion") as SettingsSection | null;
+  // Créditos solo existe para quien gestiona la configuración (admins y masters).
   const section: SettingsSection =
-    requested && SETTINGS_SECTIONS.includes(requested) ? requested : "general";
+    requested && SETTINGS_SECTIONS.includes(requested) && (requested !== "creditos" || canManage)
+      ? requested
+      : "general";
   const query = params.get("q") ?? "";
 
   const [tools, setTools] = useState<ToolRead[] | null>(null);
@@ -99,7 +105,8 @@ export function SettingsPage() {
             <h2 className="text-lg font-semibold tracking-tight">Configuración</h2>
             <p className="text-sm text-muted-foreground">
               Ajustes generales de la aplicación, de cada herramienta, de las reglas del ciclo de
-              vida, del VPS de salida y de la lista de dominios legítimos.
+              vida, del VPS de salida y de la lista de dominios legítimos
+              {canManage && ", y créditos de los clientes"}.
             </p>
           </div>
           {/* Estado de la API, PostgreSQL y Redis: solo aquí, no en la cabecera de la app. */}
@@ -166,9 +173,20 @@ export function SettingsPage() {
               <span className="text-xs text-muted-foreground">{legitCount}</span>
             )}
           </SectionTab>
+          {canManage && (
+            <SectionTab
+              active={section === "creditos"}
+              onClick={() => show("creditos")}
+              icon={<Coins className="size-4" />}
+            >
+              Créditos
+            </SectionTab>
+          )}
         </div>
 
-        {section === "general" ? (
+        {section === "creditos" ? (
+          <CreditsSection onChange={onClientsChange} />
+        ) : section === "general" ? (
           // Un fieldset desactivado desactiva todos los controles que contiene.
           <fieldset disabled={!canManage} className="contents">
             <GeneralSection />

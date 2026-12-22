@@ -101,6 +101,8 @@ class AppSettingsRead(AppSettingsUpdate):
         return columns
 
     updated_at: datetime | None = None
+    # Clientes con créditos: solo se lee aquí; se cambia en PUT /credits (Configuración → Créditos).
+    client_credits_enabled: bool = False
     # Los de por defecto (no se editan): la UI los muestra delante de los añadidos.
     default_user_agents: list[UserAgentEntry] = Field(
         default_factory=lambda: [UserAgentEntry(**d) for d in ua.DEFAULT_USER_AGENTS]

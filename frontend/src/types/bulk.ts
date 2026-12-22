@@ -18,6 +18,8 @@ export interface BulkPatch {
   ids: string[];
   client_id?: string | null;
   nature?: AssetNature | null;
+  /** «No consume crédito». */
+  credit_exempt?: boolean;
   note?: string;
 }
 

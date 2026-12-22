@@ -116,6 +116,11 @@ const OUTPUT_LABELS: Record<string, string> = {
   without_web: "Sin web",
   sensitive_forms: "Piden credenciales o datos de pago",
   kit_indicators: "Con indicadores de kit",
+  // Rotación de user agents (Webs y capturas, ¿Sigue en línea?, captura de rutas)
+  user_agents: "User agents probados",
+  user_agent_variants: "Contenido distinto según el user agent",
+  http_by_user_agent: "Respuesta por user agent",
+  online_only_with: "En línea solo con",
   tls_sibling_domains: "Dominios hermanos en certificados TLS",
   note: "Nota",
   errors: "Errores",
@@ -179,6 +184,16 @@ const OUTPUT_LABELS: Record<string, string> = {
   // Subdominios
   skipped: "Omitido",
   truncated: "Aviso",
+};
+
+/** Qué hace cada herramienta con la rotación de user agents (Configuración → Herramientas). */
+export const UA_ROTATION_HELP: Record<string, string> = {
+  default: "Visita al objetivo con todos los user agents o solo con el principal.",
+  web: "Activado, visita cada web con todos los user agents y guarda aparte la captura de los que ven un contenido distinto; desactivado, solo con el principal.",
+  liveness:
+    "Activado, prueba la web con cada user agent por orden hasta que alguno la ve en línea (basta con uno); desactivado, solo con el principal.",
+  dirbuster:
+    "Solo afecta a «Capturar» en las rutas descubiertas: con todos los user agents o solo con el principal. La búsqueda de rutas usa siempre uno.",
 };
 
 export function outputLabel(key: string): string {

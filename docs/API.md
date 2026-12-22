@@ -22,7 +22,7 @@ Convenciones:
 | `provider.delete` | — | — | ✅ | Borrar proveedores |
 | `asset.delete` | — | — | ✅ | `POST /assets/bulk/delete` |
 | `client.manage` | — | — | ✅ | Alta, edición y borrado de clientes |
-| `settings.manage` | — | — | ✅ | `PUT /settings`, configuración y diccionario de herramientas, reglas del ciclo de vida, VPS (`PUT`, `DELETE`, `test`), dominios legítimos |
+| `settings.manage` | — | — | ✅ | `PUT /settings`, configuración y diccionario de herramientas, reglas del ciclo de vida, VPS (`PUT`, `DELETE`, `test`), dominios legítimos, `/credits` (también leer) |
 | `user.manage`, `audit.read` | — | — | ✅ | `/users`, `/audit` |
 
 ## Sesión
@@ -57,7 +57,7 @@ Convenciones:
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET · POST | `/clients` | Listar · crear |
+| GET · POST | `/clients` | Listar · crear. Cada cliente lleva `credits` (créditos y consumo) si la opción general está activada y tiene créditos; si no, `null`. Al crear, recibe la configuración general de créditos si así se indica |
 | GET · PUT · DELETE | `/clients/{id}` | Leer · editar · borrar (409 si tiene activos) |
 
 ## Activos
@@ -91,7 +91,7 @@ Máximo 2.000 activos por petición. Respuesta `BulkResult`: `applied`, `skipped
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/assets/{id}/tools/{tool}/runs` | Ejecución manual (202). Cuerpo opcional `{params}` (`dirbuster`: `targets` o `capture_url`) |
+| POST | `/assets/{id}/tools/{tool}/runs` | Ejecución manual (202). Cuerpo opcional `{params}` (`dirbuster`: `targets` o `capture_url`; `web`, `liveness` y `dirbuster`: `ua_rotation` = todos los user agents o solo el principal, por defecto el de la configuración) |
 | GET | `/assets/{id}/tool-runs` | Ejecuciones (filtro `tool_key`, paginado) |
 | GET | `/assets/{id}/property-changes` | Registro de cambios hechos por herramientas |
 | PUT | `/assets/{id}/schedules/{tool}` | `{mode: inherit \| interval \| off, interval_hours?}`. `?allow_direct`. 409 si fija un intervalo saliendo directo con `allow_direct_egress` desactivado |
@@ -164,7 +164,10 @@ Cada caso es una petición de retirada a una vía; un activo tiene varios, abier
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`, `asset_list_columns`: columnas de la lista de activos en orden; `extra_user_agents`: user agents añadidos a la rotación de las capturas; sin enviarlos no cambian. La lectura lleva además `default_user_agents`) |
+| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`, `asset_list_columns`: columnas de la lista de activos en orden; `extra_user_agents`: user agents añadidos a la rotación de las capturas; sin enviarlos no cambian. La lectura lleva además `default_user_agents` y `client_credits_enabled`, que se cambia en `/credits`) |
+| GET · PUT | `/credits` | Clientes con créditos (solo `settings.manage`, también leer): opción general (`enabled`), configuración general (`defaults`: `mode`, `amount`, `period`, `carry_over`, `apply_to_new`; sin enviarla no cambia, `null` la borra) y cada cliente con sus créditos y consumo |
+| POST | `/credits/apply` | Aplica la configuración general guardada a todos los clientes (sustituye lo que tengan) o, con `only_missing`, solo a los que no tienen (409 si no hay configuración general) |
+| PUT · DELETE | `/credits/clients/{client_id}` | Créditos de un cliente (`mode`, `amount`, `period`, `carry_over`, `starts_at` opcional) · quitárselos |
 | GET | `/tools` | Catálogo de herramientas con su configuración, parámetros y criterios |
 | PUT | `/tools/{tool}/config` | Activa, disparadores y modo, parámetros, `use_vps`, `allow_direct` |
 | GET · PUT | `/tools/{tool}/wordlist` | Diccionario (`dirbuster`). PUT con un `.txt` multipart que reemplaza el anterior |

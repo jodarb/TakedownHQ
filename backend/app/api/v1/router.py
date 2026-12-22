@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     auth,
     cases,
     clients,
+    credits,
     evidence,
     health,
     iocs,
@@ -37,6 +38,7 @@ protected.include_router(assets.router, prefix="/assets", tags=["assets"])
 protected.include_router(cases.asset_router, prefix="/assets", tags=["cases"])
 protected.include_router(cases.router, prefix="/cases", tags=["cases"])
 protected.include_router(app_settings.router, prefix="/settings", tags=["settings"])
+protected.include_router(credits.router, prefix="/credits", tags=["credits"])
 protected.include_router(tools.router, prefix="/tools", tags=["tools"])
 protected.include_router(lifecycle.router, prefix="/lifecycle", tags=["lifecycle"])
 protected.include_router(vps.router, prefix="/vps", tags=["vps"])

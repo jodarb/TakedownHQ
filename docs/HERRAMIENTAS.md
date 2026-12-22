@@ -33,11 +33,12 @@ En URLs, las herramientas de dominio trabajan sobre el **host** de la URL (WHOIS
 | `dirbuster` | `timeout_ms` | 8000 | 1.000–30.000 | Tiempo de espera por petición |
 | `download` | `max_mb` | 25 | 1–100 | Tamaño máximo del fichero. Por encima no hay hash ni evidencia |
 
-**User agents** (`web` y la captura de rutas de `dirbuster`): cada web se visita con los cuatro de por defecto (Chrome · Windows, el principal; Safari · iPhone y Chrome · Android, como móviles; Googlebot) y con los que se añadan en Configuración → General (hasta 10). Se guarda aparte la visita de cada user agent que ve un contenido distinto del principal (ver «Capturas web» en CLAUDE.md).
+**User agents** (`web`, `liveness` y la captura de rutas de `dirbuster`): cada web se visita con los cuatro de por defecto (Chrome · Windows, el principal; Safari · iPhone y Chrome · Android, como móviles; Googlebot) y con los que se añadan en Configuración → General (hasta 10). `web` y «Capturar» guardan aparte la visita de cada user agent que ve un contenido distinto del principal; `liveness` los prueba por orden hasta que uno ve la web en línea (basta con uno). «Rotar el user agent» (`ua_rotation`, activado por defecto) en la configuración de cada una decide si las automáticas usan todos o solo el principal; a mano, lo elige el analista en cada ejecución (ver «Capturas web» en CLAUDE.md).
 
 Además, en cada herramienta:
 - **Activa** (`enabled`).
 - **Disparadores:** al registrar y al pasar a ciertos estados, cada uno **una vez** o **periódico cada N horas**.
+- **Rotar el user agent** (`ua_rotation`), solo en las que visitan con user agents.
 - **Salir por el VPS** (`use_vps`) y **permitir ejecuciones automáticas por la IP del servidor** (`allow_direct`), solo en las que tocan al objetivo. Si Configuración → General no permite salir por la IP del servidor (`AppSettings.allow_direct_egress`), las que no salen por el VPS no se ejecutan de ninguna forma y `allow_direct` no cuenta.
 
 ## Recursos compartidos
@@ -45,7 +46,7 @@ Además, en cada herramienta:
 | Recurso | Lo usan | Cómo llega a la herramienta |
 |---|---|---|
 | Dominios legítimos (`legit_domains`) | `subdomains` (no los consulta), `web` (resumen sin hermanos legítimos) | `params["legit_domains"]` (`Tool.needs_legit_domains`) |
-| User agents de la rotación (por defecto + `AppSettings.extra_user_agents`) | `web`, `dirbuster` (solo «Capturar») | `params["user_agents"]` (`Tool.needs_user_agents`) |
+| User agents de la rotación (por defecto + `AppSettings.extra_user_agents`) | `web`, `liveness`, `dirbuster` (solo «Capturar») | `params["user_agents"]` (`Tool.needs_user_agents`): todos o solo el principal según `params["ua_rotation"]` o `ToolConfig.ua_rotation` |
 | Diccionario (`tool_wordlists`) | `dirbuster` | `params["paths"]` (`Tool.needs_wordlist`) |
 | Dominios de servicio del catálogo (`host_suffixes` de los proveedores activos) | `platform` | `params["platform_catalog"]` = `[{name, host_suffixes}]` (`Tool.needs_platform_catalog`) |
 | Salida por el VPS | `web`, `liveness`, `dirbuster`, `download` | `params["egress"]` (`proxy`, `net`, `name`) |

@@ -26,7 +26,7 @@ def no_dns_ni_rdap(monkeypatch):
 def http(monkeypatch, response: dict) -> list[str]:
     seen: list[str] = []
 
-    def fake(target, egress):
+    def fake(target, egress, agents=None):
         seen.append(target)
         return response
 

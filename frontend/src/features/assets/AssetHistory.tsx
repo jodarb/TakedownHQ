@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, Fingerprint } from "lucide-react";
+import { ArrowRight, Building2, Coins, Fingerprint } from "lucide-react";
 
 import { formatUtc } from "@/lib/utils";
 import type { AssetHistoryEntry, AssetNature, AssetValueChange } from "@/types/assets";
@@ -6,7 +6,8 @@ import type { AssetHistoryEntry, AssetNature, AssetValueChange } from "@/types/a
 import { ASSET_NATURE_META } from "./assetNatures";
 import { AssetStatusBadge } from "./AssetStatusBadge";
 
-/** Historial del activo (estado, cliente y naturaleza), del más reciente al más antiguo. */
+/** Historial del activo (estado, cliente, naturaleza y «No consume crédito»), del más reciente al
+ * más antiguo. */
 export function AssetHistory({ changes }: { changes: AssetHistoryEntry[] }) {
   return (
     <ol className="grid gap-4 border-l pl-4">
@@ -45,7 +46,14 @@ export function AssetHistory({ changes }: { changes: AssetHistoryEntry[] }) {
 const VALUE_META = {
   client: { label: "Cliente", icon: Building2, empty: "Sin cliente" },
   nature: { label: "Naturaleza", icon: Fingerprint, empty: "Sin determinar" },
+  credit: { label: "Crédito", icon: Coins, empty: "Consume crédito" },
 } as const;
+
+/** Valores de los cambios de «No consume crédito» (models/asset_status_change.py). */
+const CREDIT_VALUE: Record<string, string> = {
+  counts: "Consume crédito",
+  exempt: "No consume crédito",
+};
 
 function ValueChange({ change }: { change: AssetValueChange }) {
   const meta = VALUE_META[change.field];
@@ -56,6 +64,7 @@ function ValueChange({ change }: { change: AssetValueChange }) {
     if (change.field === "nature") {
       return ASSET_NATURE_META[value as AssetNature]?.label ?? value;
     }
+    if (change.field === "credit") return CREDIT_VALUE[value] ?? value;
     return value;
   };
   return (

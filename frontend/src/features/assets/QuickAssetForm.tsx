@@ -112,6 +112,12 @@ export function QuickAssetForm({ clients, clientId, onCreated }: QuickAssetFormP
         {client ? (
           <>
             Se asignará a <span className="font-medium text-foreground">{client.name}</span>.
+            {/* Sin créditos solo se avisa: el activo se registra igual. */}
+            {client.credits && client.credits.remaining <= 0 && (
+              <span className="block text-destructive">
+                No le quedan créditos: el activo se registrará igual.
+              </span>
+            )}
           </>
         ) : blocked ? (
           "Selecciona abajo el cliente al que se asignará."

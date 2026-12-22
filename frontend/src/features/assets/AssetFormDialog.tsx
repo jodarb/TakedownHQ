@@ -215,6 +215,12 @@ function AssetForm({ clients, defaultClientId, onSaved, onClose }: AssetFormProp
               ))}
             </SelectContent>
           </Select>
+          {/* Sin créditos solo se avisa: el activo se registra igual. */}
+          {(clients.find((c) => c.id === form.client_id)?.credits?.remaining ?? 1) <= 0 && (
+            <p className="text-xs text-destructive">
+              No le quedan créditos: el activo se registrará igual.
+            </p>
+          )}
         </div>
       </div>
 

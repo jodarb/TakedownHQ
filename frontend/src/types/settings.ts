@@ -33,6 +33,8 @@ export interface AppSettingsUpdate {
 /** schemas/app_settings.py → AppSettingsRead */
 export interface AppSettingsRead extends AppSettingsUpdate {
   updated_at: string | null;
+  /** Clientes con créditos (solo lectura aquí; se cambia en Configuración → Créditos). */
+  client_credits_enabled: boolean;
   /** Los de por defecto, que no se editan (el primero es el principal). */
   default_user_agents: UserAgentEntry[];
 }

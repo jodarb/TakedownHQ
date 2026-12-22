@@ -25,11 +25,15 @@ from app.tools.user_agents import norm_url as _norm_url
 
 def _variant_reasons(prev: WebCapture, cur: dict[str, Any]) -> list[str]:
     """Cambios en los user agents que ven un contenido distinto del principal. Solo si las dos
-    capturas rotaron el user agent (si no, la primera captura con rotación sería un «cambio»)."""
-    if not prev.user_agents_checked or not cur.get("user_agents_checked"):
+    capturas rotaron el user agent y solo con los que se probaron en las dos (si no, la primera
+    captura con rotación, o una con solo el principal, sería un «cambio»)."""
+    before_checked = prev.user_agents_checked or []
+    after_checked = cur.get("user_agents_checked") or []
+    if len(before_checked) < 2 or len(after_checked) < 2:
         return []
-    before = {v.get("label") for v in prev.ua_variants or []}
-    after = {v.get("label") for v in cur.get("ua_variants") or []}
+    common = set(before_checked) & set(after_checked)
+    before = {v.get("label") for v in prev.ua_variants or []} & common
+    after = {v.get("label") for v in cur.get("ua_variants") or []} & common
     reasons = []
     if after - before:
         reasons.append(f"Contenido distinto con: {', '.join(sorted(after - before))}")

@@ -19,10 +19,16 @@ class AssetHistoryField(str, enum.Enum):
     STATUS = "status"
     CLIENT = "client"
     NATURE = "nature"
+    CREDIT = "credit"  # «No consume crédito»: from_value/to_value = CREDIT_EXEMPT o CREDIT_COUNTS
+
+
+# Valores de `from_value`/`to_value` en los cambios de `field = credit`.
+CREDIT_COUNTS = "counts"
+CREDIT_EXEMPT = "exempt"
 
 
 class AssetStatusChange(Base):
-    """Historial del activo: cambios de estado, cliente y naturaleza.
+    """Historial del activo: cambios de estado, cliente, naturaleza y «no consume crédito».
 
     - Estado (`field = status`): `from_status` y `to_status`. El alta genera la primera entrada
       (`from_status` nulo).

@@ -36,11 +36,15 @@ class BulkPatch(BulkIds):
     client_id: uuid.UUID | None = None
     nature: AssetNature | None = None
     note: str | None = Field(default=None, max_length=BULK_NOTE_MAX)
+    # «No consume crédito». No admite `null`.
+    credit_exempt: bool | None = None
 
     @model_validator(mode="after")
     def _something(self) -> "BulkPatch":
-        if not self.model_fields_set & {"client_id", "nature", "note"}:
-            raise ValueError("Indica qué cambiar: cliente, naturaleza o nota")
+        if not self.model_fields_set & {"client_id", "nature", "note", "credit_exempt"}:
+            raise ValueError("Indica qué cambiar: cliente, naturaleza, crédito o nota")
+        if "credit_exempt" in self.model_fields_set and self.credit_exempt is None:
+            raise ValueError("«No consume crédito» debe ser verdadero o falso")
         if "note" in self.model_fields_set and not (self.note or "").strip():
             raise ValueError("La nota está vacía")
         return self

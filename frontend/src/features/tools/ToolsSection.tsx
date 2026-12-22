@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Check, FileUp, Loader2, Search, Server, ShieldCheck } from "lucide-react";
+import { Check, FileUp, Loader2, Search, Server, ShieldCheck, Users } from "lucide-react";
+import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,10 +24,11 @@ import type { VpsRead } from "@/types/vps";
 
 import { ASSET_STATUSES, ASSET_STATUS_META } from "../assets/assetStatuses";
 import { ASSET_TYPE_META } from "../assets/assetTypes";
+import { settingsPath } from "../settings/settingsLinks";
 import { useAppSettings } from "../settings/useAppSettings";
 import { inactivityText } from "./periodic";
 import { ToolIcon } from "./ToolIcon";
-import { fieldLabel, SCHEDULE_OPTIONS } from "./toolMeta";
+import { fieldLabel, SCHEDULE_OPTIONS, UA_ROTATION_HELP } from "./toolMeta";
 
 /** Texto comparable: minúsculas y sin tildes. */
 function fold(text: string): string {
@@ -250,6 +252,7 @@ function ToolCard({
     settings: tool.config.settings,
     use_vps: tool.config.use_vps,
     allow_direct: tool.config.allow_direct,
+    ua_rotation: tool.config.ua_rotation,
   }));
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -451,6 +454,42 @@ function ToolCard({
                   .
                 </p>
               )}
+            </div>
+          )}
+
+          {tool.needs_user_agents && (
+            <div className="grid gap-2">
+              <h3 className="text-sm font-medium">User agents</h3>
+              <label className="flex items-start gap-3 text-sm">
+                <Switch
+                  checked={form.ua_rotation}
+                  onCheckedChange={(v) => set("ua_rotation", v)}
+                  aria-label="Rotar el user agent"
+                />
+                <span className="grid gap-0.5">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Users className="size-3.5" /> Rotar el user agent
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {UA_ROTATION_HELP[tool.key] ?? UA_ROTATION_HELP.default} Vale para los
+                    disparadores y las periódicas; al ejecutarla a mano es la opción por defecto,
+                    que el analista puede cambiar. Los user agents se eligen en{" "}
+                    <Link
+                      to={settingsPath("general")}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Configuración → General
+                    </Link>
+                    .
+                  </span>
+                  {!form.ua_rotation && (
+                    <span className="text-xs text-warning">
+                      Solo con el principal: no detectará contenido que se enseñe solo a móviles
+                      o que se esconda a otros navegadores.
+                    </span>
+                  )}
+                </span>
+              </label>
             </div>
           )}
 

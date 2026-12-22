@@ -6,6 +6,7 @@ from app.models.asset_status_change import AssetStatusChange
 from app.models.audit import AccessLogEntry, AuditEvent
 from app.models.base import Base, TimestampMixin
 from app.models.client import Client
+from app.models.client_credit import ClientCredit, CreditMode, CreditPeriod
 from app.models.evidence import Evidence
 from app.models.ioc import Ioc, IocSighting
 from app.models.legit_domain import LegitDomain
@@ -33,6 +34,9 @@ __all__ = [
     "AuditEvent",
     "Base",
     "Client",
+    "ClientCredit",
+    "CreditMode",
+    "CreditPeriod",
     "Evidence",
     "Ioc",
     "IocSighting",

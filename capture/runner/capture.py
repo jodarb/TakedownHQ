@@ -7,7 +7,9 @@ hash visual: solo responde si hay web, con su código, título y URL final.
 
 Con --ua-b64 (lista de {label, user_agent, mobile}) visita la web con cada user agent: el primero
 es el principal (sus datos van en la raíz del resultado) y el resto va en `variants`, cada uno con
-su captura. Qué variantes se guardan lo decide el worker (tools/user_agents.py).
+su captura. Qué variantes se guardan lo decide el worker (tools/user_agents.py). Con
+--until-online (comprobación de vida), se detiene en el primer user agent que ve la web en línea
+(responde con un código inferior a 400).
 
 Se ejecuta dentro de un contenedor efímero, sin privilegios y en una red aislada. Además bloquea
 cualquier petición a IPs privadas, de loopback o de enlace local (anti-SSRF): un dominio malicioso
@@ -913,6 +915,13 @@ def _visit_any(browser, urls: list[str], light: bool, proxy: str | None, agent: 
     return result
 
 
+def _online(visits: list[dict]) -> bool:
+    """La última visita ve la web en línea (responde con un código inferior a 400)."""
+    last = visits[-1]
+    status = last.get("status")
+    return bool(last.get("reachable")) and status is not None and status < 400
+
+
 def main() -> None:
     args = sys.argv[1:]
     if "--whoami" in args:
@@ -936,7 +945,8 @@ def main() -> None:
         print(json.dumps({"host": host, "reachable": False, "error": "Resuelve a una IP privada: bloqueado"}))
         return
 
-    agents = None if light else _user_agents(opt_ua)
+    agents = _user_agents(opt_ua)
+    until_online = "--until-online" in args
     result: dict = {"host": host}
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -956,9 +966,11 @@ def main() -> None:
             else:
                 # El principal primero; después, cada uno de los demás con su propio contexto.
                 result.update(_visit_any(browser, urls, light, proxy, agents[0]))
-                result["variants"] = [
-                    _visit_any(browser, urls, light, proxy, agent) for agent in agents[1:]
-                ]
+                result["variants"] = []
+                for agent in agents[1:]:
+                    if until_online and _online(result["variants"][-1:] or [result]):
+                        break
+                    result["variants"].append(_visit_any(browser, urls, light, proxy, agent))
         finally:
             browser.close()
     # Certificado TLS del host (solo en la visita completa).

@@ -60,6 +60,10 @@ _CATEGORIES: dict[str, AuditCategory] = {
     **dict.fromkeys(
         (
             "put_settings",
+            "put_credit_settings",
+            "apply_credit_defaults",
+            "put_client_credits",
+            "delete_client_credits",
             "update_tool_config",
             "put_tool_wordlist",
             "put_vps",

@@ -2,6 +2,7 @@ import { useContext, useState, type FormEvent, type ReactNode } from "react";
 import {
   Building2,
   CheckCircle2,
+  Coins,
   Fingerprint,
   ListChecks,
   Loader2,
@@ -51,6 +52,7 @@ type Action =
   | "status"
   | "client"
   | "nature"
+  | "credit"
   | "note"
   | "evidence"
   | "periodic_off"
@@ -70,6 +72,7 @@ const ACTION_PERM: Record<Action, Perm> = {
   status: "asset.write",
   client: "asset.write",
   nature: "asset.write",
+  credit: "asset.write",
   note: "asset.write",
   evidence: "asset.write",
   periodic_off: "tool.run",
@@ -81,6 +84,7 @@ const TITLES: Record<Action, string> = {
   status: "Cambiar estado",
   client: "Asignar cliente",
   nature: "Cambiar naturaleza",
+  credit: "Consumo de crédito",
   note: "Añadir nota",
   evidence: "Adjuntar evidencia",
   periodic_off: "Apagar periódicas",
@@ -90,7 +94,7 @@ const TITLES: Record<Action, string> = {
 
 /**
  * Barra de acciones en masa sobre los activos seleccionados en la lista: estado, cliente,
- * naturaleza, nota, evidencia y eliminación. Cada acción se confirma en un diálogo que, al
+ * naturaleza, consumo de crédito (solo con los créditos activados), nota, evidencia y eliminación. Cada acción se confirma en un diálogo que, al
  * terminar, resume a cuántos se aplicó y cuáles se omitieron o fallaron.
  */
 export function BulkActionsBar({
@@ -143,6 +147,8 @@ export function BulkActionsBar({
       {button("status", <CheckCircle2 />)}
       {button("client", <Building2 />)}
       {button("nature", <Fingerprint />)}
+      {/* Con los créditos activados, el backend envía los de cada cliente que los tiene. */}
+      {clients.some((c) => c.credits) && button("credit", <Coins />)}
       {button("note", <NotebookPen />)}
       {button("evidence", <Paperclip />)}
       {button("periodic_off", <TimerOff />)}
@@ -203,6 +209,7 @@ function ActionForm({
   const [clientId, setClientId] = useState<string | null>(null);
   const { seesUnassigned } = useAuth();
   const [nature, setNature] = useState<string | null>(null);
+  const [credit, setCredit] = useState<"counts" | "exempt" | null>(null);
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -215,6 +222,7 @@ function ActionForm({
     status: status !== null,
     client: clientId !== null,
     nature: nature !== null,
+    credit: credit !== null,
     note: text.trim().length > 0,
     evidence: file !== null && title.trim().length > 0,
     periodic_off: true,
@@ -268,6 +276,8 @@ function ActionForm({
         return assetsApi.bulk.patch({ ids, client_id: clientId === NONE ? null : clientId });
       case "nature":
         return assetsApi.bulk.patch({ ids, nature: nature === NONE ? null : (nature as AssetNature) });
+      case "credit":
+        return assetsApi.bulk.patch({ ids, credit_exempt: credit === "exempt" });
       case "note":
         return assetsApi.bulk.patch({ ids, note: text.trim() });
       case "evidence":
@@ -367,6 +377,36 @@ function ActionForm({
                   {ASSET_NATURE_META[n].label}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+
+      {action === "credit" && (
+        <Field label="Consumo de crédito">
+          <Select
+            value={credit ?? ""}
+            onValueChange={(v) => setCredit(v as "counts" | "exempt")}
+          >
+            <SelectTrigger className="w-full" aria-label="Consumo de crédito">
+              <SelectValue placeholder="Elige…">
+                {credit
+                  ? credit === "exempt"
+                    ? "No consume crédito"
+                    : "Consume crédito"
+                  : undefined}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="counts" description="Gasta un crédito de su cliente.">
+                Consume crédito
+              </SelectItem>
+              <SelectItem
+                value="exempt"
+                description="Tras analizarlos, no deben gastar un crédito de su cliente."
+              >
+                No consume crédito
+              </SelectItem>
             </SelectContent>
           </Select>
         </Field>

@@ -30,6 +30,7 @@ import { ToolRunBadge } from "./ToolRunBadge";
 import { VpsMark } from "./VpsMark";
 import { vpsBlocked, vpsBlockedReason, type VpsStatus } from "./vpsStatus";
 import { ToolIcon } from "./ToolIcon";
+import { UaModeSelect } from "./UaModeSelect";
 import { blocked, describeSchedule } from "./periodic";
 import { outputLabel, SCHEDULE_OPTIONS, scheduleLabel, TRIGGER_LABELS } from "./toolMeta";
 
@@ -86,6 +87,9 @@ export function AssetToolTile({
   const canRun = useCan("tool.run");
   const busy = starting || activeRun;
   const { confirm: confirmDirect } = useContext(DirectEgressContext);
+  // User agents de la ejecución manual: por defecto, los de la configuración de la herramienta.
+  const [uaRotation, setUaRotation] = useState(tool.config.ua_rotation);
+  useEffect(() => setUaRotation(tool.config.ua_rotation), [tool.config.ua_rotation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,7 +118,11 @@ export function AssetToolTile({
     setStarting(true);
     setError(null);
     try {
-      await assetsApi.runTool(assetId, tool.key);
+      await assetsApi.runTool(
+        assetId,
+        tool.key,
+        tool.needs_user_agents ? { ua_rotation: uaRotation } : undefined,
+      );
       setPage(0);
       onRunStarted();
     } catch (err) {
@@ -170,6 +178,18 @@ export function AssetToolTile({
             </Button>
           )}
         </div>
+
+        {canRun && tool.needs_user_agents && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Al ejecutar:</span>
+            <UaModeSelect
+              value={uaRotation}
+              configured={tool.config.ua_rotation}
+              onChange={setUaRotation}
+              disabled={busy}
+            />
+          </div>
+        )}
 
         {!tool.manual_only && !tool.manual_only_types.includes(assetType) && (
           <SchedulePicker

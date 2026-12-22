@@ -5,7 +5,8 @@ export type SettingsSection =
   | "herramientas"
   | "ciclo"
   | "vps"
-  | "legitimos";
+  | "legitimos"
+  | "creditos";
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   "general",
@@ -13,6 +14,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "ciclo",
   "vps",
   "legitimos",
+  "creditos",
 ];
 
 /** Ruta de una subsección; en Herramientas, `query` filtra por nombre (`?q=`). */

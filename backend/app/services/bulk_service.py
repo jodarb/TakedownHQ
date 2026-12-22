@@ -110,10 +110,11 @@ async def set_periodic(
 async def patch(
     db: AsyncSession, data: BulkPatch, actor: User | None = None, scope: ClientScope = FULL
 ) -> BulkResult:
-    """Cliente y naturaleza (con su historial, como el PATCH de un activo) y nota añadida."""
+    """Cliente, naturaleza y «no consume crédito» (con su historial, como el PATCH de un activo) y
+    nota añadida."""
     assets, missing = await _load(db, data.ids, scope)
     result = BulkResult(applied=0, missing=missing)
-    fields = data.model_fields_set & {"client_id", "nature"}
+    fields = data.model_fields_set & {"client_id", "nature", "credit_exempt"}
     note = (data.note or "").strip() if "note" in data.model_fields_set else None
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%MZ")
     for asset_id in [a.id for a in assets]:

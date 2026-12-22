@@ -54,6 +54,9 @@ class ToolConfig(TimestampMixin, Base):
     # la IP del servidor cuando no usa el VPS. Sin él, solo se ejecuta a mano (con aviso) o cuando
     # el usuario lo acepta al dar de alta o cambiar de estado (`allow_direct`).
     allow_direct: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Rotación de user agents (solo herramientas con Tool.needs_user_agents) en las ejecuciones
+    # automáticas y por defecto en las manuales: todos los de la lista o solo el principal.
+    ua_rotation: Mapped[bool] = mapped_column(default=True, server_default="true")
 
 
 class ToolRun(Base):

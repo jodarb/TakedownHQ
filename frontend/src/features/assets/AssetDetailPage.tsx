@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, Building2, Fingerprint, Loader2 } from "lucide-react";
+import { ArrowLeft, Building2, Coins, Fingerprint, Loader2 } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
 import { SearchableSelect } from "@/components/common/SearchableSelect";
@@ -404,6 +404,37 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     )}
                   </span>
                 </SearchableSelect>
+                {/* «No consume crédito»: solo si su cliente tiene créditos (y la opción general está
+                    activada; si no, el backend no envía `credits`). */}
+                {clients.find((c) => c.id === asset.client?.id)?.credits && (
+                  <SearchableSelect
+                    value={asset.credit_exempt ? "exempt" : "counts"}
+                    options={[
+                      {
+                        value: "counts",
+                        label: "Consume crédito",
+                        description: "Gasta un crédito del cliente.",
+                      },
+                      {
+                        value: "exempt",
+                        label: "No consume crédito",
+                        description: "Tras analizarlo, no debe gastar un crédito del cliente.",
+                      },
+                    ]}
+                    onSelect={(v) => patchFromSelect({ credit_exempt: v === "exempt" })}
+                    ariaLabel="Cambiar si consume crédito"
+                    readOnly={!canWrite}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Coins className="size-4 shrink-0 text-muted-foreground" />
+                      {asset.credit_exempt ? (
+                        "No consume crédito"
+                      ) : (
+                        <span className="text-muted-foreground">Consume crédito</span>
+                      )}
+                    </span>
+                  </SearchableSelect>
+                )}
                 {/* IOCs del activo: marcados y propuestos por las herramientas, en una ventana. */}
                 <AssetIocsButton
                   assetId={asset.id}
@@ -807,6 +838,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               )}
               onRunStarted={() => setVersion((v) => v + 1)}
               dirbusterVps={vpsFor(tools.find((t) => t.key === "dirbuster"))}
+              dirbusterUaRotation={
+                tools.find((t) => t.key === "dirbuster")?.config.ua_rotation ?? true
+              }
             />
           )}
 
