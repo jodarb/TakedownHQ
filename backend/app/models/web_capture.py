@@ -53,3 +53,16 @@ class WebCapture(Base):
     analysis: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
     # Certificado TLS del host (puerto 443): emisor, fechas, SAN y dominios hermanos.
     tls: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    # Rotación de user agents (tools/user_agents.py): etiqueta del principal (el de esta captura)
+    # y de todos los que se probaron, en orden. Vacío en las capturas sin rotación.
+    user_agent: Mapped[str | None] = mapped_column(String(100), default=None)
+    user_agents_checked: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    # Visitas con otros user agents que vieron un contenido distinto del principal: [{label,
+    # user_agent, mobile, reachable, requested_url, final_url, status_code, title, redirect_chain,
+    # visual_hash, screenshot_path, error, analysis, differences}]. Su captura se sirve con
+    # `GET /web-captures/{id}/screenshot?variant=<índice>`.
+    ua_variants: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )

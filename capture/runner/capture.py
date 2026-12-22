@@ -1,9 +1,13 @@
 """Visita un host (https y, si falla, http) o una URL concreta, sigue redirecciones, calcula
 huellas para detectar cambios y hace una captura. Escribe UNA línea JSON en stdout con el resultado.
 
-Uso: capture.py <host|url> [--light]; también --dirb, --download y --whoami (ver main). Con
---light (comprobación de vida) no hace captura de pantalla ni calcula el hash visual: solo responde
-si hay web, con su código, título y URL final.
+Uso: capture.py <host|url> [--light] [--ua-b64 <json en base64>]; también --dirb, --download y
+--whoami (ver main). Con --light (comprobación de vida) no hace captura de pantalla ni calcula el
+hash visual: solo responde si hay web, con su código, título y URL final.
+
+Con --ua-b64 (lista de {label, user_agent, mobile}) visita la web con cada user agent: el primero
+es el principal (sus datos van en la raíz del resultado) y el resto va en `variants`, cada uno con
+su captura. Qué variantes se guardan lo decide el worker (tools/user_agents.py).
 
 Se ejecuta dentro de un contenedor efímero, sin privilegios y en una red aislada. Además bloquea
 cualquier petición a IPs privadas, de loopback o de enlace local (anti-SSRF): un dominio malicioso
@@ -41,6 +45,15 @@ from playwright.sync_api import sync_playwright
 NAV_TIMEOUT_MS = 25_000
 SETTLE_MS = 2_000
 VIEWPORT = {"width": 1366, "height": 768}
+# Pantalla de móvil para los user agents marcados como móviles (los kits miran también el tamaño
+# de pantalla y el táctil, no solo la cabecera).
+MOBILE_VIEWPORT = {"width": 390, "height": 844}
+# Rotación de user agents: los mismos límites que el lanzador.
+MAX_USER_AGENTS = 16
+UA_LABEL_MAX = 60
+UA_MAX = 512
+UA_RE = re.compile(r"^[\x20-\x7e]+$")
+LABEL_RE = re.compile(r"^[^\x00-\x1f\x7f]+$")
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/131.0.0.0 Safari/537.36"
@@ -155,6 +168,52 @@ def _text_hash(text: str) -> str:
     return hashlib.sha256(normalized.encode()).hexdigest()
 
 
+def _simhash(text: str) -> str:
+    """Simhash de 64 bits de las palabras del texto visible: dos versiones de la misma página quedan
+    a poca distancia; dos páginas distintas, lejos. Sirve para comparar lo que ve cada user agent
+    sin que cuenten los menús de móvil o los banners."""
+    words = re.findall(r"[^\W\d_]{3,}", text.lower())
+    if not words:
+        return f"{0:016x}"
+    weights = [0] * 64
+    for word, count in _counts(words).items():
+        h = int.from_bytes(hashlib.blake2b(word.encode(), digest_size=8).digest(), "big")
+        for bit in range(64):
+            weights[bit] += count if h >> bit & 1 else -count
+    return f"{sum(1 << bit for bit in range(64) if weights[bit] > 0):016x}"
+
+
+def _counts(words: list[str]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for w in words:
+        counts[w] = counts.get(w, 0) + 1
+    return counts
+
+
+def _user_agents(raw: str | None) -> list[dict] | None:
+    """Lista de user agents de --ua-b64, validada (la valida también el lanzador). None si no se
+    pasa o no es válida: se visita solo con el user agent por defecto."""
+    if not raw:
+        return None
+    try:
+        items = json.loads(base64.b64decode(raw))
+    except ValueError:
+        return None
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_USER_AGENTS:
+        return None
+    result = []
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        label, ua = str(item.get("label") or ""), str(item.get("user_agent") or "")
+        if not (0 < len(label) <= UA_LABEL_MAX and 0 < len(ua) <= UA_MAX):
+            return None
+        if not (LABEL_RE.match(label) and UA_RE.match(ua)):
+            return None
+        result.append({"label": label, "user_agent": ua, "mobile": bool(item.get("mobile"))})
+    return result
+
+
 def _playwright_proxy(proxy: str | None) -> dict | None:
     """Config de proxy para Playwright a partir de una URL; separa credenciales si las lleva."""
     if not proxy:
@@ -169,10 +228,15 @@ def _playwright_proxy(proxy: str | None) -> dict | None:
     return cfg
 
 
-def _visit(browser, url: str, light: bool = False, proxy: str | None = None) -> dict:
+def _visit(
+    browser, url: str, light: bool = False, proxy: str | None = None, agent: dict | None = None
+) -> dict:
+    mobile = bool(agent and agent.get("mobile"))
     context = browser.new_context(
-        viewport=VIEWPORT,
-        user_agent=USER_AGENT,
+        viewport=MOBILE_VIEWPORT if mobile else VIEWPORT,
+        is_mobile=mobile,
+        has_touch=mobile,
+        user_agent=agent["user_agent"] if agent else USER_AGENT,
         ignore_https_errors=True,
         java_script_enabled=True,
         proxy=_playwright_proxy(proxy),
@@ -243,6 +307,7 @@ def _visit(browser, url: str, light: bool = False, proxy: str | None = None) -> 
             "title": page.title()[:500],
             "redirect_chain": chain,
             "text_hash": _text_hash(text),
+            "text_simhash": _simhash(text),
             "visual_hash": _dhash(png) if png else None,
             "screenshot_b64": base64.b64encode(png).decode() if png else None,
             "blocked_requests": blocked[:20],
@@ -830,6 +895,24 @@ def _run_whoami(args: list[str]) -> None:
     print(json.dumps({"ok": False, "error": "No se pudo obtener la IP de salida"}))
 
 
+def _visit_any(browser, urls: list[str], light: bool, proxy: str | None, agent: dict | None) -> dict:
+    """Visita la primera URL que responda (https y, si falla, http) con el user agent `agent`."""
+    result: dict = {"reachable": False, "error": None, "attempts": []}
+    if agent:
+        result.update(label=agent["label"], user_agent=agent["user_agent"], mobile=agent["mobile"])
+    for url in urls:
+        try:
+            visit = _visit(browser, url, light, proxy, agent)
+        except PlaywrightError as e:
+            result["attempts"].append({"url": url, "error": str(e).splitlines()[0][:300]})
+            continue
+        result.update(visit)
+        result["attempts"].append({"url": url, "error": None})
+        return result
+    result["error"] = "Sin respuesta HTTP" if len(urls) == 1 else "Sin respuesta HTTP en https ni http"
+    return result
+
+
 def main() -> None:
     args = sys.argv[1:]
     if "--whoami" in args:
@@ -840,7 +923,9 @@ def main() -> None:
         return _run_download(args)
     light = "--light" in args
     proxy = (args[args.index("--proxy") + 1] if "--proxy" in args else "") or None
-    target = next((a for a in args if not a.startswith("--")), "")
+    opt_ua = args[args.index("--ua-b64") + 1] if "--ua-b64" in args else None
+    values = {proxy, opt_ua}
+    target = next((a for a in args if not a.startswith("--") and a not in values), "")
     parsed = _targets(target)
     if parsed is None:
         print(json.dumps({"host": target, "reachable": False, "error": "Host o URL no válidos"}))
@@ -851,7 +936,8 @@ def main() -> None:
         print(json.dumps({"host": host, "reachable": False, "error": "Resuelve a una IP privada: bloqueado"}))
         return
 
-    result: dict = {"host": host, "reachable": False, "error": None, "attempts": []}
+    agents = None if light else _user_agents(opt_ua)
+    result: dict = {"host": host}
     with sync_playwright() as p:
         browser = p.chromium.launch(
             # El contenedor ya es el aislamiento (sin privilegios, sin capabilities); el sandbox de
@@ -865,19 +951,14 @@ def main() -> None:
             ],
         )
         try:
-            for url in urls:
-                try:
-                    visit = _visit(browser, url, light, proxy)
-                except PlaywrightError as e:
-                    result["attempts"].append({"url": url, "error": str(e).splitlines()[0][:300]})
-                    continue
-                result.update(visit)
-                result["attempts"].append({"url": url, "error": None})
-                break
+            if not agents:
+                result.update(_visit_any(browser, urls, light, proxy, None))
             else:
-                result["error"] = (
-                    "Sin respuesta HTTP" if len(urls) == 1 else "Sin respuesta HTTP en https ni http"
-                )
+                # El principal primero; después, cada uno de los demás con su propio contexto.
+                result.update(_visit_any(browser, urls, light, proxy, agents[0]))
+                result["variants"] = [
+                    _visit_any(browser, urls, light, proxy, agent) for agent in agents[1:]
+                ]
         finally:
             browser.close()
     # Certificado TLS del host (solo en la visita completa).

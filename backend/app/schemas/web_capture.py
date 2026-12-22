@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from app.core.config import settings
 
@@ -11,6 +11,27 @@ class RedirectHop(BaseModel):
     url: str
     status: int | None = None
     via: str = "http"  # http (3xx) | browser (JavaScript, meta refresh)
+
+
+class WebCaptureVariant(BaseModel):
+    """Visita con otro user agent que vio un contenido distinto del principal."""
+
+    label: str
+    user_agent: str | None = None
+    mobile: bool = False
+    reachable: bool = False
+    requested_url: str | None = None
+    final_url: str | None = None
+    status_code: int | None = None
+    title: str | None = None
+    redirect_chain: list[RedirectHop] = Field(default_factory=list)
+    error: str | None = None
+    analysis: dict[str, Any] | None = None
+    # Qué la distingue de la visita principal.
+    differences: list[str] = Field(default_factory=list)
+    screenshot_path: str | None = Field(default=None, exclude=True)
+    # La rellena WebCaptureRead (necesita el id de la captura).
+    screenshot_url: str | None = None
 
 
 class WebCaptureRead(BaseModel):
@@ -39,6 +60,18 @@ class WebCaptureRead(BaseModel):
     # hermanos legítimos van aparte en `legit_sans` (legit_domain_service.filter_tls).
     tls: dict[str, Any] | None = None
     screenshot_path: str | None = None
+    # Rotación de user agents: el principal (el de esta captura), todos los que se probaron y los
+    # que vieron un contenido distinto. Vacíos en las capturas sin rotación.
+    user_agent: str | None = None
+    user_agents_checked: list[str] = Field(default_factory=list)
+    ua_variants: list[WebCaptureVariant] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def variant_urls(self) -> "WebCaptureRead":
+        base = f"{settings.api_v1_prefix}/web-captures/{self.id}/screenshot"
+        for i, variant in enumerate(self.ua_variants):
+            variant.screenshot_url = f"{base}?variant={i}" if variant.screenshot_path else None
+        return self
 
     @computed_field  # type: ignore[prop-decorator]
     @property

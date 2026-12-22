@@ -101,6 +101,9 @@ class Tool(ABC):
     # Usa los dominios de servicio de los proveedores activos del catálogo: el worker se los pasa en
     # `params["platform_catalog"]` = [{name, host_suffixes}] (ver tools/platforms.py).
     needs_platform_catalog: ClassVar[bool] = False
+    # Visita la web con varios user agents (rotación, tools/user_agents.py): el worker le pasa en
+    # `params["user_agents"]` los de por defecto y los añadidos en Configuración → General.
+    needs_user_agents: ClassVar[bool] = False
     # Criterios de la herramienta (qué decide y por qué), uno por línea. La UI los muestra como
     # ayuda en Configuración → Herramientas.
     criteria: ClassVar[tuple[str, ...]] = ()

@@ -18,13 +18,11 @@ import httpx
 
 from app.core.config import settings as app_settings
 from app.models.asset import AssetType
-from app.tools import phishing
 from app.tools.base import AssetSnapshot, DefaultConfig, Tool, ToolError, ToolResult, ToolSetting
-from app.tools.web import _tls_summary
+from app.tools.web import finish_capture, launcher_timeout
 
 CONCURRENCY = 2  # objetivos (host/URL) en paralelo; cada uno es un contenedor
 LAUNCHER_TIMEOUT = httpx.Timeout(650.0, connect=10.0)
-CAPTURE_TIMEOUT = httpx.Timeout(150.0, connect=10.0)
 # Códigos que se destacan como hallazgo en el resumen de la ejecución.
 PANEL_HINTS = ("admin", "panel", "cpanel", "login", "wp-admin", "manager", "dashboard")
 ARCHIVE_SUFFIXES = (".zip", ".rar", ".tar", ".tar.gz", ".tgz", ".7z", ".sql", ".bak", ".gz")
@@ -75,6 +73,8 @@ class DirbusterTool(Tool):
     writes = ()
     manual_only = True
     needs_wordlist = True
+    # La captura de una ruta descubierta («Capturar») rota el user agent como «Webs y capturas».
+    needs_user_agents = True
     supports_vps = True
     default_config = DefaultConfig(enabled=True)
     settings_schema = (
@@ -110,33 +110,41 @@ class DirbusterTool(Tool):
         egress = params.get("egress") or {}
         capture_url = params.get("capture_url")
         if capture_url:
-            return self._capture_route(capture_url, egress)
+            return self._capture_route(capture_url, egress, params.get("user_agents") or None)
         return self._discover(settings, params, egress)
 
-    def _capture_route(self, url: str, egress: dict[str, Any]) -> ToolResult:
+    def _capture_route(
+        self, url: str, egress: dict[str, Any], agents: list[dict[str, Any]] | None
+    ) -> ToolResult:
         """Captura completa de una ruta descubierta (pantallazo, análisis de phishing y TLS), bajo
         demanda del analista. Reutiliza el contenedor de captura (lanzador `/capture` con URL)."""
         host = _target_host(url)
         path = urlsplit(url).path or "/"
-        body = {"target": url, "proxy": egress.get("proxy"), "net": egress.get("net")}
+        body: dict[str, Any] = {
+            "target": url,
+            "proxy": egress.get("proxy"),
+            "net": egress.get("net"),
+        }
+        if agents:
+            body["user_agents"] = agents
         try:
-            with httpx.Client(timeout=CAPTURE_TIMEOUT) as client:
+            with httpx.Client(timeout=launcher_timeout(agents)) as client:
                 res = client.post(f"{app_settings.capture_launcher_url}/capture", json=body)
             cap = res.json() if res.status_code == 200 else {}
         except (httpx.HTTPError, ValueError) as e:
             raise ToolError(f"El lanzador de capturas no responde: {e}") from e
         if res.status_code != 200 and not cap:
             raise ToolError(f"El lanzador respondió HTTP {res.status_code}")
-        cap["host"] = host
+        finish_capture(cap, host, host)
         cap["path"] = path if path.startswith("/") else f"/{path}"
-        cap["analysis"] = phishing.analyze(cap.get("analysis"), cap.get("final_url"), host)
-        cap["tls"] = _tls_summary(cap.get("tls"), host)
-        output = {
+        output: dict[str, Any] = {
             "captured_route": url,
             "reachable": bool(cap.get("reachable")),
             "status": cap.get("status"),
             "final_url": cap.get("final_url"),
         }
+        if cap.get("ua_variants"):
+            output["user_agent_variants"] = [v.get("label") for v in cap["ua_variants"]]
         return ToolResult(changes={}, output=output, captures=[cap])
 
     def _discover(

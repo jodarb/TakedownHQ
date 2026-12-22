@@ -1,7 +1,8 @@
 """Lanzador de capturas.
 
 API mínima (solo accesible desde la red interna `capture-control`, compartida con el worker):
-    POST /capture {"host"|"target", "proxy"?, "net"?}   →  captura completa
+    POST /capture {"host"|"target", "proxy"?, "net"?, "user_agents"?}  →  captura completa (con
+                                                          cada user agent: rotación)
     POST /check   {"target", "proxy"?, "net"?}           →  comprobación ligera («¿Sigue en línea?»)
     POST /dirb    {"target","paths",...,"proxy"?,"net"?}  →  descubrimiento de rutas
     POST /download {"target","max_bytes","proxy"?}        →  descarga del fichero que sirve una URL
@@ -92,6 +93,16 @@ GATEWAY_HARDENING = {
     "init": True,
 }
 TIMEOUT = int(os.environ.get("CAPTURE_TIMEOUT", "90"))
+# Rotación de user agents: tiempo de más por cada user agent tras el primero (una visita completa).
+UA_TIMEOUT = int(os.environ.get("CAPTURE_UA_TIMEOUT", "60"))
+MAX_USER_AGENTS = 16
+UA_LABEL_MAX = 60
+UA_MAX = 512
+UA_RE = re.compile(r"^[\x20-\x7e]+$")
+LABEL_RE = re.compile(r"^[^\x00-\x1f\x7f]+$")
+# Con varios user agents, el resultado lleva varias capturas en base64: log propio para que la
+# rotación de logs del daemon no lo corte.
+CAPTURE_LOG = LogConfig(type="json-file", config={"max-size": "100m", "max-file": "1"})
 # Descubrimiento de rutas: puede probar muchas rutas, así que su contenedor vive más tiempo.
 DIRB_TIMEOUT = int(os.environ.get("DIRB_TIMEOUT", "600"))
 DIRB_MAX_PATHS = 10000
@@ -197,9 +208,42 @@ def _run(
         container.remove(force=True)
 
 
-def capture(target: str, net: str, proxy: str | None, light: bool = False) -> dict:
+def valid_user_agents(value: object) -> list[dict] | None:
+    """Lista de {label, user_agent, mobile} con texto ASCII imprimible y dentro de los límites; si
+    no, None (petición no válida)."""
+    if not isinstance(value, list) or not 0 < len(value) <= MAX_USER_AGENTS:
+        return None
+    result = []
+    for item in value:
+        if not isinstance(item, dict):
+            return None
+        label, ua = item.get("label"), item.get("user_agent")
+        if not (isinstance(label, str) and isinstance(ua, str)):
+            return None
+        if not (0 < len(label) <= UA_LABEL_MAX and 0 < len(ua) <= UA_MAX):
+            return None
+        if not (LABEL_RE.match(label) and UA_RE.match(ua)):
+            return None
+        result.append({"label": label, "user_agent": ua, "mobile": bool(item.get("mobile"))})
+    return result
+
+
+def capture(
+    target: str,
+    net: str,
+    proxy: str | None,
+    light: bool = False,
+    user_agents: list[dict] | None = None,
+) -> dict:
     args = [target, "--light"] if light else [target]
-    return _run(args, TIMEOUT, {"host": target, "reachable": False}, net, proxy)
+    timeout = TIMEOUT
+    if user_agents and not light:
+        encoded = base64.b64encode(json.dumps(user_agents).encode()).decode()
+        args += ["--ua-b64", encoded]
+        timeout += UA_TIMEOUT * (len(user_agents) - 1)
+    return _run(
+        args, timeout, {"host": target, "reachable": False}, net, proxy, log_config=CAPTURE_LOG
+    )
 
 
 def dirb(
@@ -452,11 +496,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _capture(self) -> None:
         try:
-            body = self._body()
+            body = self._body(limit=32_768)
             target = str(body.get("target") or body["host"]).strip()
             proxy = body.get("proxy") or None
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             return self._send(400, {"error": "Se espera {\"host\"|\"target\": \"...\"}"})
+        user_agents = None
+        if body.get("user_agents") is not None:
+            user_agents = valid_user_agents(body["user_agents"])
+            if user_agents is None:
+                return self._send(400, {"error": "Lista de user agents no válida"})
         if HOST_RE.match(target.lower().strip(".")):
             target = target.lower().strip(".")
         elif not valid_target(target):
@@ -464,9 +513,12 @@ class Handler(BaseHTTPRequestHandler):
         if not _valid_proxy(proxy):
             return self._send(400, {"error": "Proxy no válido"})
         net = _net_of(proxy)
-        log.info("Captura de %s (red %s, proxy %s)", target, net, bool(proxy))
+        log.info(
+            "Captura de %s (red %s, proxy %s, %d user agents)",
+            target, net, bool(proxy), len(user_agents or []) or 1,
+        )
         try:
-            self._send(200, capture(target, net, proxy))
+            self._send(200, capture(target, net, proxy, user_agents=user_agents))
         except DockerException as e:
             log.exception("Error de Docker capturando %s", target)
             self._send(502, {"host": target, "reachable": False, "error": f"Error de Docker: {e}"})

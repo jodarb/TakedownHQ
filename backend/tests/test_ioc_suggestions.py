@@ -121,6 +121,34 @@ async def test_usa_la_ultima_captura_y_no_propone_terceros(db, asset):
     assert "fonts.googleapis.com" not in values
 
 
+async def test_propone_lo_que_solo_ve_otro_user_agent(db, asset):
+    """Un kit que solo se enseña a móviles: su URL final y sus indicadores están en la variante."""
+    latest = (
+        await db.execute(
+            select(WebCapture).where(WebCapture.final_url == "https://phish-banco.com/login")
+        )
+    ).scalar_one()
+    latest.ua_variants = [
+        {
+            "label": "Safari · iPhone",
+            "reachable": True,
+            "final_url": "https://phish-banco.com/m/login",
+            "analysis": {
+                "indicators": [
+                    {"kind": "webhook", "value": "https://discord.com/api/webhooks/1/x"}
+                ],
+                "data_destinations": [],
+            },
+        }
+    ]
+    await db.commit()
+    items = keyed(await ioc_suggestion_service.suggestions(db, asset))
+    final = items[("url", "https://phish-banco.com/m/login")]
+    assert final.context == "URL raíz del dominio · Safari · iPhone"
+    hook = items[("webhook", "https://discord.com/api/webhooks/1/x")]
+    assert hook.context.startswith("Web · phish-banco.com · Safari · iPhone")
+
+
 async def test_no_propone_lo_ya_marcado_en_el_activo(db, asset):
     await ioc_service.mark(db, IocCreate(type="ip", value="203.0.113.10", asset_id=asset.id))
     values = {s.value for s in await ioc_suggestion_service.suggestions(db, asset)}

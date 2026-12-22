@@ -9,6 +9,8 @@ import {
   ImageOff,
   Loader2,
   Plus,
+  Smartphone,
+  Users,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -26,7 +28,7 @@ import { cn, defang, defangText, formatUtc, summarizeNetError } from "@/lib/util
 import { ApiError } from "@/services/api";
 import { assetsApi } from "@/services/assets";
 import type { AssetType } from "@/types/assets";
-import type { WebCapture, WebHostSummary } from "@/types/webCaptures";
+import type { WebCapture, WebCaptureVariant, WebHostSummary } from "@/types/webCaptures";
 
 import { useCan } from "../auth/authContext";
 import { DirectEgressContext } from "../tools/directEgress";
@@ -41,8 +43,22 @@ import {
 import { PhishingAnalysis } from "./PhishingAnalysis";
 import { RedirectChain } from "./RedirectChain";
 import { TlsCertificate } from "./TlsCertificate";
+import { reachableAny } from "./webVisits";
 
 const HISTORY_PAGE = 5;
+
+/** Captura que se amplía: la principal o la de una variante (con el user agent en `uaLabel`). */
+type Preview = WebCapture & { uaLabel?: string };
+
+function variantPreview(capture: WebCapture, v: WebCaptureVariant): Preview {
+  return {
+    ...capture,
+    status_code: v.status_code,
+    final_url: v.final_url,
+    screenshot_url: v.screenshot_url,
+    uaLabel: v.label,
+  };
+}
 
 interface WebsCardProps {
   assetId: string;
@@ -99,7 +115,7 @@ export function WebsCard({
   onRunStarted,
   dirbusterVps,
 }: WebsCardProps) {
-  const [preview, setPreview] = useState<WebCapture | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   // Webs del dominio ya registradas como activos URL (URL visitada → id del activo).
   const [urlAssets, setUrlAssets] = useState<Map<string, string>>(new Map());
 
@@ -141,8 +157,9 @@ export function WebsCard({
   // En URLs, la captura de la propia URL va aparte (siempre la primera, aunque no responda).
   const urlSummary = isUrl ? hosts?.find((h) => h.host === urlHost) : undefined;
   const others = hosts?.filter((h) => !isUrl || h.host !== urlHost) ?? [];
-  const withWeb = others.filter((h) => h.latest.reachable);
-  const withoutWeb = others.filter((h) => !h.latest.reachable);
+  // Una web que solo responde a otro user agent (p. ej. solo a móviles) también es una web.
+  const withWeb = others.filter((h) => reachableAny(h.latest));
+  const withoutWeb = others.filter((h) => !reachableAny(h.latest));
 
   // Rutas descubiertas agrupadas por host.
   const routesByHost = new Map<string, WebCapture[]>();
@@ -260,7 +277,10 @@ export function WebsCard({
                 <DialogHeader>
                   <DialogTitle className="font-mono text-base">{defang(preview.host)}</DialogTitle>
                   <DialogDescription className="font-mono text-xs">
-                    {formatUtc(preview.captured_at)} · {preview.status_code} ·{" "}
+                    {preview.uaLabel ?? preview.user_agent ? (
+                      <span className="font-sans">{preview.uaLabel ?? preview.user_agent} · </span>
+                    ) : null}
+                    {formatUtc(preview.captured_at)} · {preview.status_code ?? "—"} ·{" "}
                     {preview.final_url ? defang(preview.final_url) : "—"}
                   </DialogDescription>
                 </DialogHeader>
@@ -341,6 +361,7 @@ function HostItem({
           <RedirectChain capture={c} />
           {c.analysis && <PhishingAnalysis analysis={c.analysis} host={summary.host} />}
           {c.tls && <TlsCertificate tls={c.tls} host={summary.host} clientId={clientId} />}
+          <UaVariants capture={c} onPreview={onPreview} />
           {c.change_summary && (
             <p className="text-xs text-warning">{defangText(c.change_summary)}</p>
           )}
@@ -613,6 +634,7 @@ function RouteItem({
           </span>
           {route.analysis && <PhishingAnalysis analysis={route.analysis} host={route.host} />}
           {route.tls && <TlsCertificate tls={route.tls} host={route.host} clientId={clientId} />}
+          <UaVariants capture={route} onPreview={onPreview} />
           {error && <span className="text-xs text-destructive">{error}</span>}
         </div>
         {register && <span className="shrink-0 self-start">{register}</span>}
@@ -772,6 +794,23 @@ function History({
                   {defang(c.final_url)}
                 </span>
               )}
+              {c.ua_variants.length > 0 && (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-warning">Contenido distinto con:</span>
+                  {c.ua_variants.map((v) => (
+                    <button
+                      key={v.label}
+                      type="button"
+                      disabled={!v.screenshot_url}
+                      onClick={() => onPreview(variantPreview(c, v))}
+                      className="rounded border px-1 hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent"
+                      title={v.differences.join("\n")}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </span>
+              )}
               {c.change_summary ? (
                 <span className="text-warning">{defangText(c.change_summary)}</span>
               ) : (
@@ -810,7 +849,79 @@ function History({
   );
 }
 
-/** Cadena de redirecciones desde la URL pedida hasta la final (si hubo más de un salto). */
+/**
+ * Rotación de user agents de una captura: con qué user agents se visitó y, si alguno vio un
+ * contenido distinto del principal (cloaking), esa visita con su captura, lo que la distingue y su
+ * análisis de phishing.
+ */
+function UaVariants({
+  capture,
+  onPreview,
+}: {
+  capture: WebCapture;
+  onPreview: (capture: WebCapture) => void;
+}) {
+  const checked = capture.user_agents_checked;
+  if (checked.length < 2) return null;
+  const variants = capture.ua_variants;
+  const checkedTitle = `Principal: ${checked[0]}\nOtros: ${checked.slice(1).join(", ")}`;
+  if (variants.length === 0) {
+    return (
+      <p className="flex items-center gap-1 text-xs text-muted-foreground" title={checkedTitle}>
+        <Users className="size-3.5" />
+        Mismo contenido con {checked.length} user agents
+      </p>
+    );
+  }
+  return (
+    <div className="grid gap-2 rounded-md border border-warning/40 bg-warning/5 p-2">
+      <p className="flex items-center gap-1 text-xs font-medium text-warning" title={checkedTitle}>
+        <Users className="size-3.5" />
+        Contenido distinto según el user agent ({variants.length} de {checked.length - 1}; principal:{" "}
+        {checked[0]})
+      </p>
+      <ul className="grid gap-2">
+        {variants.map((v) => (
+          <li key={v.label} className="flex flex-col gap-2 sm:flex-row">
+            <Thumbnail
+              capture={variantPreview(capture, v)}
+              small
+              onClick={() => onPreview(variantPreview(capture, v))}
+            />
+            <div className="grid min-w-0 flex-1 content-start gap-1 text-xs">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 font-medium" title={v.user_agent ?? ""}>
+                  {v.mobile && <Smartphone className="size-3.5 text-muted-foreground" />}
+                  {v.label}
+                </span>
+                {v.reachable ? (
+                  <StatusBadge code={v.status_code} />
+                ) : (
+                  <span className="text-muted-foreground">Sin respuesta</span>
+                )}
+                {v.title && <span className="truncate">{v.title}</span>}
+              </span>
+              {v.final_url && (
+                <span className="font-mono break-all text-muted-foreground">
+                  {defang(v.final_url)}
+                </span>
+              )}
+              {!v.reachable && v.error && (
+                <span className="text-muted-foreground" title={defangText(v.error)}>
+                  {summarizeNetError(v.error)}
+                </span>
+              )}
+              <span className="text-warning">{defangText(v.differences.join(" · "))}</span>
+              {v.analysis && <PhishingAnalysis analysis={v.analysis} host={capture.host} />}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Miniatura de una captura (pulsar para ampliarla). */
 function Thumbnail({
   capture,
   small = false,

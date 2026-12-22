@@ -1,3 +1,5 @@
+from typing import Any
+
 from sqlalchemy import Boolean, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -60,4 +62,9 @@ class AppSettings(TimestampMixin, Base):
     # Columnas de la lista de activos, en el orden en que se muestran (ASSET_LIST_COLUMNS).
     asset_list_columns: Mapped[list[str]] = mapped_column(
         JSONB, default=lambda: list(DEFAULT_ASSET_LIST_COLUMNS)
+    )
+    # User agents añadidos a los de por defecto (tools/user_agents.DEFAULT_USER_AGENTS) para la
+    # rotación de «Webs y capturas»: [{label, user_agent, mobile}].
+    extra_user_agents: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
     )

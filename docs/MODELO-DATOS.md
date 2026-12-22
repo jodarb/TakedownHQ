@@ -60,7 +60,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `asset_tool_schedules` | `id` | Periódica por `(asset_id, tool_key)` (única): `source` (`trigger` \| `asset`), `trigger`, `interval_hours` (nulo = desactivada), `next_run_at`, `started_at`, `allow_direct`, `stopped_at`, `stopped_reason` (`manual`, `closure`, `inactivity`) |
 | `asset_property_changes` | `id` | Log: `field` (`dns_records.MX`, `web.<host>`…), `old_value`, `new_value`, `tool_key`, `tool_run_id` |
 | `tool_wordlists` | `tool_key` | Diccionario editable: `filename`, `content`, `line_count` |
-| `web_captures` | `id` | Una visita: `host`, `path` (nulo = raíz; no nulo = ruta de `dirbuster`), `reachable`, URLs pedida y final, código, título, `redirect_chain`, huellas (`text_hash`, `visual_hash`), `screenshot_path`, `changed` y `change_summary`, `analysis` (phishing) y `tls` |
+| `web_captures` | `id` | Una visita: `host`, `path` (nulo = raíz; no nulo = ruta de `dirbuster`), `reachable`, URLs pedida y final, código, título, `redirect_chain`, huellas (`text_hash`, `visual_hash`), `screenshot_path`, `changed` y `change_summary`, `analysis` (phishing), `tls` y la rotación de user agents: `user_agent` (el principal), `user_agents_checked` (todos los probados) y `ua_variants` (JSONB: las visitas con otro user agent que vieron un contenido distinto, cada una con su captura, análisis y `differences`) |
 | `legit_domains` | `domain` | Dominios legítimos comunes y su nota |
 
 ### Evidencias e IOCs
@@ -93,7 +93,7 @@ Propiedades de `assets` que escriben las herramientas:
 | Tabla | Clave | Contenido |
 |---|---|---|
 | `lifecycle_rules` | `id` | Reglas del ciclo de vida: `name`, `enabled`, `position` (orden de evaluación), `from_statuses` (JSONB), `to_status`, `action` (`suggest`, `apply`), `match` (`all`, `any`), `conditions` y `previous` (JSONB `[{signal, values}]`), `consecutive`, `min_days_in_status` |
-| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`), `asset_list_columns` (JSONB, columnas de la lista de activos en orden; todas por defecto). La fila se crea al primer uso |
+| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`), `asset_list_columns` (JSONB, columnas de la lista de activos en orden; todas por defecto), `extra_user_agents` (JSONB, user agents añadidos a los de por defecto: `{label, user_agent, mobile}`). La fila se crea al primer uso |
 | `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
 | `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`, `ssh` o `socks5`), `config` cifrada (`enc:v1:…`): el fichero de wg-quick o, en SSH y SOCKS5, un JSON |
 

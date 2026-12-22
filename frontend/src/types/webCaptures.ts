@@ -66,6 +66,26 @@ export interface TlsCertificate {
   legit_host?: string | null;
 }
 
+/** schemas/web_capture.py → WebCaptureVariant: visita con otro user agent que vio un contenido
+ * distinto del principal (rotación de user agents). */
+export interface WebCaptureVariant {
+  label: string;
+  user_agent: string | null;
+  /** Se visitó como un móvil (pantalla estrecha y táctil). */
+  mobile: boolean;
+  reachable: boolean;
+  requested_url: string | null;
+  final_url: string | null;
+  status_code: number | null;
+  title: string | null;
+  redirect_chain: RedirectHop[];
+  error: string | null;
+  analysis: PhishingAnalysis | null;
+  /** Qué la distingue de la visita principal. */
+  differences: string[];
+  screenshot_url: string | null;
+}
+
 /** schemas/web_capture.py → WebCaptureRead. Timestamps en ISO 8601 (UTC). */
 export interface WebCapture {
   id: string;
@@ -91,6 +111,12 @@ export interface WebCapture {
   tls: TlsCertificate | null;
   /** Ruta de la API que sirve la imagen PNG, o null si no hay captura. */
   screenshot_url: string | null;
+  /** User agent principal (el de esta captura); nulo en capturas sin rotación. */
+  user_agent: string | null;
+  /** Todos los user agents con los que se visitó, en orden (el primero, el principal). */
+  user_agents_checked: string[];
+  /** Los que vieron un contenido distinto del principal. */
+  ua_variants: WebCaptureVariant[];
 }
 
 /** schemas/web_capture.py → WebCapturePage */

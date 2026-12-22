@@ -33,6 +33,8 @@ En URLs, las herramientas de dominio trabajan sobre el **host** de la URL (WHOIS
 | `dirbuster` | `timeout_ms` | 8000 | 1.000–30.000 | Tiempo de espera por petición |
 | `download` | `max_mb` | 25 | 1–100 | Tamaño máximo del fichero. Por encima no hay hash ni evidencia |
 
+**User agents** (`web` y la captura de rutas de `dirbuster`): cada web se visita con los cuatro de por defecto (Chrome · Windows, el principal; Safari · iPhone y Chrome · Android, como móviles; Googlebot) y con los que se añadan en Configuración → General (hasta 10). Se guarda aparte la visita de cada user agent que ve un contenido distinto del principal (ver «Capturas web» en CLAUDE.md).
+
 Además, en cada herramienta:
 - **Activa** (`enabled`).
 - **Disparadores:** al registrar y al pasar a ciertos estados, cada uno **una vez** o **periódico cada N horas**.
@@ -43,6 +45,7 @@ Además, en cada herramienta:
 | Recurso | Lo usan | Cómo llega a la herramienta |
 |---|---|---|
 | Dominios legítimos (`legit_domains`) | `subdomains` (no los consulta), `web` (resumen sin hermanos legítimos) | `params["legit_domains"]` (`Tool.needs_legit_domains`) |
+| User agents de la rotación (por defecto + `AppSettings.extra_user_agents`) | `web`, `dirbuster` (solo «Capturar») | `params["user_agents"]` (`Tool.needs_user_agents`) |
 | Diccionario (`tool_wordlists`) | `dirbuster` | `params["paths"]` (`Tool.needs_wordlist`) |
 | Dominios de servicio del catálogo (`host_suffixes` de los proveedores activos) | `platform` | `params["platform_catalog"]` = `[{name, host_suffixes}]` (`Tool.needs_platform_catalog`) |
 | Salida por el VPS | `web`, `liveness`, `dirbuster`, `download` | `params["egress"]` (`proxy`, `net`, `name`) |

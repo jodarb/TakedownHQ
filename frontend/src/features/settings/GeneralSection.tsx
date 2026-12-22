@@ -16,15 +16,16 @@ import {
 import { formatUtc } from "@/lib/utils";
 import { settingsApi } from "@/services/settings";
 import type { Tlp } from "@/types/iocs";
-import type { AppSettingsRead, AppSettingsUpdate } from "@/types/settings";
+import type { AppSettingsRead, AppSettingsUpdate, UserAgentEntry } from "@/types/settings";
 
 import { visibleColumns, type AssetColumnKey } from "../assets/assetColumns";
 import { TLP_META, TLPS } from "../iocs/iocMeta";
 import { AssetColumnsSetting } from "./AssetColumnsSetting";
+import { UserAgentsSetting } from "./UserAgentsSetting";
 
 type NumberField = Exclude<
   keyof AppSettingsUpdate,
-  "ioc_default_tlp" | "allow_direct_egress" | "asset_list_columns"
+  "ioc_default_tlp" | "allow_direct_egress" | "asset_list_columns" | "extra_user_agents"
 >;
 
 /** Límites de cada valor: los mismos que backend/app/schemas/app_settings.py. */
@@ -38,7 +39,8 @@ const LIMITS: Record<NumberField, [number, number]> = {
 /**
  * Configuración general de la aplicación (no de una herramienta concreta): salida por la IP del
  * servidor, medida de seguridad de las periódicas, aviso de registro reciente, tamaño máximo de las evidencias, TLP de los IOCs
- * nuevos, retención del registro de acceso y columnas de la lista de activos. Se guarda todo junto.
+ * nuevos, retención del registro de acceso, columnas de la lista de activos y user agents de las
+ * capturas. Se guarda todo junto.
  */
 export function GeneralSection() {
   const [saved, setSaved] = useState<AppSettingsRead | null>(null);
@@ -47,6 +49,7 @@ export function GeneralSection() {
       ioc_default_tlp: Tlp;
       allow_direct_egress: boolean;
       asset_list_columns: AssetColumnKey[];
+      extra_user_agents: UserAgentEntry[];
     }
   >();
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -64,6 +67,7 @@ export function GeneralSection() {
       ioc_default_tlp: data.ioc_default_tlp,
       allow_direct_egress: data.allow_direct_egress,
       asset_list_columns: visibleColumns(data.asset_list_columns),
+      extra_user_agents: data.extra_user_agents,
     });
   }
 
@@ -86,6 +90,7 @@ export function GeneralSection() {
     form.ioc_default_tlp !== saved.ioc_default_tlp ||
     form.allow_direct_egress !== saved.allow_direct_egress ||
     form.asset_list_columns.join(",") !== visibleColumns(saved.asset_list_columns).join(",") ||
+    JSON.stringify(form.extra_user_agents) !== JSON.stringify(saved.extra_user_agents) ||
     (Object.keys(LIMITS) as NumberField[]).some((key) => Number(form[key]) !== saved[key]);
 
   function set(key: NumberField, value: string) {
@@ -108,6 +113,7 @@ export function GeneralSection() {
           ioc_default_tlp: form.ioc_default_tlp,
           allow_direct_egress: form.allow_direct_egress,
           asset_list_columns: form.asset_list_columns,
+          extra_user_agents: form.extra_user_agents,
         }),
       );
       setJustSaved(true);
@@ -276,6 +282,29 @@ export function GeneralSection() {
             value={form.asset_list_columns}
             onChange={(asset_list_columns) => {
               setForm((f) => f && { ...f, asset_list_columns });
+              setJustSaved(false);
+            }}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">User agents de las capturas</CardTitle>
+          <CardDescription>
+            «Webs y capturas» y «Capturar» en las rutas descubiertas visitan cada web con todos
+            estos user agents. La captura de la web es la del principal; si otro ve un contenido
+            distinto (otra URL final, otro código, otro texto, formularios que piden otros datos…),
+            se guarda aparte con su captura. Así se ven los kits que solo se enseñan a móviles o se
+            esconden a los buscadores. Cada user agent más alarga la visita de cada web.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <UserAgentsSetting
+            defaults={saved.default_user_agents}
+            value={form.extra_user_agents}
+            onChange={(extra_user_agents) => {
+              setForm((f) => f && { ...f, extra_user_agents });
               setJustSaved(false);
             }}
           />

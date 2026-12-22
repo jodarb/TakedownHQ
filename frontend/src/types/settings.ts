@@ -2,6 +2,14 @@
 // backend/app/schemas/app_settings.py.
 import type { Tlp } from "./iocs";
 
+/** schemas/app_settings.py → UserAgentEntry: user agent de la rotación de «Webs y capturas». */
+export interface UserAgentEntry {
+  label: string;
+  user_agent: string;
+  /** Se visita como un móvil (pantalla estrecha y táctil), no solo con su cabecera. */
+  mobile: boolean;
+}
+
 /** schemas/app_settings.py → AppSettingsUpdate */
 export interface AppSettingsUpdate {
   /** Medida de seguridad: días sin cambio de estado tras los que se apagan las periódicas. */
@@ -18,9 +26,13 @@ export interface AppSettingsUpdate {
   allow_direct_egress: boolean;
   /** Columnas de la lista de activos, en orden (`AssetColumnKey`). «value» va siempre. */
   asset_list_columns: string[];
+  /** User agents añadidos a los de por defecto (máx. 10). */
+  extra_user_agents: UserAgentEntry[];
 }
 
 /** schemas/app_settings.py → AppSettingsRead */
 export interface AppSettingsRead extends AppSettingsUpdate {
   updated_at: string | null;
+  /** Los de por defecto, que no se editan (el primero es el principal). */
+  default_user_agents: UserAgentEntry[];
 }

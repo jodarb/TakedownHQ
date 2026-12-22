@@ -150,6 +150,8 @@ async def execute(run_id: uuid.UUID) -> None:
                     tool_params["paths"] = wordlist.content.splitlines() if wordlist else []
                 if tool is not None and tool.needs_legit_domains:
                     tool_params["legit_domains"] = await legit_domain_service.domains(db)
+                if tool is not None and tool.needs_user_agents:
+                    tool_params["user_agents"] = await settings_service.user_agents(db)
                 if tool is not None and tool.needs_platform_catalog:
                     providers = await provider_service.list_providers(db, active_only=True)
                     tool_params["platform_catalog"] = [
@@ -350,6 +352,45 @@ def _web_state(capture: WebCapture | None) -> str | None:
     return f"{capture.status_code} · {capture.final_url}"
 
 
+def _save_screenshot(root: Path, stem: Path, b64: str | None, variant: int = 0) -> str | None:
+    """Guarda la captura PNG (la principal o la de la variante `variant`) y da su ruta relativa."""
+    if not b64:
+        return None
+    relative = stem.with_name(f"{stem.name}-ua{variant}.png" if variant else f"{stem.name}.png")
+    (root / relative).parent.mkdir(parents=True, exist_ok=True)
+    (root / relative).write_bytes(base64.b64decode(b64))
+    return str(relative)
+
+
+def _visit_error(visit: dict[str, Any]) -> str | None:
+    """Motivo de no tener web: el general y el de cada intento (https, http)."""
+    if visit.get("reachable"):
+        return None
+    attempts = [a["error"] for a in visit.get("attempts") or [] if a.get("error")]
+    return " · ".join(filter(None, [visit.get("error"), *attempts])) or None
+
+
+def _variant_row(visit: dict[str, Any], screenshot: str | None) -> dict[str, Any]:
+    """Visita con otro user agent que vio un contenido distinto, tal como se guarda en
+    `web_captures.ua_variants` (sin la imagen, que va al disco)."""
+    return {
+        "label": visit.get("label"),
+        "user_agent": visit.get("user_agent"),
+        "mobile": bool(visit.get("mobile")),
+        "reachable": bool(visit.get("reachable")),
+        "requested_url": visit.get("requested_url"),
+        "final_url": visit.get("final_url"),
+        "status_code": visit.get("status"),
+        "title": visit.get("title"),
+        "redirect_chain": visit.get("redirect_chain") or [],
+        "visual_hash": visit.get("visual_hash"),
+        "screenshot_path": screenshot,
+        "error": _visit_error(visit),
+        "analysis": visit.get("analysis"),
+        "differences": visit.get("differences") or [],
+    }
+
+
 async def _store_captures(
     db: AsyncSession, asset: Asset, run: ToolRun, captures: list[dict[str, Any]]
 ) -> None:
@@ -367,17 +408,12 @@ async def _store_captures(
         previous = await web_capture_service.latest_for(db, asset.id, host, route)
         changed, summary = web_capture_service.compare(previous, cap)
         now = datetime.now(UTC)
-        screenshot: str | None = None
-        if cap.get("screenshot_b64"):
-            relative = Path(str(asset.id)) / host / f"{now:%Y%m%dT%H%M%S%fZ}.png"
-            (root / relative).parent.mkdir(parents=True, exist_ok=True)
-            (root / relative).write_bytes(base64.b64decode(cap["screenshot_b64"]))
-            screenshot = str(relative)
-        # Motivo de no tener web: el general y el de cada intento (https, http).
-        attempts = [a["error"] for a in cap.get("attempts") or [] if a.get("error")]
-        error = None
-        if not cap.get("reachable"):
-            error = " · ".join(filter(None, [cap.get("error"), *attempts])) or None
+        stem = Path(str(asset.id)) / host / f"{now:%Y%m%dT%H%M%S%fZ}"
+        screenshot = _save_screenshot(root, stem, cap.get("screenshot_b64"))
+        variants = [
+            _variant_row(v, _save_screenshot(root, stem, v.get("screenshot_b64"), i + 1))
+            for i, v in enumerate(cap.get("ua_variants") or [])
+        ]
         db.add(
             WebCapture(
                 asset_id=asset.id,
@@ -396,11 +432,14 @@ async def _store_captures(
                 content_length=cap.get("content_length"),
                 content_type=cap.get("content_type"),
                 screenshot_path=screenshot,
-                error=error,
+                error=_visit_error(cap),
                 changed=changed,
                 change_summary=summary,
                 analysis=cap.get("analysis"),
                 tls=cap.get("tls"),
+                user_agent=cap.get("label"),
+                user_agents_checked=cap.get("user_agents_checked") or [],
+                ua_variants=variants,
             )
         )
         # El registro de cambios del activo solo recoge las webs raíz (no las rutas descubiertas,

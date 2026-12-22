@@ -106,7 +106,7 @@ Máximo 2.000 activos por petición. Respuesta `BulkResult`: `applied`, `skipped
 | GET | `/assets/{id}/web-captures` | Historial de capturas (filtro `host`, paginado) |
 | GET | `/assets/{id}/discovered-routes` | Rutas de `dirbuster` (última por host y ruta) |
 | GET | `/assets/{id}/web-assets` | Webs del activo que ya son activos URL |
-| GET | `/web-captures/{id}/screenshot` | PNG de una captura |
+| GET | `/web-captures/{id}/screenshot` | PNG de una captura; con `?variant=N`, la de la visita con otro user agent `ua_variants[N]` |
 
 ### Evidencias
 
@@ -164,7 +164,7 @@ Cada caso es una petición de retirada a una vía; un activo tiene varios, abier
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`, `asset_list_columns`: columnas de la lista de activos en orden; sin enviarlo no cambia) |
+| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`, `asset_list_columns`: columnas de la lista de activos en orden; `extra_user_agents`: user agents añadidos a la rotación de las capturas; sin enviarlos no cambian. La lectura lleva además `default_user_agents`) |
 | GET | `/tools` | Catálogo de herramientas con su configuración, parámetros y criterios |
 | PUT | `/tools/{tool}/config` | Activa, disparadores y modo, parámetros, `use_vps`, `allow_direct` |
 | GET · PUT | `/tools/{tool}/wordlist` | Diccionario (`dirbuster`). PUT con un `.txt` multipart que reemplaza el anterior |

@@ -50,6 +50,7 @@ import { InlineText } from "./InlineText";
 import { LivenessField } from "./liveness";
 import { InlineNotes } from "./InlineNotes";
 import { RedirectChain } from "./RedirectChain";
+import { flagged as isFlagged, visitsOf } from "./webVisits";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
 import { DownloadField } from "./DownloadField";
@@ -944,16 +945,17 @@ function StatusSuggestion({
 }
 
 /**
- * Hosts con web en su última captura; con `validOnly`, solo los que acaban (tras seguir las
- * redirecciones) en un código 2xx.
+ * Hosts con web en su última captura (con cualquiera de los user agents); con `validOnly`, solo
+ * los que acaban (tras seguir las redirecciones) en un código 2xx con alguno.
  */
 function countWebs(hosts: WebHostSummary[] | null, validOnly: boolean): number | null {
   if (!hosts) return null;
-  return hosts.filter(
-    ({ latest }) =>
-      latest.reachable &&
-      (!validOnly ||
-        (latest.status_code !== null && latest.status_code >= 200 && latest.status_code < 300)),
+  return hosts.filter(({ latest }) =>
+    visitsOf(latest).some(
+      (v) =>
+        v.reachable &&
+        (!validOnly || (v.status_code !== null && v.status_code >= 200 && v.status_code < 300)),
+    ),
   ).length;
 }
 
@@ -976,7 +978,9 @@ function PhishingCount({
   single?: boolean;
 }) {
   if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
-  const analyzed = hosts.filter((h) => h.latest.reachable && h.latest.analysis);
+  const analyzed = hosts.filter((h) =>
+    visitsOf(h.latest).some((v) => v.reachable && v.analysis),
+  );
   if (analyzed.length === 0) {
     return (
       <span
@@ -987,19 +991,20 @@ function PhishingCount({
       </span>
     );
   }
-  const flagged = analyzed.filter(
-    (h) =>
-      (h.latest.analysis?.critical.length ?? 0) > 0 ||
-      (h.latest.analysis?.indicators.length ?? 0) > 0,
+  // La visita principal y las de otros user agents (un kit que solo se enseña a móviles).
+  const reasons = analyzed.flatMap((h) =>
+    visitsOf(h.latest)
+      .filter((v) => isFlagged(v.analysis))
+      .map((v) => {
+        const a = v.analysis;
+        const parts = [
+          a?.critical.length ? `pide ${a.critical.join(", ")}` : null,
+          a?.indicators.length ? `${a.indicators.length} indicador(es) de kit` : null,
+        ].filter(Boolean);
+        return `${defang(h.host)}${v.label ? ` (${v.label})` : ""}: ${parts.join(" · ")}`;
+      }),
   );
-  const reasons = flagged.map((h) => {
-    const a = h.latest.analysis;
-    const parts = [
-      a?.critical.length ? `pide ${a.critical.join(", ")}` : null,
-      a?.indicators.length ? `${a.indicators.length} indicador(es) de kit` : null,
-    ].filter(Boolean);
-    return `${defang(h.host)}: ${parts.join(" · ")}`;
-  });
+  const flagged = analyzed.filter((h) => visitsOf(h.latest).some((v) => isFlagged(v.analysis)));
   return (
     <span
       className={cn("font-medium", flagged.length > 0 && "text-destructive")}

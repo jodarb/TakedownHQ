@@ -5,34 +5,37 @@ Una web «cambia» respecto a la captura anterior del mismo host si:
 - cambia la URL final (otra redirección) o el código HTTP, o
 - cambia el título, o
 - el aspecto cambia de forma apreciable (distancia del hash perceptual ≥ VISUAL_THRESHOLD), o
-- cambia el texto visible y además el aspecto cambia algo (≥ VISUAL_SUPPORT).
+- cambia el texto visible y además el aspecto cambia algo (≥ VISUAL_SUPPORT), o
+- cambian los user agents que ven un contenido distinto del principal (`ua_variants`; solo si las
+  dos capturas se hicieron rotando el user agent).
 Un hash exacto del HTML daría falsos positivos en cada visita (tokens, fechas, anuncios).
 """
 
 import uuid
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.web_capture import WebCapture
-
-VISUAL_THRESHOLD = 10  # de 64 bits
-VISUAL_SUPPORT = 5
-
-
-def _hamming(a: str | None, b: str | None) -> int | None:
-    if not a or not b:
-        return None
-    return (int(a, 16) ^ int(b, 16)).bit_count()
+from app.tools.user_agents import VISUAL_SUPPORT, VISUAL_THRESHOLD
+from app.tools.user_agents import hamming as _hamming
+from app.tools.user_agents import norm_url as _norm_url
 
 
-def _norm_url(url: str | None) -> str | None:
-    if not url:
-        return None
-    p = urlsplit(url)
-    return urlunsplit((p.scheme, p.netloc.lower(), p.path.rstrip("/") or "/", p.query, ""))
+def _variant_reasons(prev: WebCapture, cur: dict[str, Any]) -> list[str]:
+    """Cambios en los user agents que ven un contenido distinto del principal. Solo si las dos
+    capturas rotaron el user agent (si no, la primera captura con rotación sería un «cambio»)."""
+    if not prev.user_agents_checked or not cur.get("user_agents_checked"):
+        return []
+    before = {v.get("label") for v in prev.ua_variants or []}
+    after = {v.get("label") for v in cur.get("ua_variants") or []}
+    reasons = []
+    if after - before:
+        reasons.append(f"Contenido distinto con: {', '.join(sorted(after - before))}")
+    if before - after:
+        reasons.append(f"Ya no hay contenido distinto con: {', '.join(sorted(before - after))}")
+    return reasons
 
 
 def compare(prev: WebCapture | None, cur: dict[str, Any]) -> tuple[bool, str | None]:
@@ -43,7 +46,8 @@ def compare(prev: WebCapture | None, cur: dict[str, Any]) -> tuple[bool, str | N
     if prev.reachable != reachable:
         return True, "Vuelve a responder" if reachable else "Deja de responder"
     if not reachable:
-        return False, None
+        variants = _variant_reasons(prev, cur)
+        return (True, "Cambió: " + "; ".join(variants)) if variants else (False, None)
 
     reasons: list[str] = []
     if _norm_url(prev.final_url) != _norm_url(cur.get("final_url")):
@@ -58,6 +62,7 @@ def compare(prev: WebCapture | None, cur: dict[str, Any]) -> tuple[bool, str | N
     text_changed = prev.text_hash != cur.get("text_hash")
     if text_changed and distance is not None and VISUAL_SUPPORT <= distance < VISUAL_THRESHOLD:
         reasons.append(f"Contenido de texto (y aspecto, distancia {distance}/64)")
+    reasons.extend(_variant_reasons(prev, cur))
     if not reasons:
         return False, None
     return True, "Cambió: " + "; ".join(reasons)

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.app_settings import APP_SETTINGS_ID, AppSettings
 from app.models.ioc import Tlp
 from app.schemas.app_settings import AppSettingsUpdate
+from app.tools import user_agents as user_agent_list
 
 
 async def get(db: AsyncSession) -> AppSettings:
@@ -29,8 +30,10 @@ async def get(db: AsyncSession) -> AppSettings:
 
 async def update(db: AsyncSession, data: AppSettingsUpdate) -> AppSettings:
     row = await get(db)
-    # Un cliente que no envía las columnas de la lista de activos no las cambia.
-    exclude = set() if "asset_list_columns" in data.model_fields_set else {"asset_list_columns"}
+    # Un cliente que no envía las columnas de la lista de activos o los user agents no los cambia.
+    exclude = {
+        f for f in ("asset_list_columns", "extra_user_agents") if f not in data.model_fields_set
+    }
     for field, value in data.model_dump(exclude=exclude).items():
         setattr(row, field, value.value if isinstance(value, Tlp) else value)
     await db.commit()
@@ -48,6 +51,11 @@ async def evidence_max_bytes(db: AsyncSession) -> int:
 
 async def ioc_default_tlp(db: AsyncSession) -> Tlp:
     return Tlp((await get(db)).ioc_default_tlp)
+
+
+async def user_agents(db: AsyncSession) -> list[dict]:
+    """User agents de la rotación de «Webs y capturas»: los de por defecto y los añadidos."""
+    return user_agent_list.resolve((await get(db)).extra_user_agents)
 
 
 async def direct_egress_allowed(db: AsyncSession) -> bool:

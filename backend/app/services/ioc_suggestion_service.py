@@ -98,25 +98,34 @@ async def suggestions(db: AsyncSession, asset: Asset) -> list[IocSuggestion]:
         root = cap.path is None
         source = "web" if root else "dirbuster"
         place = cap.host if root else f"{cap.host}{cap.path}"
-        if root and cap.host == own_host and cap.reachable and cap.final_url:
-            add(IocType.URL, cap.final_url, own_label, source, cap.tool_run_id)
-        analysis = cap.analysis or {}
-        for ind in analysis.get("indicators") or []:
-            add(
-                INDICATOR_IOC.get(str(ind.get("kind")), IocType.OTHER),
-                ind.get("value") or "",
-                f"Web · {place} · {ind.get('label') or ind.get('kind')}",
-                source,
-                cap.tool_run_id,
-            )
-        for dest in analysis.get("data_destinations") or []:
-            add(
-                IocType.URL,
-                dest.get("url") or "",
-                f"Web · {place} · destino de datos",
-                source,
-                cap.tool_run_id,
-            )
+        # La visita principal y las de otros user agents que vieron un contenido distinto (un kit
+        # que solo se enseña a móviles tiene sus indicadores en la variante).
+        visits = [(None, cap.reachable, cap.final_url, cap.analysis)] + [
+            (v.get("label"), v.get("reachable"), v.get("final_url"), v.get("analysis"))
+            for v in cap.ua_variants or []
+        ]
+        for ua_label, reachable, final_url, analysis_data in visits:
+            where = f"{place} · {ua_label}" if ua_label else place
+            if root and cap.host == own_host and reachable and final_url:
+                label = f"{own_label} · {ua_label}" if ua_label else own_label
+                add(IocType.URL, final_url, label, source, cap.tool_run_id)
+            analysis = analysis_data or {}
+            for ind in analysis.get("indicators") or []:
+                add(
+                    INDICATOR_IOC.get(str(ind.get("kind")), IocType.OTHER),
+                    ind.get("value") or "",
+                    f"Web · {where} · {ind.get('label') or ind.get('kind')}",
+                    source,
+                    cap.tool_run_id,
+                )
+            for dest in analysis.get("data_destinations") or []:
+                add(
+                    IocType.URL,
+                    dest.get("url") or "",
+                    f"Web · {where} · destino de datos",
+                    source,
+                    cap.tool_run_id,
+                )
         tls = legit_domain_service.filter_tls(cap.tls, cap.host, legit) or {}
         for san in tls.get("foreign_sans") or []:
             add(IocType.DOMAIN, san, f"Certificado TLS de {cap.host}", source, cap.tool_run_id)
