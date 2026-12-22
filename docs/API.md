@@ -58,7 +58,10 @@ Convenciones:
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET · POST | `/clients` | Listar · crear. Cada cliente lleva `credits` (créditos y consumo) si la opción general está activada y tiene créditos; si no, `null`. Al crear, recibe la configuración general de créditos si así se indica |
-| GET · PUT · DELETE | `/clients/{id}` | Leer · editar · borrar (409 si tiene activos) |
+| GET · PUT · DELETE | `/clients/{id}` | Leer · editar · borrar (409 si tiene activos). Lleva `official_domains` |
+| PUT | `/clients/{id}/official-domains` | Reemplaza los dominios oficiales (`{domains}`; admite defanged y `www.`; se guarda el dominio registrado; hasta 20; 422 si alguno no vale). `client.manage` |
+| GET | `/clients/{id}/variants` | Dominios parecidos vigilados: `total`, `counts` (total, registradas, que resuelven, con MX), `items` (con `asset_id` si ya es un activo de tipo dominio del cliente) y `scan` (la última comprobación). Filtros: `registered`, `q`; `limit` ≤ 5.000 |
+| POST | `/clients/{id}/variants/scan` | Lanza la comprobación de los dominios parecidos en el worker (202). 409 sin dominios oficiales o si ya hay una en marcha. `tool.run` |
 
 ## Activos
 

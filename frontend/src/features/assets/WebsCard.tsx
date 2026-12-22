@@ -690,7 +690,7 @@ function RouteItem({
 
 /** Alta de una web del dominio (o de una ruta descubierta) como activo de tipo URL, con el mismo
  * cliente. Si ya está registrada, enlace a su activo. */
-function RegisterUrl({
+export function RegisterUrl({
   url,
   note,
   clientId,

@@ -36,6 +36,7 @@ import { UsersPage } from "@/features/auth/UsersPage";
 import { AssetsPanel } from "@/features/assets/AssetsPanel";
 import { CasesPage } from "@/features/cases/CasesPage";
 import { QuickAssetForm } from "@/features/assets/QuickAssetForm";
+import { ClientPage } from "@/features/clients/ClientPage";
 import { ClientsSidebar, type ClientFilter } from "@/features/clients/ClientsSidebar";
 import { useClients } from "@/features/clients/useClients";
 import { IocsPage } from "@/features/iocs/IocsPage";
@@ -55,7 +56,8 @@ export default function App() {
   const { can } = useAuth();
 
   const onList = pathname === "/";
-  const showClients = pathname === "/" || pathname.startsWith("/assets/");
+  const showClients =
+    pathname === "/" || pathname.startsWith("/assets/") || pathname.startsWith("/clients/");
   const clientFilter: ClientFilter | null = onList ? (params.get("client") ?? "all") : null;
 
   function selectClient(filter: ClientFilter) {
@@ -169,6 +171,10 @@ export default function App() {
           <Route
             path="assets/:assetId"
             element={<AssetDetailPage clients={clients ?? []} onChange={() => void refresh()} />}
+          />
+          <Route
+            path="clients/:clientId"
+            element={<ClientPage onChange={() => void refresh()} />}
           />
           <Route path="cases" element={<CasesPage clients={clients ?? []} />} />
           <Route path="providers" element={<ProvidersPage />} />

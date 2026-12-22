@@ -54,6 +54,7 @@ import { flagged as isFlagged, visitsOf } from "./webVisits";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
 import { DownloadField } from "./DownloadField";
+import { ReputationField, ShortenerField, WaybackField } from "./ToolResultFields";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
@@ -626,6 +627,35 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       <Field label="Contenido descargable">
                         <DownloadField assetId={asset.id} refreshKey={version} />
                       </Field>
+                    )}
+                    {isUrl && (
+                      <ShortenerField
+                        assetId={asset.id}
+                        assetValue={asset.value}
+                        clientId={asset.client?.id ?? null}
+                        refreshKey={version}
+                      />
+                    )}
+                    {domainLike && (
+                      <>
+                        <Field label="Reputación">
+                          <ReputationField
+                            assetId={asset.id}
+                            reputation={asset.reputation}
+                            refreshKey={version}
+                            marker={
+                              <ToolMarker
+                                field="reputation"
+                                changes={propertyChanges}
+                                toolNames={toolNames}
+                              />
+                            }
+                          />
+                        </Field>
+                        <Field label="Wayback Machine">
+                          <WaybackField assetId={asset.id} refreshKey={version} />
+                        </Field>
+                      </>
                     )}
                     {asset.type === "domain" && (
                       <>

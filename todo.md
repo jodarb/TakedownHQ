@@ -42,6 +42,10 @@ Pendientes que quedan fuera del plan de trabajo en curso (casos de takedown, her
 
 ## Restos de herramientas ya hechas
 
+- [ ] `reputation`: lanzarla al enviar un caso a una lista de bloqueo (hoy, al pasar a «Solicitado», cada 24 h).
+- [ ] `wayback`: poder anexar la copia de archive.org a un caso como evidencia externa (hoy está en «Detalles» y en la ejecución).
+- [ ] Dominios parecidos: palabras de marca del cliente (etapa 3.3) y variantes con ellas.
+
 - [ ] `download`: WeTransfer (necesita su API), descargas que lanza una página por JavaScript y probar la conversión de Google Drive con un enlace real.
 - [ ] `liveness`: reutilizar la detección de cambios de `web` cuando hay capturas (PLAN 1.1).
 

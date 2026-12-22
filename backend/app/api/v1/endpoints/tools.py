@@ -32,6 +32,7 @@ def _read(tool: Tool, config: ToolConfig) -> ToolRead:
         manual_only=tool.manual_only,
         manual_only_types=sorted(tool.manual_only_types, key=lambda t: t.value),
         needs_wordlist=tool.needs_wordlist,
+        wordlist_noun=tool.wordlist_noun,
         supports_vps=tool.supports_vps,
         needs_legit_domains=tool.needs_legit_domains,
         needs_user_agents=tool.needs_user_agents,

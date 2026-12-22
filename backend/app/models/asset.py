@@ -160,6 +160,10 @@ class Asset(TimestampMixin, Base):
     # Hosts (dominio y subdominios) con web en la última ejecución de «web». El detalle de cada
     # visita (redirecciones, captura, cambios) está en web_captures.
     websites: Mapped[list[str] | None] = mapped_column(JSONB, default=None)
+    # Herramienta «reputation»: listas y servicios en los que ya aparece el activo como malicioso
+    # ([{source, name, verdict, since, link, label}]). [] = no aparece en ninguno de los consultados.
+    # El motor de vías no propone las listas de bloqueo del catálogo donde ya está.
+    reputation: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, default=None)
     # Herramienta «¿Sigue en línea?»: estado (Liveness), motivo legible y hora de la comprobación.
     liveness_state: Mapped[str | None] = mapped_column(String(10), default=None)
     liveness_reason: Mapped[str | None] = mapped_column(Text, default=None)

@@ -127,8 +127,28 @@ export function ToolsSection({
   );
 }
 
-/** Diccionario editable de una herramienta (hoy «dirbuster»): subir un .txt reemplaza el anterior. */
-function WordlistSection({ toolKey }: { toolKey: string }) {
+/** Textos del diccionario según lo que guarda (`ToolRead.wordlist_noun`). */
+type WordlistTexts = { title: string; help: string; upload: string };
+
+const ROUTES_TEXTS: WordlistTexts = {
+  title: "Diccionario",
+  help: "Una ruta por línea (estilo dirbuster). Subir un fichero .txt reemplaza por completo el diccionario actual.",
+  upload: "Subir diccionario (.txt)",
+};
+
+const WORDLIST_TEXTS: Record<string, WordlistTexts> = {
+  rutas: ROUTES_TEXTS,
+  acortadores: {
+    title: "Lista de acortadores",
+    help: "Un dominio por línea; cubre también sus subdominios. Subir un fichero .txt reemplaza por completo la lista actual.",
+    upload: "Subir lista (.txt)",
+  },
+};
+
+/** Diccionario editable de una herramienta («dirbuster», acortadores): subir un .txt reemplaza el
+ * anterior. */
+function WordlistSection({ toolKey, noun }: { toolKey: string; noun: string }) {
+  const texts = WORDLIST_TEXTS[noun] ?? ROUTES_TEXTS;
   const inputRef = useRef<HTMLInputElement>(null);
   const [wordlist, setWordlist] = useState<ToolWordlist | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -164,20 +184,19 @@ function WordlistSection({ toolKey }: { toolKey: string }) {
 
   return (
     <div className="grid gap-2">
-      <h3 className="text-sm font-medium">Diccionario</h3>
+      <h3 className="text-sm font-medium">{texts.title}</h3>
       <p className="text-xs text-muted-foreground">
-        Una ruta por línea (estilo dirbuster). Subir un fichero <code>.txt</code> reemplaza por
-        completo el diccionario actual. Se ignoran líneas vacías y comentarios (<code>#</code>).
+        {texts.help} Se ignoran líneas vacías y comentarios (<code>#</code>).
       </p>
       {loaded &&
         (wordlist ? (
           <p className="text-sm">
             <span className="font-mono">{wordlist.filename}</span> ·{" "}
-            {wordlist.line_count.toLocaleString("es-ES")} rutas ·{" "}
+            {wordlist.line_count.toLocaleString("es-ES")} {noun} ·{" "}
             <span className="text-muted-foreground">actualizado {formatUtc(wordlist.updated_at)}</span>
           </p>
         ) : (
-          <p className="text-sm text-muted-foreground">No hay diccionario cargado.</p>
+          <p className="text-sm text-muted-foreground">No hay ninguna lista cargada.</p>
         ))}
       {wordlist && wordlist.preview.length > 0 && (
         <div className="grid gap-1.5">
@@ -187,7 +206,7 @@ function WordlistSection({ toolKey }: { toolKey: string }) {
             aria-expanded={showPreview}
             className="w-fit text-xs font-medium text-primary hover:underline"
           >
-            {showPreview ? "Ocultar primeras rutas" : "Ver primeras rutas"}
+            {showPreview ? "Ocultar el principio de la lista" : "Ver el principio de la lista"}
           </button>
           {showPreview && (
             <ul className="max-h-48 overflow-y-auto rounded-md bg-muted/40 p-2 font-mono text-xs">
@@ -216,7 +235,7 @@ function WordlistSection({ toolKey }: { toolKey: string }) {
         onClick={() => inputRef.current?.click()}
       >
         {uploading ? <Loader2 className="animate-spin" /> : <FileUp />}
-        Subir diccionario (.txt)
+        {texts.upload}
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
@@ -493,7 +512,7 @@ function ToolCard({
             </div>
           )}
 
-          {tool.needs_wordlist && <WordlistSection toolKey={tool.key} />}
+          {tool.needs_wordlist && <WordlistSection toolKey={tool.key} noun={tool.wordlist_noun} />}
 
           {tool.needs_legit_domains && (
             <div className="grid gap-1">

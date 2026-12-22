@@ -104,6 +104,13 @@ class Tool(ABC):
     # Visita la web con varios user agents (rotación, tools/user_agents.py): el worker le pasa en
     # `params["user_agents"]` los de por defecto y los añadidos en Configuración → General.
     needs_user_agents: ClassVar[bool] = False
+    # Qué guarda su diccionario (needs_wordlist), en plural: «rutas», «acortadores»… La UI lo usa
+    # en la tarjeta de Configuración → Herramientas.
+    wordlist_noun: ClassVar[str] = "rutas"
+    # Necesita la última captura de «Webs y capturas» de la propia URL (raíz del host, sin ruta): el
+    # worker se la pasa en `params["capture"]` = {requested_url, final_url, status_code,
+    # redirect_chain, captured_at, reachable}, o None si no hay ninguna.
+    needs_last_capture: ClassVar[bool] = False
     # Criterios de la herramienta (qué decide y por qué), uno por línea. La UI los muestra como
     # ayuda en Configuración → Herramientas.
     criteria: ClassVar[tuple[str, ...]] = ()

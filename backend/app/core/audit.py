@@ -81,6 +81,7 @@ _CATEGORIES: dict[str, AuditCategory] = {
             "create_client",
             "update_client",
             "delete_client",
+            "set_official_domains",
             "export_access_log",
             "download_audit_log",
         ),

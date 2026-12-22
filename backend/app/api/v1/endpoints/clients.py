@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import client_scope, require
@@ -8,13 +8,16 @@ from app.core.database import get_db
 from app.core.permissions import Perm
 from app.core.scope import ClientScope
 from app.models.client import Client
-from app.schemas.client import ClientCreate, ClientRead
-from app.services import client_service, credit_service
+from app.models.user import User
+from app.schemas.client import ClientCreate, ClientRead, OfficialDomainsUpdate
+from app.schemas.variant import VariantCounts, VariantPage, VariantScanRead, WatchedVariantRead
+from app.services import client_service, credit_service, variant_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
 
 CAN_MANAGE = [Depends(require(Perm.CLIENT_MANAGE))]
+CAN_RUN = Depends(require(Perm.TOOL_RUN))
 
 
 async def _get_client_or_404(client_id: uuid.UUID, db: AsyncSession) -> Client:
@@ -87,3 +90,63 @@ async def delete_client(client_id: uuid.UUID, db: AsyncSession = Depends(get_db)
     except ConflictError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Dominios oficiales y dominios parecidos -----------------------------------------------
+
+
+@router.put("/{client_id}/official-domains", response_model=ClientRead, dependencies=CAN_MANAGE)
+async def set_official_domains(
+    client_id: uuid.UUID, data: OfficialDomainsUpdate, db: AsyncSession = Depends(get_db)
+) -> ClientRead:
+    """Reemplaza los dominios oficiales del cliente (de ellos salen los dominios parecidos)."""
+    client = await _get_client_or_404(client_id, db)
+    try:
+        client = await variant_service.set_official_domains(db, client, data.domains)
+    except variant_service.OfficialDomainError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+    return await _read(db, client)
+
+
+@router.get("/{client_id}/variants", response_model=VariantPage)
+async def list_variants(
+    client_id: uuid.UUID,
+    registered: bool | None = None,
+    q: str | None = Query(default=None, max_length=253),
+    limit: int = Query(default=1000, ge=1, le=5000),
+    db: AsyncSession = Depends(get_db),
+) -> VariantPage:
+    """Dominios parecidos vigilados del cliente, la última comprobación y los recuentos."""
+    await _get_client_or_404(client_id, db)
+    total, rows = await variant_service.list_variants(
+        db, client_id, registered=registered, q=q, limit=limit
+    )
+    scan = await variant_service.latest_scan(db, client_id)
+    return VariantPage(
+        total=total,
+        counts=VariantCounts(**await variant_service.counts(db, client_id)),
+        items=[
+            WatchedVariantRead.model_validate(v).model_copy(update={"asset_id": asset_id})
+            for v, asset_id in rows
+        ],
+        scan=VariantScanRead.model_validate(scan) if scan else None,
+    )
+
+
+@router.post(
+    "/{client_id}/variants/scan",
+    response_model=VariantScanRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def scan_variants(
+    client_id: uuid.UUID,
+    user: User = CAN_RUN,
+    db: AsyncSession = Depends(get_db),
+) -> VariantScanRead:
+    """Lanza la comprobación de los dominios parecidos (DNS y RDAP) en el worker."""
+    client = await _get_client_or_404(client_id, db)
+    try:
+        scan = await variant_service.start_scan(db, client, user)
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return VariantScanRead.model_validate(scan)

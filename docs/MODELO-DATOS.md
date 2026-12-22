@@ -7,6 +7,8 @@ PostgreSQL 16, con modelos SQLAlchemy 2 en [backend/app/models/](../backend/app/
 ```mermaid
 erDiagram
     clients ||--o{ assets : "client_id (opcional)"
+    clients ||--o{ watched_variants : "dominios parecidos"
+    clients ||--o{ variant_scans : comprobaciones
     assets ||--o{ asset_status_changes : historial
     assets ||--o{ asset_property_changes : "cambios de herramientas"
     assets ||--o{ tool_runs : ejecuciones
@@ -36,7 +38,9 @@ Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que 
 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
-| `clients` | `id` (UUID) | `name`, `notes` | `name` único. No se borra si tiene activos |
+| `clients` | `id` (UUID) | `name`, `notes`, `official_domains` (JSONB, dominios oficiales de la marca) | `name` único. No se borra si tiene activos |
+| `watched_variants` | `id` | Dominio parecido a uno oficial: `client_id` (FK `CASCADE`), `base_domain`, `variant` (ASCII/punycode), `fuzzer` (técnica), `unicode` (IDN), `registered`, `resolves`, `has_mx`, `ips`, `ns`, `mx`, `whois_created_at`, `registrar`, `first_seen_at`, `registered_at`, `last_checked_at`, `changed_at`, `change_summary` | Único `(client_id, variant)`. Se guardan también las no registradas |
+| `variant_scans` | `id` | Cada comprobación de los dominios parecidos de un cliente: `status` (`pending`, `running`, `success`, `failed`), `summary` (recuentos), `error`, fechas y autor | Una en marcha por cliente (en el servicio) |
 | `client_credits` | `client_id` (FK `clients`, `CASCADE`) | `mode` (`fixed` \| `periodic`), `amount`, `period` (`month` \| `quarter` \| `year`, solo periódica), `carry_over`, `starts_at` | Sin fila, el cliente no tiene créditos. El consumo no se guarda: se cuentan los activos del cliente desde `starts_at` sin `credit_exempt` |
 | `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, sugerencia de las reglas del ciclo de vida (`status_suggestion`, `status_suggestion_reason`, `status_suggestion_rule_id`, `status_suggestion_rule`, `status_suggestion_at`), fechas (`detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`), `ticket` (texto libre), `credit_exempt` («No consume crédito») y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
 | `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`, `credit`: `counts` / `exempt`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500), autor (`actor_id`, `actor_name`; nulos si fue una herramienta) | — |
@@ -51,6 +55,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `subdomain_count`, `subdomains` | entero, JSONB | `subdomains` |
 | `websites` | JSONB, hosts con web | `web` |
 | `liveness_state`, `liveness_reason`, `liveness_checked_at` | `online` \| `offline` \| `unknown`, texto, fecha | `liveness` |
+| `reputation` | JSONB, servicios en los que aparece (`source`, `name`, `verdict`, `since`, `link`, `label`, `engines`); `[]` = en ninguno | `reputation` |
 
 ### Herramientas
 
@@ -60,7 +65,7 @@ Propiedades de `assets` que escriben las herramientas:
 | `tool_runs` | `id` | `tool_key`, `asset_id`, `trigger` (`on_create`, `on_status_change`, `scheduled`, `manual`), `status` (`pending`, `running`, `success`, `failed`), `params`, `output`, `error`, fechas y autor de las manuales (`actor_id`, `actor_name`) |
 | `asset_tool_schedules` | `id` | Periódica por `(asset_id, tool_key)` (única): `source` (`trigger` \| `asset`), `trigger`, `interval_hours` (nulo = desactivada), `next_run_at`, `started_at`, `allow_direct`, `stopped_at`, `stopped_reason` (`manual`, `closure`, `inactivity`) |
 | `asset_property_changes` | `id` | Log: `field` (`dns_records.MX`, `web.<host>`…), `old_value`, `new_value`, `tool_key`, `tool_run_id` |
-| `tool_wordlists` | `tool_key` | Diccionario editable: `filename`, `content`, `line_count` |
+| `tool_wordlists` | `tool_key` | Diccionario editable: `filename`, `content`, `line_count` (rutas de `dirbuster`, acortadores de `shortener`) |
 | `web_captures` | `id` | Una visita: `host`, `path` (nulo = raíz; no nulo = ruta de `dirbuster`), `reachable`, URLs pedida y final, código, título, `redirect_chain`, huellas (`text_hash`, `visual_hash`), `screenshot_path`, `changed` y `change_summary`, `analysis` (phishing), `tls` y la rotación de user agents: `user_agent` (el principal), `user_agents_checked` (todos los probados) y `ua_variants` (JSONB: las visitas con otro user agent que vieron un contenido distinto, cada una con su captura, análisis y `differences`) |
 | `legit_domains` | `domain` | Dominios legítimos comunes y su nota |
 
@@ -115,4 +120,4 @@ Propiedades de `assets` que escriben las herramientas:
 - Se aplican solas al arrancar el backend (`alembic upgrade head`).
 - `docker compose exec backend alembic check` comprueba que los modelos y las migraciones están sincronizados (también en el CI).
 - Un tipo de activo nuevo necesita `ALTER TYPE asset_type ADD VALUE` en una migración.
-- `0008` precarga 30 proveedores en una base de datos nueva; `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos; `0034`, como reglas del ciclo de vida, las dos que antes estaban en el código («Vuelve tras retirada» y «Posible caída»).
+- `0008` precarga 30 proveedores en una base de datos nueva; `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos; `0034`, como reglas del ciclo de vida, las dos que antes estaban en el código («Vuelve tras retirada» y «Posible caída»); `0040`, la lista de acortadores de `shortener`.

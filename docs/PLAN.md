@@ -116,7 +116,8 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
 
 ## Etapa 2 · Herramientas para URLs
 
-- [ ] **2.1 Reputación (`reputation`) · M** (es el bloque 4.1 del plan original)
+- [x] **2.1 Reputación (`reputation`) · M** (es el bloque 4.1 del plan original) · hecho el 2026-12-22
+  - **Cómo quedó** (detalle en CLAUDE.md → `reputation`): URLhaus también pide clave (Auth-Key gratuita de abuse.ch). Los disparadores por defecto son al registrar y, al pasar a «Solicitado», cada 24 h; el de «al enviar una solicitud a una lista de bloqueo» no está (los casos no lanzan herramientas). Las listas de bloqueo ya incluidas se reconocen también por los motores de VirusTotal que lo marcan. Citar la ejecución en las solicitudes queda para las plantillas (1b).
   - **Fuentes:**
     - OpenPhish: el feed de la comunidad se descarga y se guarda en caché unas horas, no se consulta por activo.
     - URLhaus.
@@ -128,11 +129,11 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
   - **Resultado:** en qué listas está, con su veredicto y desde cuándo. Se guarda en una propiedad nueva del activo, `reputation`, y la ejecución sirve como evidencia que se puede citar en las solicitudes.
   - **Motor de vías:** las listas de bloqueo del catálogo donde ya aparece se marcan como «ya incluida» y no se proponen.
   - **Disparadores:** al registrar, y al enviar una solicitud a una lista de bloqueo (enlaza con la etapa 1), con una periódica diaria para saber cuándo la incluyen.
-- [ ] **2.2 Expansión de acortadores · S**
+- [x] **2.2 Expansión de acortadores · S** · hecho el 2026-12-22 (`shortener`; la lista va en `tool_wordlists` y la propuesta de alta, en «Detalles» de la URL)
   - **Lista editable** de acortadores (bit.ly, t.co, cutt.ly, tinyurl…), guardada en `tool_wordlists`.
   - **Sin red:** usa la cadena de redirecciones de la última captura de la URL. Si no hay captura, propone lanzar «Webs y capturas».
   - **Resultado:** muestra el destino final y propone darlo de alta como activo URL, con un botón. No lo da de alta sola.
-- [ ] **2.3 Wayback Machine · S–M**
+- [x] **2.3 Wayback Machine · S–M** · hecho el 2026-12-22 (`wayback`; por defecto al pasar a «Confirmado». El enlace a la copia está en «Detalles» y en la ejecución, no como fichero de evidencia)
   - **«Save Page Now»:** guarda la URL en archive.org, que es quien la visita, no tu servidor. El enlace al archivo queda como evidencia externa con fecha.
   - **Consulta CDX:** fecha del primer archivado, que sirve para fechar la campaña.
   - **Ritmo:** la herramienta es solo manual, o se lanza al pasar a «Confirmado», con reintentos porque «Save Page Now» limita las peticiones.
@@ -146,6 +147,7 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
 - [ ] **3.1 HTML y registro de red de la captura como evidencia,** con su hash · S
 - [ ] **3.2 Destinos de los datos** (Telegram, Discord, Firebase…) propuestos como activos o vías, con su plataforma del catálogo · S–M
 - [ ] **3.3 Datos de marca por cliente:** dominios oficiales y palabras de marca, en la ficha del cliente · S. Lo necesitan la 3.4 y la 4.1.
+  - **Dominios oficiales: hechos el 2026-12-22** con la 4.1 (`clients.official_domains`, ficha del cliente `/clients/:id`). Faltan las palabras de marca (las necesita la 3.4).
 - [ ] **3.4 Marca suplantada · M**
   - Compara el título, los textos y el favicon de la captura con los datos de marca de los clientes.
   - Si el activo no tiene cliente, lo propone.
@@ -153,7 +155,8 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
 
 ## Etapa 4 · Dominios parecidos e infraestructura relacionada
 
-- [ ] **4.1 Dominios parecidos (typosquatting, fase 6 del plan original) · M**
+- [x] **4.1 Dominios parecidos (typosquatting, fase 6 del plan original) · M** · hecho el 2026-12-22
+  - **Cómo quedó** (detalle en CLAUDE.md → «Dominios parecidos»): generador propio sin dependencias (no dnstwist). Se guardan todas las variantes, también las no registradas, en `watched_variants`, y cada comprobación en `variant_scans`. RDAP solo de las registradas sin fecha, hasta 40 por comprobación.
   - **Variantes:** se generan a partir de los dominios de marca del cliente (de la etapa 3.3): omisión, repetición, transposición, sustitución, homoglifos/IDN, cambio de TLD, guiones y palabras añadidas. Evaluar dnstwist como librería; su licencia es Apache-2.0.
   - **Comprobación:** DNS (A, MX, NS) y RDAP para cada variante. **Se lanza a mano** desde la ficha del cliente: sin periódicas por cliente (ver «Decisiones»).
   - **Tabla `watched_variants`:** cliente, variante, si está registrada, si resuelve, si tiene MX, fecha de alta y última comprobación.
@@ -172,12 +175,12 @@ Hoy el seguimiento se hace solo con el estado del activo. Un **caso** reúne las
 |---|---|---|---|
 | 1 | 0 · Detección de plataforma | S | ✅ 2026-12-10 (falta la 0.4, opcional) |
 | 2 | 1a–1d · Casos | L | 1a ✅ 2026-12-10; sigue 1b |
-| 3 | 2.1 · Reputación | M | — |
-| 4 | 2.2 · Acortadores | S | — |
-| 5 | 2.3 · Wayback Machine | S–M | — |
+| 3 | 2.1 · Reputación | M | ✅ 2026-12-22 |
+| 4 | 2.2 · Acortadores | S | ✅ 2026-12-22 |
+| 5 | 2.3 · Wayback Machine | S–M | ✅ 2026-12-22 |
 | 6 | 3.1–3.2 · Evidencias HTML/HAR y destinos | S + S–M | — |
-| 7 | 3.3–3.4 · Marca del cliente y marca suplantada | S + M | — |
-| 8 | 4.1 · Dominios parecidos | M | — |
+| 7 | 3.3–3.4 · Marca del cliente y marca suplantada | S + M | 3.3: dominios oficiales ✅ 2026-12-22 (faltan las palabras de marca) |
+| 8 | 4.1 · Dominios parecidos | M | ✅ 2026-12-22 |
 | 9 | 2.4 + 4.2 · urlscan.io e infraestructura relacionada | M + M | — |
 | 10 | 3.5 · Envío de prueba (opcional) | M | — |
 

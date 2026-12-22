@@ -88,6 +88,8 @@ Las herramientas **proponen y el analista decide**: sugieren «Solicitado» cuan
 | 🔁 **Seguimiento periódico** | «¿Sigue en línea?» cada N horas desde que pides la retirada; avisa de la posible caída y marca lo que vuelve |
 | 🕵️ **Salida por VPS** | Las herramientas que tocan al objetivo pueden salir por tu VPS (WireGuard o SSH) o por un proxy SOCKS5; si la salida cae, fallan en vez de salir por la IP del servidor |
 | 🧷 **IOCs** | Las herramientas los proponen y tú los aceptas, con TLP, confianza y etiquetas; exportación a CSV, STIX 2.1 (OpenCTI) y MISP, solo lo compartible |
+| 🛡️ **Reputación** | Si ya está marcado en OpenPhish, URLhaus, Safe Browsing, VirusTotal o urlscan.io, y desde cuándo; las listas de bloqueo donde ya está no se proponen |
+| 🪞 **Dominios parecidos** | Variantes de los dominios oficiales de cada cliente (homoglifos, letras cambiadas, otros TLD…), comprobadas por DNS y RDAP, con lo nuevo desde la última vez |
 | 📇 **Catálogo de proveedores** | Canales de denuncia y reglas para reconocer cada proveedor; los descubiertos se añaden con un clic |
 | 🗂️ **Acciones en masa** | Cambiar estado, cliente o naturaleza, añadir notas o evidencias, apagar periódicas y eliminar, hasta 2.000 activos a la vez |
 | 🔐 **Usuarios y visibilidad** | Roles lector · analista · admin · master, y visibilidad por cliente: lo que un usuario no ve no existe para él |
@@ -95,7 +97,7 @@ Las herramientas **proponen y el analista decide**: sugieren «Solicitado» cuan
 
 ## 🔎 Fuentes
 
-Ninguna necesita clave de API.
+Casi ninguna necesita clave de API. Las que la piden («Reputación») son opcionales: sin su clave, esa fuente queda desactivada y el resto funciona. Van en `.env` (ver `.env.example`).
 
 | Herramienta | De dónde saca los datos |
 |---|---|
@@ -105,6 +107,10 @@ Ninguna necesita clave de API.
 | **Subdominios** | Certificate Transparency: crt.sh y, si falla, Cert Spotter |
 | **Webs y capturas · Descubrimiento de rutas · Contenido descargable · ¿Sigue en línea?** | El propio sitio, visitado desde un contenedor aislado (y por tu VPS, si lo configuras) |
 | **Detección de plataforma** | Nada externo: tu catálogo de proveedores y una lista integrada de unas 80 plataformas |
+| **Reputación** | Feed de OpenPhish y búsqueda de urlscan.io (sin clave); URLhaus, Google Safe Browsing y VirusTotal (con su clave) |
+| **Expansión de acortadores** | Nada externo: la última captura de la URL y una lista editable de acortadores |
+| **Wayback Machine** | archive.org: «Save Page Now» (quien visita la página es archive.org) y su índice CDX |
+| **Dominios parecidos** (por cliente) | Resolvers públicos y RDAP de las variantes registradas |
 
 [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md) tiene cada herramienta: a qué activos aplica, qué obtiene, sus parámetros y sus valores por defecto.
 
@@ -160,7 +166,7 @@ La base de datos se actualiza sola al arrancar. Antes, haz una copia de segurida
 
 ## 🕵️ Qué sale de tu red
 
-- **Consultas a servicios públicos** (RDAP, DNS, Team Cymru, crt.sh, Cert Spotter): salen siempre directas, porque no tocan al objetivo. El servicio ve qué dominio o IP consultas.
+- **Consultas a servicios públicos** (RDAP, DNS, Team Cymru, crt.sh, Cert Spotter, OpenPhish, URLhaus, Safe Browsing, VirusTotal, urlscan.io, archive.org): salen siempre directas, porque no tocan al objetivo. El servicio ve qué dominio o URL consultas. «Wayback Machine» pide a archive.org que guarde la página: la copia queda pública.
 - **Visitas al objetivo** (capturas, rutas, descargas, «¿Sigue en línea?»): salen de un contenedor efímero en una red aislada que no ve la base de datos, Redis ni tu red local. Un cortafuegos en el host bloquea cualquier destino que no sea una IP pública. Con un VPS configurado, salen por él; si el túnel cae, la ejecución falla.
 - **Sin permiso, nada toca al objetivo desde la IP del servidor**: las acciones manuales piden confirmación cada vez y las automáticas necesitan un permiso expreso en la configuración de cada herramienta.
 - **Nada se envía al sitio**: ni datos de prueba en los formularios, ni denuncias. Las solicitudes de retirada las envías tú.

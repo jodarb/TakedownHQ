@@ -312,12 +312,43 @@ def _route(kind: str, priority: int, provider: Provider | None, **kwargs: Any) -
     )
 
 
-def _blocklist_route(catalog: Catalog, asset_type: AssetType) -> list[TakedownRoute]:
+def _already_listed(provider: Provider, reputation: list[dict] | None) -> dict | None:
+    """Entrada de la reputación del activo (herramienta «reputation») que dice que ya está en esa
+    lista de bloqueo: por el nombre del servicio o de un motor de VirusTotal que lo marca (p. ej.
+    «Google Safebrowsing» o «Netcraft»)."""
+    key = name_key(provider.name)
+    for entry in reputation or []:
+        names = [entry.get("name") or "", *(entry.get("engines") or [])]
+        if any(_same_name(key, name_key(str(n))) for n in names if n):
+            return entry
+    return None
+
+
+def _blocklist_route(
+    catalog: Catalog, asset_type: AssetType, reputation: list[dict] | None = None
+) -> list[TakedownRoute]:
     lists = catalog.blocklists(asset_type)
     if not lists:
         return []
     channels: list[TakedownChannel] = []
+    notes: list[str] = []
+    pending = []
     for p in lists:
+        entry = _already_listed(p, reputation)
+        if entry is None:
+            pending.append(p)
+            continue
+        via = entry.get("name") or "Reputación"
+        same = name_key(str(via)) == name_key(p.name)
+        since = f" desde el {str(entry['since'])[:10]}" if entry.get("since") else ""
+        notes.append(
+            f"{p.name}: ya incluido{since}"
+            + ("" if same else f" (según {via})")
+            + ". No hace falta reportarlo."
+        )
+    if not pending:
+        return []
+    for p in pending:
         for ch in _channels(p):
             generic = ch.label in ("", f"Canal de {p.name}")
             ch.label = p.name if generic else f"{p.name} · {ch.label}"
@@ -334,7 +365,8 @@ def _blocklist_route(catalog: Catalog, asset_type: AssetType) -> list[TakedownRo
             ),
             channels=channels,
             complementary=True,
-            found_by=["catalog"],
+            found_by=["catalog", "reputation"] if notes else ["catalog"],
+            notes=notes,
         )
     ]
 
@@ -797,7 +829,7 @@ async def routes_for(
             else RECENT_DAYS
         )
         context.recently_registered = context.domain_age_days <= days
-    routes += _blocklist_route(catalog, asset.type)
+    routes += _blocklist_route(catalog, asset.type, getattr(asset, "reputation", None))
     for r in routes:
         # Proveedor descubierto que quizá ya está en el catálogo con otras reglas (p. ej. dado de
         # alta como hosting por su ASN y ahora descubierto como DNS por sus NS).

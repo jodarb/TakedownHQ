@@ -20,6 +20,7 @@ from app.models.takedown_case import (
 from app.models.tool import ToolConfig, ToolRun, ToolRunStatus, ToolTrigger, ToolWordlist
 from app.models.user import User, UserClient, UserRole, UserSession
 from app.models.vps import VpsConnection
+from app.models.watched_variant import VariantScan, VariantScanStatus, WatchedVariant
 from app.models.web_capture import WebCapture
 
 __all__ = [
@@ -60,6 +61,9 @@ __all__ = [
     "UserClient",
     "UserRole",
     "UserSession",
+    "VariantScan",
+    "VariantScanStatus",
     "VpsConnection",
+    "WatchedVariant",
     "WebCapture",
 ]

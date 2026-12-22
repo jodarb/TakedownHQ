@@ -67,6 +67,8 @@ class ToolRead(BaseModel):
     manual_only_types: list[AssetType] = []
     # Usa un diccionario editable (la UI muestra su subida); ver ToolWordlistRead.
     needs_wordlist: bool = False
+    # Qué guarda el diccionario, en plural («rutas», «acortadores»).
+    wordlist_noun: str = "rutas"
     # Toca al objetivo: admite «Salir por el VPS» (config.use_vps).
     supports_vps: bool = False
     # Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué (la UI lo enlaza).

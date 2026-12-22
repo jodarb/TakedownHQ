@@ -14,7 +14,10 @@ from app.tools.download import DownloadTool
 from app.tools.hosting import HostingTool
 from app.tools.liveness import LivenessTool
 from app.tools.platforms import PlatformTool
+from app.tools.reputation import ReputationTool
+from app.tools.shortener import ShortenerTool
 from app.tools.subdomains import SubdomainsTool
+from app.tools.wayback import WaybackTool
 from app.tools.web import WebTool
 from app.tools.whois import WhoisTool
 
@@ -30,6 +33,9 @@ TOOLS: dict[str, Tool] = {
         DirbusterTool(),
         DownloadTool(),
         PlatformTool(),
+        ReputationTool(),
+        ShortenerTool(),
+        WaybackTool(),
     ]
 }
 

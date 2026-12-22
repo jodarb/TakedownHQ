@@ -2,6 +2,7 @@ import ipaddress
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -277,6 +278,9 @@ class AssetRead(BaseModel):
     dns_records: dict[str, list[str]] | None
     hosting: list[HostingEntry] | None
     websites: list[str] | None
+    # Herramienta «reputation»: servicios en los que ya aparece ([] = en ninguno; nulo = sin
+    # comprobar). Cada entrada: source, name, verdict, since, link, label y, en VirusTotal, engines.
+    reputation: list[dict[str, Any]] | None = None
     # Herramienta «¿Sigue en línea?»: online | offline | unknown, motivo y hora de la comprobación.
     liveness_state: str | None = None
     liveness_reason: str | None = None
@@ -291,6 +295,7 @@ class AssetRead(BaseModel):
     schedules: list[AssetToolScheduleRead] = []
     created_at: datetime
     updated_at: datetime
+
 
 class AssetSubdomains(BaseModel):
     count: int | None

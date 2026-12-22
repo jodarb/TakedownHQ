@@ -6,9 +6,12 @@ import {
   Camera,
   FileDown,
   FolderSearch,
+  History,
+  Link2,
   Network,
   ScanSearch,
   ServerCog,
+  ShieldAlert,
   Signpost,
   Wrench,
   type LucideIcon,
@@ -28,6 +31,9 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   dirbuster: FolderSearch,
   download: FileDown,
   platform: AppWindow,
+  reputation: ShieldAlert,
+  shortener: Link2,
+  wayback: History,
 };
 
 export function toolIcon(key: string): LucideIcon {
@@ -73,6 +79,8 @@ const FIELD_META: Record<string, { label: string; datetime?: boolean }> = {
   liveness_state: { label: "En línea" },
   liveness_reason: { label: "Motivo de la comprobación de vida" },
   platform: { label: "Plataforma" },
+  // Lista de servicios en los que aparece; el log guarda el resumen del diff por su `label`.
+  reputation: { label: "Reputación" },
 };
 
 export function fieldLabel(field: string): string {
@@ -181,6 +189,31 @@ const OUTPUT_LABELS: Record<string, string> = {
   detected_platform: "Plataforma detectada",
   platform_source: "Fuente",
   matched_suffix: "Dominio reconocido",
+  // Reputación
+  listed_in: "Aparece en",
+  sources: "Fuentes consultadas",
+  // Expansión de acortadores
+  is_shortener: "Es un acortador",
+  shortener: "Acortador",
+  destination: "Destino",
+  destination_host: "Host del destino",
+  hops: "Saltos",
+  captured_at: "Captura usada",
+  needs_capture: "Falta la captura",
+  // Wayback Machine
+  saved: "Guardada en archive.org",
+  archived_url: "Copia guardada",
+  archived_at: "Fecha de la copia",
+  save_error: "Error al guardar",
+  save_note: "Aviso al guardar",
+  first_archived: "Primer archivado",
+  first_archived_url: "Primera copia",
+  last_archived: "Último archivado",
+  last_archived_url: "Última copia",
+  host_first_archived: "Primer archivado del host",
+  host_first_archived_url: "Primera copia del host",
+  host_last_archived: "Último archivado del host",
+  host_last_archived_url: "Última copia del host",
   // Subdominios
   skipped: "Omitido",
   truncated: "Aviso",

@@ -171,7 +171,7 @@ async def set_wordlist(
             seen.setdefault(entry, None)
     cleaned = list(seen)[:WORDLIST_MAX_LINES]
     if not cleaned:
-        raise ToolParamsError("El diccionario no tiene ninguna ruta válida")
+        raise ToolParamsError(f"La lista no tiene ninguna línea válida ({tool.wordlist_noun})")
     content = "\n".join(cleaned)
     wordlist = await db.get(ToolWordlist, key)
     if wordlist is None:

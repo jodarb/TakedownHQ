@@ -130,6 +130,19 @@ export interface AssetScheduleUpdate {
   interval_hours?: number | null;
 }
 
+/** Un servicio en el que ya aparece el activo (herramienta «reputation»). */
+export interface ReputationListing {
+  source: string;
+  name: string;
+  verdict: string | null;
+  /** Desde cuándo (ISO, UTC), si el servicio lo dice. */
+  since: string | null;
+  link: string | null;
+  label: string;
+  /** Motores de VirusTotal que lo marcan. */
+  engines?: string[];
+}
+
 export interface AssetRead {
   id: string;
   /** ID visible e incremental (#1, #2…). Lo genera la BD y no cambia nunca. */
@@ -167,6 +180,9 @@ export interface AssetRead {
   hosting: HostingEntry[] | null;
   /** Solo para dominios; herramienta «web»: hosts con web en la última ejecución. */
   websites: string[] | null;
+  /** Herramienta «reputation»: servicios en los que ya aparece como malicioso. `[]` = en
+   * ninguno de los consultados; `null` = sin comprobar. */
+  reputation: ReputationListing[] | null;
   /** Herramienta «¿Sigue en línea?» (liveness): estado, motivo y hora de la comprobación. */
   liveness_state: LivenessState | null;
   liveness_reason: string | null;

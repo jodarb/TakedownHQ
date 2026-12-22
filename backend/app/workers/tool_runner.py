@@ -34,7 +34,7 @@ from app.services import (
     web_capture_service,
 )
 from app.tools import TOOLS, AssetSnapshot, ToolError, ToolResult
-from app.tools.domains import is_ip
+from app.tools.domains import is_ip, target_host
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +165,8 @@ async def execute(run_id: uuid.UUID) -> None:
                         for p in providers
                         if (p.match_rules or {}).get("host_suffixes")
                     ]
+                if tool is not None and tool.needs_last_capture:
+                    tool_params["capture"] = await _last_capture(db, asset)
                 use_vps = bool(tool and tool.supports_vps and config and config.use_vps)
                 # Salida por la IP del servidor desactivada en la configuración general: lo que
                 # toque al objetivo sin VPS no se ejecuta (también lo que ya estaba en cola).
@@ -356,6 +358,25 @@ def _web_state(capture: WebCapture | None) -> str | None:
     if not capture.reachable:
         return "Sin respuesta"
     return f"{capture.status_code} · {capture.final_url}"
+
+
+async def _last_capture(db: AsyncSession, asset: Asset) -> dict[str, Any] | None:
+    """Última captura de la propia URL (la raíz de su host, sin ruta), para las herramientas que
+    trabajan sobre ella sin red (`Tool.needs_last_capture`)."""
+    host = target_host(asset.type, asset.value)
+    if not host:
+        return None
+    capture = await web_capture_service.latest_for(db, asset.id, host, None)
+    if capture is None:
+        return None
+    return {
+        "requested_url": capture.requested_url,
+        "final_url": capture.final_url,
+        "status_code": capture.status_code,
+        "reachable": capture.reachable,
+        "redirect_chain": capture.redirect_chain or [],
+        "captured_at": _to_text(capture.captured_at),
+    }
 
 
 def select_user_agents(

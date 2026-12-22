@@ -40,6 +40,20 @@ class Settings(BaseSettings):
     # por comas para rotarlas: cifra con la primera. Ver app/core/secrets.py.
     secrets_encryption_key: str | None = None
 
+    # Claves de los servicios de terceros que consultan algunas herramientas. Todas opcionales: sin
+    # su clave, esa fuente queda desactivada (con un aviso en la ejecución) y el resto funciona.
+    # «Reputación» (tools/reputation.py):
+    google_safe_browsing_key: str | None = None
+    virustotal_api_key: str | None = None
+    # abuse.ch (URLhaus): la API pide una Auth-Key gratuita (https://auth.abuse.ch/).
+    urlhaus_auth_key: str | None = None
+    # urlscan.io: la búsqueda funciona sin clave, con un límite más bajo.
+    urlscan_api_key: str | None = None
+    # «Wayback Machine» (tools/wayback.py): «Save Page Now» funciona sin clave; con las claves S3 de
+    # archive.org (https://archive.org/account/s3.php) usa la API autenticada, con más margen.
+    archive_org_access_key: str | None = None
+    archive_org_secret_key: str | None = None
+
     # Usuario master que se crea en el despliegue (`python -m app.cli ensure-master`) si no hay
     # ninguno. Sin contraseña, `admin` / `admin` (como IntelChecker): no obliga a cambiarla, pero la
     # UI y el log avisan mientras se use. Con MASTER_PASSWORD, hay que cambiarla al entrar.

@@ -32,6 +32,8 @@ export const ACTION_LABELS: Record<string, string> = {
   bulk_delete: "Eliminación de activos",
   create_client: "Alta de cliente",
   update_client: "Edición de cliente",
+  set_official_domains: "Dominios oficiales del cliente",
+  scan_variants: "Comprobación de dominios parecidos",
   delete_client: "Eliminación de cliente",
   mark_ioc: "Marcar IOC",
   update_ioc: "Edición de IOC",

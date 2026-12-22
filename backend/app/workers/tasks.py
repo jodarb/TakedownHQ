@@ -10,7 +10,7 @@ from pathlib import Path
 from celery.signals import worker_ready
 
 from app.core.config import settings
-from app.workers import tool_runner
+from app.workers import tool_runner, variant_runner
 from app.workers.celery_app import celery_app
 
 # Tope de duración de una ejecución: si se supera, Celery mata el proceso y la ejecución la cierra
@@ -92,3 +92,9 @@ def _reap_on_start(sender, **_kwargs) -> None:
     """Al arrancar un worker se cierra lo que dejó a medias el anterior (p. ej. tras
     `docker compose restart worker`), sin esperar a la siguiente pasada periódica."""
     sender.app.send_task("tools.reap_orphaned")
+
+
+@celery_app.task(name="variants.scan", time_limit=3 * 3600)
+def scan_variants(scan_id: str) -> None:
+    """Comprobación de los dominios parecidos de un cliente (ver workers/variant_runner.py)."""
+    asyncio.run(variant_runner.execute(uuid.UUID(scan_id)))

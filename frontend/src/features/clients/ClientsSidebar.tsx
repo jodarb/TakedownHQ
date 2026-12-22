@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Building2, Inbox, Layers, Loader2, Plus, Trash2 } from "lucide-react";
+import { Building2, IdCard, Inbox, Layers, Loader2, Plus, Trash2 } from "lucide-react";
+import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,18 +112,36 @@ export function ClientsSidebar({ clients, selected, onSelect, onChange }: Client
             // Créditos consumidos y restantes: solo si la opción general está activada y el
             // cliente tiene créditos (si no, el backend no los envía).
             detail={client.credits && <CreditCounter credits={client.credits} />}
+            wideAction={canManage}
             action={
-              canManage && (
+              <span className="flex items-center">
+                {/* Ficha del cliente: dominios oficiales y dominios parecidos. */}
                 <Button
+                  asChild
                   variant="ghost"
                   size="icon"
                   className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  onClick={() => void onDelete(client)}
-                  aria-label={`Eliminar ${client.name}`}
                 >
-                  <Trash2 />
+                  <Link
+                    to={`/clients/${client.id}`}
+                    aria-label={`Ficha de ${client.name}`}
+                    title="Ficha del cliente: dominios oficiales y dominios parecidos"
+                  >
+                    <IdCard />
+                  </Link>
                 </Button>
-              )
+                {canManage && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    onClick={() => void onDelete(client)}
+                    aria-label={`Eliminar ${client.name}`}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </span>
             }
           >
             {client.name}
@@ -141,10 +160,21 @@ interface FilterItemProps {
   /** Línea debajo del nombre (créditos del cliente). */
   detail?: ReactNode;
   action?: ReactNode;
+  /** La acción ocupa dos botones (más hueco a la derecha del nombre). */
+  wideAction?: boolean;
   children: ReactNode;
 }
 
-function FilterItem({ active, onClick, icon, count, detail, action, children }: FilterItemProps) {
+function FilterItem({
+  active,
+  onClick,
+  icon,
+  count,
+  detail,
+  action,
+  wideAction,
+  children,
+}: FilterItemProps) {
   return (
     <li className="group relative px-1.5">
       <button
@@ -154,7 +184,7 @@ function FilterItem({ active, onClick, icon, count, detail, action, children }: 
         className={cn(
           "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/60 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
           active && "bg-accent font-medium",
-          action && "pr-9",
+          action && (wideAction ? "pr-16" : "pr-9"),
         )}
       >
         {icon}

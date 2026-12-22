@@ -278,7 +278,7 @@ export function AssetToolTile({
                     {Object.entries(run.output).map(([key, value]) => (
                       <div key={key} className="grid gap-0.5">
                         <dt className="text-xs text-muted-foreground">{outputLabel(key)}</dt>
-                        <dd className="min-w-0 font-mono text-xs break-words">
+                        <dd className="min-w-0 font-mono text-xs break-words whitespace-pre-line">
                           {formatOutput(value)}
                         </dd>
                       </div>
@@ -523,7 +523,19 @@ function SchedulePicker({
 function formatOutput(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Sí" : "No";
-  if (Array.isArray(value)) return value.length ? value.map(String).join(", ") : "—";
+  if (Array.isArray(value)) {
+    if (!value.length) return "—";
+    // Listas de objetos (p. ej. las fuentes de «Reputación»): su resumen o su etiqueta, uno por
+    // línea.
+    if (value.every((v) => v && typeof v === "object")) {
+      return value
+        .map((v: Record<string, unknown>) =>
+          String(v.summary ?? v.label ?? JSON.stringify(v)),
+        )
+        .join("\n");
+    }
+    return value.map(String).join(", ");
+  }
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return formatUtc(value);
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);

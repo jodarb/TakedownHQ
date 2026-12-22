@@ -60,6 +60,8 @@ export interface ToolRead {
   manual_only_types: AssetType[];
   /** Usa un diccionario editable (la UI muestra su subida); ver ToolWordlist. */
   needs_wordlist: boolean;
+  /** Qué guarda el diccionario, en plural («rutas», «acortadores»). */
+  wordlist_noun: string;
   /** Toca al objetivo: admite «Salir por el VPS» (config.use_vps). */
   supports_vps: boolean;
   /** Usa la lista de dominios legítimos; `legit_domains_usage` dice para qué. */

@@ -34,8 +34,16 @@ class ClientRead(BaseModel):
     id: uuid.UUID
     name: str
     notes: str | None
+    # Dominios oficiales de la marca: de ellos salen los dominios parecidos que se vigilan.
+    official_domains: list[str] = []
     asset_count: int = 0
     # Créditos y consumo; nulo si el cliente no tiene o la opción general está desactivada.
     credits: ClientCreditStatus | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class OfficialDomainsUpdate(BaseModel):
+    """Dominios oficiales del cliente (reemplaza la lista). Admite defanged y `www.`."""
+
+    domains: list[str] = Field(default_factory=list, max_length=100)

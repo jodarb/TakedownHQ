@@ -17,6 +17,11 @@ Los valores de esta página son los **por defecto** del código (`default_config
 | `dirbuster` | Descubrimiento de rutas | dominio, URL | **Sí** | solo a mano, por web | — (filas en `web_captures` con `path`) |
 | `download` | Contenido descargable | URL | **Sí** | al registrar | — (evidencias + IOC propuesto) |
 | `platform` | Detección de plataforma | Dominio, URL | No (sin red) | al registrar | `platform` (solo si está vacía) |
+| `reputation` | Reputación | dominio, URL | No (consulta a terceros) | al registrar (una vez) y al pasar a Solicitado (cada 24 h) | `reputation` |
+| `shortener` | Expansión de acortadores | URL | No (sin red) | solo a mano | — (destino en la ejecución) |
+| `wayback` | Wayback Machine | dominio, URL | No (archive.org visita la página) | al pasar a Confirmado | — (copia y fechas en la ejecución) |
+
+Los **dominios parecidos** (typosquatting) no son una herramienta de activo: se comprueban por cliente desde su ficha (`/clients/:id`), a partir de sus dominios oficiales. Ver «Dominios parecidos» en CLAUDE.md.
 
 «Toca al objetivo» = `Tool.supports_vps`. Estas herramientas van siempre por el contenedor aislado, admiten «Salir por el VPS» y **no se lanzan solas por la IP del servidor sin permiso** (ver [ARQUITECTURA.md](ARQUITECTURA.md#modelo-de-seguridad-operativa)).
 
@@ -32,6 +37,8 @@ En URLs, las herramientas de dominio trabajan sobre el **host** de la URL (WHOIS
 | `dirbuster` | `concurrency` | 8 | 1–30 | Peticiones simultáneas |
 | `dirbuster` | `timeout_ms` | 8000 | 1.000–30.000 | Tiempo de espera por petición |
 | `download` | `max_mb` | 25 | 1–100 | Tamaño máximo del fichero. Por encima no hay hash ni evidencia |
+| `reputation` | `openphish_cache_hours` | 6 | 1–48 | Horas que se guarda en caché el feed de OpenPhish (se descarga entero) |
+| `wayback` | `save_page` | 1 | 0–1 | 1 = guarda la página en archive.org; 0 = solo consulta las fechas de archivado |
 
 **User agents** (`web`, `liveness` y la captura de rutas de `dirbuster`): cada web se visita con los cuatro de por defecto (Chrome · Windows, el principal; Safari · iPhone y Chrome · Android, como móviles; Googlebot) y con los que se añadan en Configuración → General (hasta 10). `web` y «Capturar» guardan aparte la visita de cada user agent que ve un contenido distinto del principal; `liveness` los prueba por orden hasta que uno ve la web en línea (basta con uno). «Rotar el user agent» (`ua_rotation`, activado por defecto) en la configuración de cada una decide si las automáticas usan todos o solo el principal; a mano, lo elige el analista en cada ejecución (ver «Capturas web» en CLAUDE.md).
 
@@ -47,7 +54,8 @@ Además, en cada herramienta:
 |---|---|---|
 | Dominios legítimos (`legit_domains`) | `subdomains` (no los consulta), `web` (resumen sin hermanos legítimos) | `params["legit_domains"]` (`Tool.needs_legit_domains`) |
 | User agents de la rotación (por defecto + `AppSettings.extra_user_agents`) | `web`, `liveness`, `dirbuster` (solo «Capturar») | `params["user_agents"]` (`Tool.needs_user_agents`): todos o solo el principal según `params["ua_rotation"]` o `ToolConfig.ua_rotation` |
-| Diccionario (`tool_wordlists`) | `dirbuster` | `params["paths"]` (`Tool.needs_wordlist`) |
+| Diccionario (`tool_wordlists`) | `dirbuster` (rutas), `shortener` (acortadores; la `0040` siembra unos 60) | `params["paths"]` (`Tool.needs_wordlist`; `Tool.wordlist_noun` da el texto de la UI) |
+| Última captura de la propia URL (raíz del host, sin ruta) | `shortener` | `params["capture"]` (`Tool.needs_last_capture`) |
 | Dominios de servicio del catálogo (`host_suffixes` de los proveedores activos) | `platform` | `params["platform_catalog"]` = `[{name, host_suffixes}]` (`Tool.needs_platform_catalog`) |
 | Salida por el VPS | `web`, `liveness`, `dirbuster`, `download` | `params["egress"]` (`proxy`, `net`, `name`) |
 | Resolvers DNS públicos (`DNS_RESOLVERS`) | `dns`, `hosting`, `liveness` | `settings.dns_resolvers` (por defecto 1.1.1.1 y 8.8.8.8) |
@@ -61,6 +69,10 @@ Además, en cada herramienta:
 | `hosting` | DNS de Team Cymru (ASN) y RDAP del RIR | No |
 | `dns` | Resolvers públicos | No |
 | `platform` | Nada: el catálogo y la lista integrada `KNOWN_PLATFORMS` ([tools/platforms.py](../backend/app/tools/platforms.py)) | No |
+| `reputation` | Feed de OpenPhish (en caché), URLhaus, Google Safe Browsing (Lookup API v4), VirusTotal (API v3, 4 consultas/min) y búsqueda de urlscan.io | URLhaus: `URLHAUS_AUTH_KEY`; Safe Browsing: `GOOGLE_SAFE_BROWSING_KEY`; VirusTotal: `VIRUSTOTAL_API_KEY`; urlscan.io: opcional (`URLSCAN_API_KEY`). Sin su clave, la fuente queda desactivada y el resto funciona |
+| `shortener` | Nada: la cadena de redirecciones de la última captura y la lista de acortadores | No |
+| `wayback` | «Save Page Now» y CDX de archive.org | Opcional: `ARCHIVE_ORG_ACCESS_KEY` y `ARCHIVE_ORG_SECRET_KEY` (API autenticada, más margen) |
+| Dominios parecidos (por cliente) | Resolvers públicos (NS, A, AAAA, MX) y RDAP de las registradas | No |
 | `web`, `liveness`, `dirbuster`, `download` | El propio objetivo, desde el contenedor aislado | — |
 
 ## Qué devuelve una herramienta
