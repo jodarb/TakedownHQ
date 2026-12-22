@@ -120,4 +120,4 @@ Propiedades de `assets` que escriben las herramientas:
 - Se aplican solas al arrancar el backend (`alembic upgrade head`).
 - `docker compose exec backend alembic check` comprueba que los modelos y las migraciones están sincronizados (también en el CI).
 - Un tipo de activo nuevo necesita `ALTER TYPE asset_type ADD VALUE` en una migración.
-- `0008` precarga 30 proveedores en una base de datos nueva; `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos; `0034`, como reglas del ciclo de vida, las dos que antes estaban en el código («Vuelve tras retirada» y «Posible caída»); `0040`, la lista de acortadores de `shortener`.
+- `0008` precarga 30 proveedores en una base de datos nueva y `0042` añade 154 más (`alembic/seed/providers_0042.json`; completa los que ya existan sin pisarlos); `0017` siembra el diccionario de `dirbuster`; `0020`, 37 dominios legítimos; `0034`, como reglas del ciclo de vida, las dos que antes estaban en el código («Vuelve tras retirada» y «Posible caída»); `0040`, la lista de acortadores de `shortener`.

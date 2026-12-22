@@ -1,0 +1,5306 @@
+[
+  {
+    "name": "GoDaddy",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "146"
+      ],
+      "ns_suffixes": [
+        "domaincontrol.com"
+      ],
+      "asns": [
+        26496,
+        398101
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://legalportal.godaddy.com/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@godaddy.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.4806242505",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Portal legal con categoría específica de Phishing; supportcenter.godaddy.com/AbuseReport redirige aquí. GoDaddy no informa del resultado. La denuncia por email puede derivarse al formulario."
+  },
+  {
+    "name": "Namecheap",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1068"
+      ],
+      "ns_suffixes": [
+        "registrar-servers.com"
+      ],
+      "asns": [
+        22612
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@namecheap.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.namecheap.com/support/knowledgebase/article.aspx/9196/5/how-and-where-can-i-file-abuse-complaints/",
+        "label": "Cómo reportar abuso (ticket «Abuse Reports»)",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.6613102107",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@namecheaphosting.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Acepta ticket de soporte (categoría Abuse Reports) o email. Para dominios alojados en su hosting: abuse@namecheaphosting.com. Ofrecen API de reportes a entidades de seguridad aprobadas (abuseescalation@namecheap.com). abuse@namecheap.com es para dominios registrados; abuse@namecheaphosting.com para contenido alojado."
+  },
+  {
+    "name": "Tucows / OpenSRS",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "69"
+      ],
+      "ns_suffixes": [
+        "trs-dns.com",
+        "trs-dns.net"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://tucowsdomains.com/report-abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "domainabuse@tucows.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.4165350123",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Grupo Tucows (OpenSRS, Enom, Ascio, EPAG, Hover). Responde con número de caso; usa formulario por categoría (Phishing)."
+  },
+  {
+    "name": "eNom",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "48"
+      ],
+      "ns_suffixes": [
+        "name-services.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@enom.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://support.enom.com/support/solutions/articles/201000130069-report-domain-abuse-to-enom",
+        "label": "Cómo reportar abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.4165350123",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Parte del grupo Tucows; también se puede usar el formulario de Tucows."
+  },
+  {
+    "name": "NameSilo",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1479"
+      ],
+      "ns_suffixes": [
+        "dnsowl.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.namesilo.com/report_abuse.php",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@namesilo.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.4805240066",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Su política indica que los reportes deben ir por el formulario; el email es secundario. Respuesta históricamente lenta."
+  },
+  {
+    "name": "Porkbun",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1861"
+      ],
+      "ns_suffixes": [
+        "porkbun.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://porkbun.com/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@porkbun.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.8557675286",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Exige prueba verificable; confirma recepción por email en 24 h y solo responde si necesita más información."
+  },
+  {
+    "name": "Dynadot",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "472",
+        "1559",
+        "1637",
+        "1638",
+        "1651",
+        "1652",
+        "1653",
+        "1718",
+        "1719",
+        "1720",
+        "1864",
+        "1865",
+        "1866",
+        "1867",
+        "2282",
+        "2283",
+        "2284",
+        "2285",
+        "2286",
+        "4031",
+        "4032",
+        "4033",
+        "4034",
+        "4035"
+      ],
+      "ns_suffixes": [
+        "dyna-ns.net"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@dynadot.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.dynadot.com/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.6502620100",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Opera muchas acreditaciones (Dynadot0–17 LLC, etc.) con el mismo RDAP. Exigen evidencia concreta."
+  },
+  {
+    "name": "Gname",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1923",
+        "3941",
+        "3942",
+        "3943",
+        "3944",
+        "3945",
+        "3946",
+        "3947",
+        "3948",
+        "3949",
+        "3950",
+        "3980",
+        "3981",
+        "3982",
+        "3983",
+        "3984",
+        "3985",
+        "3986",
+        "3987",
+        "3988",
+        "3989",
+        "3990",
+        "3991",
+        "3992",
+        "3993",
+        "3994",
+        "3995",
+        "3996",
+        "3997",
+        "3998",
+        "3999",
+        "4000",
+        "4001",
+        "4002",
+        "4003",
+        "4004",
+        "4005",
+        "4006",
+        "4007",
+        "4008",
+        "4009",
+        "4010",
+        "4011",
+        "4012",
+        "4013",
+        "4014",
+        "4015",
+        "4016",
+        "4017",
+        "4018",
+        "4019",
+        "4043",
+        "4044",
+        "4045",
+        "4046",
+        "4047",
+        "4048",
+        "4049",
+        "4050",
+        "4051"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "complaint@gname.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://kfsc.gname.net/help/295.html",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+65.65189986",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador muy usado en phishing; opera ~60 acreditaciones (Gname 001–059 Inc). Investiga en 3 días laborables; recomienda su sistema de reporte online (enlazado en la política)."
+  },
+  {
+    "name": "Hostinger",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1636"
+      ],
+      "ns_suffixes": [
+        "dns-parking.com"
+      ],
+      "asns": [
+        47583
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.hostinger.com/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@hostinger.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse-tracker@hostinger.com",
+        "label": "Abuso (RDAP registrador)",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+37064503378",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Suspende directamente dominios de phishing deliberado. Canal 24/7."
+  },
+  {
+    "name": "PDR (PublicDomainRegistry)",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "303"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse-contact@publicdomainregistry.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://publicdomainregistry.com/process-for-handling-abuse/",
+        "label": "Proceso de abuso (formulario)",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.2013775952",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador mayorista (Newfold/antes Endurance) con muchos revendedores; usar opción DOMAIN ABUSE > Phishing."
+  },
+  {
+    "name": "Alibaba Cloud",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting",
+      "cdn"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "420",
+        "1599",
+        "3819"
+      ],
+      "ns_suffixes": [
+        "hichina.com"
+      ],
+      "asns": [
+        37963,
+        45102
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "DomainAbuse@service.aliyun.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://report.aliyun.com/",
+        "label": "Centro de denuncias",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+86.95187",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Acreditaciones: Alibaba Cloud Computing (Beijing), HiChina (www.net.cn) y Alibaba Cloud US. Piden prueba válida del abuso. Elegir 'Illegal Information Reporting' y aportar pruebas. El abuse-c del ASN es un buzón personal, no incluido."
+  },
+  {
+    "name": "WebNic (Web Commerce Communications)",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "460"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "compliance_abuse@webnic.cc",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.webnic.cc/report-abuse/",
+        "label": "Formulario de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+60.189836788",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador mayorista malasio; ICANN ha criticado su lentitud ante reportes. Incluir evidencia completa."
+  },
+  {
+    "name": "Network Solutions",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "2"
+      ],
+      "ns_suffixes": [
+        "worldnic.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "domain.operations@web.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+1.8777228662",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Parte de Newfold Digital (Web.com). El contacto de abuso RDAP es el buzón de Web.com."
+  },
+  {
+    "name": "Register.com",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "9"
+      ],
+      "ns_suffixes": [
+        "register.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "domain.operations@web.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+1.8777228662",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Marca de Network Solutions (Newfold Digital); mismo equipo de abuso."
+  },
+  {
+    "name": "OVHcloud",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "433"
+      ],
+      "ns_suffixes": [
+        "ovh.net",
+        "anycast.me"
+      ],
+      "asns": [
+        16276
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.ovh.com/abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@ovh.net",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+33.972101007",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "form",
+        "value": "https://www.ovhcloud.com/en/abuse/",
+        "label": "Formulario de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "El formulario exige validar el envío mediante enlace por email; rechaza reportes incompletos."
+  },
+  {
+    "name": "IONOS",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "83"
+      ],
+      "ns_suffixes": [
+        "ui-dns.com",
+        "ui-dns.de",
+        "ui-dns.biz",
+        "ui-dns.org"
+      ],
+      "asns": [
+        8560
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@ionos.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.ionos.com/terms-gtc/domain/terms-abuse",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.6105601459",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "No responde al denunciante (procesos automatizados). Ojo: ui-dns.* lo comparten marcas del grupo (Arsys, Strato). IONOS no responde al denunciante. Indicar claramente el tipo de abuso (p. ej. phishing)."
+  },
+  {
+    "name": "Gandi",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "81"
+      ],
+      "ns_suffixes": [
+        "gandi.net"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://help.gandi.net/en/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@support.gandi.net",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+33.170377661",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Envía acuse con número de ticket; los reportes los revisa una persona. (Grupo Your.Online.)"
+  },
+  {
+    "name": "Key-Systems / RRPproxy",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "269",
+        "1345"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://abuse.cleandns.space/cleandns",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@key-systems.net",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+49.68949396850",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Parte de Team Internet (CentralNic). Los reportes generales se gestionan vía CleanDNS; respuesta en 72 h laborables."
+  },
+  {
+    "name": "Squarespace",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting",
+      "platform"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "895",
+        "3827"
+      ],
+      "ns_suffixes": [
+        "squarespacedns.com",
+        "googledomains.com"
+      ],
+      "host_suffixes": [
+        "squarespace.com"
+      ],
+      "platforms": [
+        "squarespace"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse-complaints@squarespace.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+1.6466935324",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "form",
+        "value": "https://support.squarespace.com/hc/en-us/requests/new?ticket_form_id=23532118441357",
+        "label": "Denuncia de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse-network@squarespace.com",
+        "label": "Abuso (red)",
+        "preferred": false
+      }
+    ],
+    "notes": "Absorbió Google Domains (IANA 895 era Google); Google Domains ya no existe como registrador. Las webs con dominio propio también pueden estar en Squarespace (ASN 53831)."
+  },
+  {
+    "name": "Name.com",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "625"
+      ],
+      "ns_suffixes": [
+        "name.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.name.com/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@name.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.7202492374",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "No admite reportes por teléfono: redirige al formulario escrito."
+  },
+  {
+    "name": "Epik",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "617"
+      ],
+      "ns_suffixes": [
+        "epik.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@epik.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.epik.com/abuse-policy/",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.7373015923",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Para phishing pide indicar la marca suplantada. Acceso limitado a contenido si solo es registrador."
+  },
+  {
+    "name": "Sav.com",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "609",
+        "3891",
+        "3892",
+        "3893",
+        "3894",
+        "3895",
+        "3896",
+        "3897",
+        "3898",
+        "3899",
+        "3900",
+        "3901",
+        "3902",
+        "3903",
+        "3904",
+        "3905",
+        "3906",
+        "3907",
+        "3908",
+        "3909",
+        "3910",
+        "3911",
+        "3912",
+        "3913",
+        "3914",
+        "3915",
+        "3916",
+        "3917",
+        "3918",
+        "3919",
+        "3920",
+        "3921",
+        "3922",
+        "3923",
+        "3924",
+        "3925",
+        "3926",
+        "3927",
+        "3928",
+        "3929",
+        "3930",
+        "3931",
+        "3932",
+        "3933",
+        "3934",
+        "3935",
+        "3936",
+        "3937",
+        "3938",
+        "3939",
+        "3940"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse-contact@sav.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+1.8723954105",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Gestión de abuso externalizada a CleanDNS. Opera ~50 acreditaciones (Sav.com LLC - 1..50)."
+  },
+  {
+    "name": "NiceNIC",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "3765"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://nicenic.com/reportabuse.php",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@nicenic.net",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+852.68581004",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Indican que el email se reserva a autoridades; el público debe usar el formulario. Muy usado en fraude."
+  },
+  {
+    "name": "Spaceship",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "3862"
+      ],
+      "ns_suffixes": [
+        "spaceship.net",
+        "spaceship.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@spaceship.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.spaceship.com/legal/how-to-report-abuse-incidents-in-spaceship/",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.9854014545",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Del grupo Namecheap. Tickets en ~24 h; pide URLs, cabeceras y capturas."
+  },
+  {
+    "name": "Openprovider (Hosting Concepts / Registrar.eu)",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1647"
+      ],
+      "ns_suffixes": [
+        "openprovider.eu",
+        "openprovider.nl"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.openprovider.com/company/contact-us/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@registrar.eu",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+31.104482297",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador mayorista; suspende de inmediato si confirma phishing. No suspende por spam genérico."
+  },
+  {
+    "name": "Internet.bs",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "2487"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@internet.bs",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+1.5163015301",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Regery (Devexpanse)",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "4342"
+      ],
+      "ns_suffixes": [
+        "regery.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@regery.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+44.7488848630",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Arsys",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "379"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@nicline.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.arsys.es/legal/abuso",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+34.941620100",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@arsys.es",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "web",
+        "value": "https://arsys.net/legal/abuse",
+        "label": "Política de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Español (grupo IONOS). Solo contacta al denunciante si confirma el abuso. Autoridades: abuse-authorities@nicline.com. Sus NS (ns-arsys.ui-dns.*) comparten sufijo con IONOS. Grupo IONOS: su red se anuncia hoy desde AS8560 (IONOS); AS20718 no está anunciado. Para dominios NICLINE: abuse@nicline.com."
+  },
+  {
+    "name": "DonDominio (Soluciones Corporativas IP)",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1383"
+      ],
+      "ns_suffixes": [
+        "dondominio.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@scip.es",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.dondominio.com/es/abuse/",
+        "label": "Denuncia de abusos",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+34.871986387",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador español (Mallorca). Solo responde si necesita información adicional."
+  },
+  {
+    "name": "Dinahosting",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1262"
+      ],
+      "ns_suffixes": [
+        "dinahosting.com"
+      ],
+      "asns": [
+        42612
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@dinahosting.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse-domains@dinahosting.com",
+        "label": "Abuso de dominios (RDAP)",
+        "preferred": false
+      },
+      {
+        "kind": "web",
+        "value": "https://dinahosting.com/abuse",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+34.981040200",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador español (Santiago de Compostela). Autoridades: abuse-authorities@dinahosting.com. Hosting español. Autoridades: abuse-authorities@dinahosting.com."
+  },
+  {
+    "name": "STRATO",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "141"
+      ],
+      "asns": [
+        6724
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse-domains@cronon.net",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+49.30398020",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@strato.de",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Strato registra gTLD a través de Cronon GmbH (grupo IONOS). Sus NS (ns-strato.ui-dns.*) comparten sufijo con IONOS. Solo acepta denuncias por email en abuse@strato.de."
+  },
+  {
+    "name": "Aruba",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "896"
+      ],
+      "ns_suffixes": [
+        "aruba.it",
+        "arubadns.net",
+        "technorail.com"
+      ],
+      "asns": [
+        31034
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.aruba.it/abuse.aspx",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@staff.aruba.it",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Proveedor italiano; reporte vía formulario web (Segnala abuso)."
+  },
+  {
+    "name": "Register.it",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "168"
+      ],
+      "ns_suffixes": [
+        "register.it"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.register.it/abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@register.it",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+39.05520021555",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Register SpA (grupo team.blue, igual que Nominalia). Recomiendan el formulario frente al email."
+  },
+  {
+    "name": "West.cn (Chengdu West Dimension)",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1556"
+      ],
+      "ns_suffixes": [
+        "myhostadmin.net"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@west.cn",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+86.2862778877",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador chino muy presente en abuso."
+  },
+  {
+    "name": "West263 International",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1915"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@hkdns.hk",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+852.30697963",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Filial de Hong Kong vinculada a West.cn."
+  },
+  {
+    "name": "Xin Net",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "120"
+      ],
+      "ns_suffixes": [
+        "xincache.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "supervision@xinnet.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+86.4008182233",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Wix",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting",
+      "platform"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "3817"
+      ],
+      "ns_suffixes": [
+        "wixdns.net"
+      ],
+      "host_suffixes": [
+        "wixsite.com",
+        "wixstudio.com"
+      ],
+      "platforms": [
+        "wix"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.wix.com/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@wix.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "form",
+        "value": "https://www.wix.com/upgrade/abuse",
+        "label": "Denuncia de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Crea ticket con ID; tramitación habitual en 3 días laborables. Cubre webs Wix y dominios registrados por Wix. Elegir «Phishing or Spam». Wix procesa en unos 3 días laborables."
+  },
+  {
+    "name": "Global Domain Group",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "3956"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@globaldomaingroup.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.globaldomaingroup.com/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.8053943992",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador mayorista reciente, frecuente en abuso."
+  },
+  {
+    "name": "MarkMonitor",
+    "kinds": [
+      "registrar"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "292",
+        "3838"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abusecomplaints@markmonitor.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://corp.markmonitor.com/domain/ui/abuse-report",
+        "label": "Formulario de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.2086851750",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador corporativo (Newfold); casi siempre dominios legítimos de marcas, rara vez phishing."
+  },
+  {
+    "name": "CSC Corporate Domains",
+    "kinds": [
+      "registrar",
+      "dns"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "299"
+      ],
+      "ns_suffixes": [
+        "cscdns.net"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "domainabuse@cscglobal.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+1.8887802723",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador corporativo; útil sobre todo para dominios de marca propios."
+  },
+  {
+    "name": "Nominalia",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "76"
+      ],
+      "ns_suffixes": [
+        "nominalia.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.nominalia.com/abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@nominalia.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+39.05520021555",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador español (Barcelona), grupo team.blue. Recomiendan el formulario."
+  },
+  {
+    "name": "Cloudflare",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting",
+      "cdn",
+      "platform"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1910"
+      ],
+      "ns_suffixes": [
+        "ns.cloudflare.com"
+      ],
+      "asns": [
+        13335
+      ],
+      "host_suffixes": [
+        "pages.dev",
+        "r2.dev",
+        "trycloudflare.com",
+        "workers.dev"
+      ],
+      "platforms": [
+        "cloudflare pages",
+        "cloudflare r2",
+        "cloudflare workers",
+        "trycloudflare"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://abuse.cloudflare.com/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "registrar-abuse@cloudflare.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+1.6503198930",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@cloudflare.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "form",
+        "value": "https://abuse.cloudflare.com/phishing",
+        "label": "Denuncia de phishing",
+        "preferred": false
+      }
+    ],
+    "notes": "En el formulario elegir una categoría «Registrar -». Si solo es proxy/CDN, usar las categorías generales. Cloudflare indica que normalmente no procesa denuncias por email; usar el formulario. CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen. Ya existe «Cloudflare» (registrar/cdn/dns): añadir kind platform y estos host_suffixes. En pages.dev, workers.dev, r2.dev y trycloudflare.com Cloudflare SÍ aloja el contenido y lo retira. No tramita quejas por correo."
+  },
+  {
+    "name": "cdmon (10dencehispahard)",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "1403"
+      ],
+      "ns_suffixes": [
+        "cdmon.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@cdmon.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "phone",
+        "value": "+34.935677577",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Registrador español (Malgrat de Mar)."
+  },
+  {
+    "name": "acens (Telefónica)",
+    "kinds": [
+      "registrar",
+      "dns",
+      "hosting"
+    ],
+    "match_rules": {
+      "iana_ids": [
+        "140"
+      ],
+      "ns_suffixes": [
+        "acens.net"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@acens.net",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.acens.com/abuse/",
+        "label": "Política de abuso",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+34.911418583",
+        "label": "Teléfono de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Filial de Telefónica España."
+  },
+  {
+    "name": "Amazon Web Services",
+    "kinds": [
+      "hosting",
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        16509,
+        14618
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://support.aws.amazon.com/#/contacts/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "trustandsafety@support.aws.com",
+        "label": "Trust & Safety",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@amazonaws.com",
+        "label": "Abuso (envíos automatizados)",
+        "preferred": false
+      }
+    ],
+    "notes": "Varias IPs: email a Trust & Safety con CSV adjunto. No requiere cuenta AWS."
+  },
+  {
+    "name": "Hetzner",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        24940,
+        213230,
+        212317
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://abuse.hetzner.com/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@hetzner.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "DigitalOcean",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        14061
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.digitalocean.com/company/contact/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@digitalocean.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Akamai",
+    "kinds": [
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        20940,
+        16625
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.akamai.com/global-services/support/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@akamai.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Formulario para plataformas de entrega/seguridad de Akamai. CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Fastly",
+    "kinds": [
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        54113
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@fastly.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Imperva (Incapsula)",
+    "kinds": [
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        19551
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "ww.dis.abuse@thalesgroup.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Imperva pertenece a Thales; el abuse-c del ASN apunta a Thales. El antiguo abuse@incapsula.com figura en ARIN sin validar desde 2020. CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Sucuri",
+    "kinds": [
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        30148
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "soc@sucuri.net",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "WAF/proxy (GoDaddy). CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Google",
+    "kinds": [
+      "hosting",
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        396982,
+        15169
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://support.google.com/code/contact/cloud_platform_report",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "google-cloud-compliance@google.com",
+        "label": "Abuso (Google Cloud)",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "network-abuse@google.com",
+        "label": "Abuso de red",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Microsoft",
+    "kinds": [
+      "hosting",
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        8075,
+        8068
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://msrc.microsoft.com/report/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@microsoft.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Akamai Connected Cloud (Linode)",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        63949
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.akamai.com/legal/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@linode.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Página con un formulario por categoría (phishing, malware, etc.)."
+  },
+  {
+    "name": "Vultr (The Constant Company)",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        20473
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@constant.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Vultr opera bajo The Constant Company; el formulario web de Vultr no se pudo verificar."
+  },
+  {
+    "name": "Contabo",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        51167,
+        40021,
+        141995
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://contabo.com/en/abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@contabo.de",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Contabo pide usar solo el formulario para denuncias."
+  },
+  {
+    "name": "Oracle Cloud",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        31898
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@oracle.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Oracle no publica un formulario de abuso de OCI. El abuse-c del ASN lista network-contact_ww_grp@oracle.com y abuse@oracleemaildelivery.com (este último del servicio Email Delivery)."
+  },
+  {
+    "name": "Tencent Cloud",
+    "kinds": [
+      "hosting",
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        132203,
+        45090
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.tencentcloud.com/report-platform",
+        "label": "Plataforma de denuncias",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@tencent.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Usar 'Illegal Content Complaint' para contenido alojado."
+  },
+  {
+    "name": "Huawei Cloud",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        136907,
+        55990
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "hwssecurity@huaweicloud.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "No hay formulario internacional verificado."
+  },
+  {
+    "name": "Leaseweb",
+    "kinds": [
+      "hosting",
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        60781,
+        28753,
+        30633,
+        59253
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://www.leaseweb.com/en/about-us/legal/abuse-handling",
+        "label": "Gestión de abusos",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@nl.leaseweb.com",
+        "label": "Abuso (NL)",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@de.leaseweb.com",
+        "label": "Abuso (DE)",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@us.leaseweb.com",
+        "label": "Abuso (US)",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@sg.leaseweb.com",
+        "label": "Abuso (SG)",
+        "preferred": false
+      }
+    ],
+    "notes": "Cada entidad regional tiene su ASN y buzón; AS16265 ya no es de Leaseweb (FiberRing)."
+  },
+  {
+    "name": "Scaleway",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        12876
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://console.scaleway.com/support/abuses/create/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.scaleway.com/en/contact-trust-and-safety/",
+        "label": "Trust & Safety",
+        "preferred": false
+      }
+    ],
+    "notes": "El formulario no requiere ser cliente. El abuse-c RIR del ASN (abuse@proxad.net) es heredado del grupo Iliad."
+  },
+  {
+    "name": "Newfold Digital (Bluehost, HostGator, Unified Layer)",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        46606
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://newfold.com/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@bluehost.com",
+        "label": "Abuso (Bluehost)",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@unifiedlayer.com",
+        "label": "Abuso (Unified Layer)",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "hosting.com (A2 Hosting)",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        55293
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@hosting.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://kb.hosting.com/docs/reporting-suspected-policy-violations",
+        "label": "Cómo denunciar",
+        "preferred": false
+      }
+    ],
+    "notes": "A2 Hosting se ha integrado en hosting.com."
+  },
+  {
+    "name": "SiteGround",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "email",
+        "value": "compliance@siteground.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Sin ASN propio: aloja en Google Cloud (AS396982). Para UE/UK (DSA): compliance@siteground.co.uk."
+  },
+  {
+    "name": "InMotion Hosting",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        22611
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@inmotionhosting.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.inmotionhosting.com/legal/general-notice/",
+        "label": "Formulario de infracción de ToS",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "DreamHost",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        26347
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@dreamhost.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "domain-abuse@dreamhost.com",
+        "label": "Abuso (dominios / RIR)",
+        "preferred": false
+      }
+    ],
+    "notes": "Un dominio por denuncia."
+  },
+  {
+    "name": "Hostwinds",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        54290
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "net-abuse-global@hostpapa.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "El ASN figura ahora a nombre de HostPapa."
+  },
+  {
+    "name": "ColoCrossing",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        36352
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "net-abuse-global@hostpapa.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "El ASN figura ahora a nombre de HostPapa. Proveedor frecuente en reportes de VPS maliciosos."
+  },
+  {
+    "name": "M247",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        9009
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@m247.ro",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Muy usado por proveedores de VPN y VPS."
+  },
+  {
+    "name": "FranTech Solutions (BuyVM)",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        53667
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "admin@frantech.ca",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Respuesta a denuncias reportada como irregular."
+  },
+  {
+    "name": "Psychz Networks",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        40676
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@psychz.net",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Aeza Group",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        210644
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@aeza.ru",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Sancionado por OFAC (EE. UU.) y Reino Unido en julio de 2025 como hosting 'bulletproof'; baja probabilidad de retirada. Valorar escalar a registrador/CERT."
+  },
+  {
+    "name": "Selectel",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        49505,
+        50340
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@selectel.ru",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Timeweb",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        9123
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@timeweb.ru",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Beget",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        198610
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@beget.ru",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@beget.com",
+        "label": "Abuso (web oficial)",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "REG.RU (hosting)",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        197695
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@reg.ru",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.reg.ru/legal/abuse/",
+        "label": "Política de abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Raiola Networks",
+    "kinds": [
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        56958
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@as56958.net",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Hosting español (Lugo)."
+  },
+  {
+    "name": "CDN77 (DataCamp)",
+    "kinds": [
+      "cdn",
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        60068
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@datacamp.co.uk",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "DataCamp también da tránsito/servidores a terceros. CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Bunny.net",
+    "kinds": [
+      "cdn"
+    ],
+    "match_rules": {
+      "asns": [
+        200325
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://bunny.net/abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@bunnycdn.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Respuesta habitual en ~48 h. CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Gcore",
+    "kinds": [
+      "cdn",
+      "hosting"
+    ],
+    "match_rules": {
+      "asns": [
+        199524
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://abuse.gcore.com/hc/en-us/requests/new?ticket_form_id=34297484792977",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@gcore.com",
+        "label": "Abuso",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@gcore.lu",
+        "label": "Abuso (RIR)",
+        "preferred": false
+      }
+    ],
+    "notes": "CDN/proxy inverso: reenvía la denuncia al cliente y puede revelar el origen; denunciar también al hosting de origen."
+  },
+  {
+    "name": "Fly.io",
+    "kinds": [
+      "hosting",
+      "platform"
+    ],
+    "match_rules": {
+      "asns": [
+        40509
+      ],
+      "host_suffixes": [
+        "fly.dev"
+      ],
+      "platforms": [
+        "fly.io"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@fly.io",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Indicado por personal de Fly.io en su foro."
+  },
+  {
+    "name": "Render",
+    "kinds": [
+      "hosting",
+      "platform"
+    ],
+    "match_rules": {
+      "asns": [
+        397273
+      ],
+      "host_suffixes": [
+        "onrender.com"
+      ],
+      "platforms": [
+        "render"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@render.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "support@render.com",
+        "label": "Soporte",
+        "preferred": false
+      }
+    ],
+    "notes": "Subdominios *.onrender.com. El soporte de Render también indica support@render.com o el formulario «Contact Support» del panel."
+  },
+  {
+    "name": "Vercel",
+    "kinds": [
+      "hosting",
+      "cdn",
+      "platform"
+    ],
+    "match_rules": {
+      "asns": [
+        922
+      ],
+      "host_suffixes": [
+        "now.sh",
+        "vercel.app"
+      ],
+      "platforms": [
+        "vercel"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://vercel.com/abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@vercel.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Subdominios *.vercel.app. No reenviar denuncias duplicadas de la misma URL. Los envíos por el formulario pueden tardar semanas; incluir URL exacta, marca suplantada y capturas."
+  },
+  {
+    "name": "Heroku",
+    "kinds": [
+      "hosting",
+      "platform"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "herokuapp.com"
+      ],
+      "platforms": [
+        "heroku"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "heroku-abuse@salesforce.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Sin ASN propio: corre sobre AWS. Subdominios *.herokuapp.com; incluir el hostname completo. Las apps nuevas tienen sufijo aleatorio (<app>-<id>.herokuapp.com): dar el host exacto."
+  },
+  {
+    "name": "Netlify",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "netlify.app"
+      ],
+      "platforms": [
+        "netlify"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.netlify.com/support/?topic=Report+Fraud+or+Abuse",
+        "label": "Denuncia de fraude o abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "fraud@netlify.com",
+        "label": "Fraude",
+        "preferred": false
+      }
+    ],
+    "notes": "En el formulario, tema «Report Fraud or Abuse». Hay quejas de que fraud@ rechaza correos con URLs de phishing: mejor el formulario."
+  },
+  {
+    "name": "GitLab",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "gitlab.io",
+        "gitlab.com"
+      ],
+      "platforms": [
+        "gitlab",
+        "gitlab pages"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@gitlab.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://handbook.gitlab.com/handbook/security/security-operations/trustandsafety/",
+        "label": "Trust & Safety (botón Report abuse)",
+        "preferred": false
+      }
+    ],
+    "notes": "Incluir las URLs de gitlab.com/gitlab.io y descripción detallada."
+  },
+  {
+    "name": "Replit",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "replit.app",
+        "replit.dev",
+        "repl.co"
+      ],
+      "platforms": [
+        "replit"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@replit.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Asunto breve (p. ej. «Phishing Attempt Detected») con URLs, usuario y capturas. También hay «Report» en la portada de cada app."
+  },
+  {
+    "name": "Weebly / Square Online",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "weebly.com",
+        "weeblysite.com",
+        "square.site"
+      ],
+      "platforms": [
+        "weebly",
+        "square online"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "weebly-abuse@squareup.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.weebly.com/uk/spam",
+        "label": "Formulario de spam y abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "WordPress.com",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "wordpress.com"
+      ],
+      "platforms": [
+        "wordpress.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://wordpress.com/abuse/?report_type=technology",
+        "label": "Denuncia de phishing",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://wordpress.com/abuse/",
+        "label": "Denuncia de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "El phishing va en «daño tecnológico» (report_type=technology). No requiere cuenta. Los WordPress autoalojados se denuncian a su hosting."
+  },
+  {
+    "name": "Webflow",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "webflow.io"
+      ],
+      "platforms": [
+        "webflow"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://support.webflow.com/issues/report-spam-or-abuse",
+        "label": "Denuncia de spam o phishing",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Framer",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "framer.website",
+        "framer.app",
+        "framer.ai"
+      ],
+      "platforms": [
+        "framer"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@framer.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Carrd",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "carrd.co"
+      ],
+      "platforms": [
+        "carrd"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://carrd.com/contact",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "En el formulario de contacto, categoría «I'd like to report abuse or a violation of the Content Policy»."
+  },
+  {
+    "name": "Tilda",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "tilda.ws"
+      ],
+      "platforms": [
+        "tilda"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://tilda.cc/abuse/",
+        "label": "Denuncia de contenido abusivo",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "SITE123",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "site123.me"
+      ],
+      "platforms": [
+        "site123"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.site123.com/abuse",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@site123.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Jimdo",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "jimdosite.com",
+        "jimdofree.com"
+      ],
+      "platforms": [
+        "jimdo"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://jimdo-legal.zendesk.com/hc/en-us/requests/new?ticket_form_id=239123",
+        "label": "Denuncia de contenido",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Typeform",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "typeform.com"
+      ],
+      "platforms": [
+        "typeform"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://successteam.typeform.com/to/KjmZCq",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://help.typeform.com/hc/en-us/articles/360034113252-Report-Abuse",
+        "label": "Ayuda: denunciar abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Jotform",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "jotform.com"
+      ],
+      "platforms": [
+        "jotform"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.jotform.com/report-abuse/",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "jotform.me/.co son dominios de formularios de Jotform; verificar si se usan."
+  },
+  {
+    "name": "Zoho",
+    "kinds": [
+      "mail",
+      "platform"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "zoho.com",
+        "zoho.eu",
+        "zoho.in",
+        "zoho.com.au"
+      ],
+      "host_suffixes": [
+        "zohopublic.com",
+        "zohopublic.eu",
+        "zohosites.com"
+      ],
+      "platforms": [
+        "zoho forms",
+        "zoho mail",
+        "zoho"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.zoho.com/report-abuse/",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@zohocorp.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Cubre Zoho Forms (forms.zohopublic.com), Zoho Sites y Zoho Mail (MX mx.zoho.*)."
+  },
+  {
+    "name": "Notion",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "notion.site"
+      ],
+      "platforms": [
+        "notion"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://www.notion.com/help/report-inappropriate-content",
+        "label": "Denuncia desde la página (••• → Report page)",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.notion.so/Report-inappropriate-content-9feb9f2f9d8c40b1b7d289b155907de0",
+        "label": "Formulario de contenido inapropiado",
+        "preferred": false
+      }
+    ],
+    "notes": "En la página: ••• → «Report page» → «Phishing or spam»."
+  },
+  {
+    "name": "Canva",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "canva.site"
+      ],
+      "platforms": [
+        "canva"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@canva.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "canva.site cubre my.canva.site."
+  },
+  {
+    "name": "Adobe Express",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "express.adobe.com",
+        "new.express.adobe.com"
+      ],
+      "platforms": [
+        "adobe express"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@adobe.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://helpx.adobe.com/express/using/report-abuse.html",
+        "label": "Report Abuse (pie de la página publicada)",
+        "preferred": false
+      }
+    ],
+    "notes": "La opción «Report Abuse» está al pie de cada página publicada de Express."
+  },
+  {
+    "name": "Linktree",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "linktr.ee"
+      ],
+      "platforms": [
+        "linktree"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://linktr.ee/trust/report",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Dropbox",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "dropbox.com",
+        "dropboxusercontent.com",
+        "db.tt"
+      ],
+      "platforms": [
+        "dropbox"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.dropbox.com/support/abuse",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@dropbox.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Box",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "box.com",
+        "app.box.com",
+        "box.net"
+      ],
+      "platforms": [
+        "box"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@box.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Con sesión, en la vista previa del fichero: ⋯ → «Report Abuse»."
+  },
+  {
+    "name": "WeTransfer",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "wetransfer.com",
+        "we.tl"
+      ],
+      "platforms": [
+        "wetransfer"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://wetransfer.com/help-center/security-privacy/reporting-abuse",
+        "label": "Denuncia de transferencia («Report this transfer»)",
+        "preferred": true
+      }
+    ],
+    "notes": "Cada transferencia tiene el enlace «Report this transfer» que abre el formulario."
+  },
+  {
+    "name": "MEGA",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "mega.nz",
+        "mega.io"
+      ],
+      "platforms": [
+        "mega"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "takedown@mega.io",
+        "label": "Retirada de contenido",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://mega.io/takedown",
+        "label": "Política de retirada",
+        "preferred": false
+      },
+      {
+        "kind": "email",
+        "value": "abuse@mega.nz",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "MediaFire",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "mediafire.com"
+      ],
+      "platforms": [
+        "mediafire"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.mediafire.com/help/submit_a_ticket.php?type=abuse",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@mediafire.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "Discord",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "discord.com",
+        "discord.gg",
+        "discordapp.com",
+        "discordapp.net"
+      ],
+      "platforms": [
+        "discord"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://discord.com/safety/360044103651-reporting-abusive-behavior-to-discord",
+        "label": "Denuncia (en la app)",
+        "preferred": true
+      }
+    ],
+    "notes": "La vía documentada es el «Report» de la app. discordapp.com/net cubren el CDN (cdn.discordapp.com, media.discordapp.net)."
+  },
+  {
+    "name": "IPFS.io (Protocol Labs)",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "ipfs.io",
+        "dweb.link"
+      ],
+      "platforms": [
+        "ipfs"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@ipfs.io",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Solo bloquea en sus gateways (lista BadBits): el mismo CID sigue en otros gateways. Hay quejas de rebotes."
+  },
+  {
+    "name": "ngrok",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "domain",
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "ngrok-free.app",
+        "ngrok-free.dev",
+        "ngrok.app",
+        "ngrok.dev",
+        "ngrok.io"
+      ],
+      "platforms": [
+        "ngrok"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@ngrok.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Enviar el endpoint y lo observado. Tiene API de denuncias para volumen alto."
+  },
+  {
+    "name": "Bitly",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "bit.ly",
+        "bitly.com",
+        "j.mp"
+      ],
+      "platforms": [
+        "bitly"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://bitlyteam.formstack.com/forms/reporting_abuse_2024update",
+        "label": "Denuncia de enlace",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://bitly.com/pages/trust/report-abuse/",
+        "label": "Ayuda: denunciar abuso",
+        "preferred": false
+      }
+    ]
+  },
+  {
+    "name": "TinyURL",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "tinyurl.com"
+      ],
+      "platforms": [
+        "tinyurl"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@tinyurl.com",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Proceso manual y lento según usuarios."
+  },
+  {
+    "name": "Snapchat",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "snapchat.com"
+      ],
+      "platforms": [
+        "snapchat"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://values.snap.com/safety/safety-reporting",
+        "label": "Denuncia de seguridad",
+        "preferred": true
+      }
+    ],
+    "notes": "Para suplantación, formulario de soporte «Report a safety concern»; Snap solo acepta las de la persona suplantada."
+  },
+  {
+    "name": "Pinterest",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "pinterest.com",
+        "pinterest.es",
+        "pin.it"
+      ],
+      "platforms": [
+        "pinterest"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://help.pinterest.com/en/article/report-impersonation",
+        "label": "Denuncia de suplantación",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://help.pinterest.com/en/article/report-a-scam",
+        "label": "Denuncia de estafa",
+        "preferred": false
+      }
+    ],
+    "notes": "Contacto → «Report a policy violation» → «Report account impersonation», con la URL del perfil."
+  },
+  {
+    "name": "Reddit",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "reddit.com",
+        "redd.it"
+      ],
+      "platforms": [
+        "reddit"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.reddit.com/report",
+        "label": "Formulario de denuncia",
+        "preferred": true
+      }
+    ],
+    "notes": "Elegir «This content is impersonation» para suplantación de marca."
+  },
+  {
+    "name": "Threads",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "threads.net",
+        "threads.com"
+      ],
+      "platforms": [
+        "threads"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://help.instagram.com/contact/636276399721841",
+        "label": "Denuncia de suplantación (Instagram/Threads)",
+        "preferred": true
+      }
+    ],
+    "notes": "Es de Meta: el formulario de Instagram cubre Threads."
+  },
+  {
+    "name": "Twitch",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "twitch.tv"
+      ],
+      "platforms": [
+        "twitch"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://help.twitch.tv/s/article/how-to-file-a-user-report",
+        "label": "Denuncia de usuario",
+        "preferred": true
+      }
+    ],
+    "notes": "Se denuncia desde el canal (⋮ bajo el reproductor). Suplantación de marcas y phishing están en sus normas."
+  },
+  {
+    "name": "Vimeo",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "url",
+      "social_profile",
+      "social_post"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "vimeo.com"
+      ],
+      "platforms": [
+        "vimeo"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://help.vimeo.com/hc/en-us/articles/12426004118417",
+        "label": "Denuncia de abuso (bandera)",
+        "preferred": true
+      }
+    ]
+  },
+  {
+    "name": "Viber",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "social_profile",
+      "phone"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "viber.com",
+        "invite.viber.com"
+      ],
+      "platforms": [
+        "viber"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://help.viber.com/hc/en-us/articles/8922694984733-Report-inappropriate-content",
+        "label": "Denuncia en la app",
+        "preferred": true
+      }
+    ],
+    "notes": "En el chat: Info → «Report this contact» (motivo «Catfishing (impersonation)»). Las cuentas de empresa se denuncian aparte."
+  },
+  {
+    "name": "Yahoo Mail",
+    "kinds": [
+      "mail"
+    ],
+    "asset_types": [
+      "email"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "yahoodns.net"
+      ],
+      "host_suffixes": [
+        "yahoo.com",
+        "yahoo.es",
+        "ymail.com",
+        "rocketmail.com",
+        "aol.com"
+      ],
+      "platforms": [
+        "yahoo mail",
+        "aol mail"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://help.yahoo.com/kb/account?ct=TOP_HIDE_INHELP_ABS&sbct=ISS_SPAMREC&c=Email",
+        "label": "Denuncia de cuenta (spam, suplantación)",
+        "preferred": true
+      }
+    ],
+    "notes": "MX de yahoo.com y aol.com: *.yahoodns.net."
+  },
+  {
+    "name": "Proton",
+    "kinds": [
+      "mail"
+    ],
+    "asset_types": [
+      "email"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "protonmail.ch"
+      ],
+      "host_suffixes": [
+        "proton.me",
+        "protonmail.com",
+        "pm.me"
+      ],
+      "platforms": [
+        "proton mail"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://proton.me/support/report-abuse",
+        "label": "Denuncia de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@proton.me",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Indicar la dirección denunciada, contacto propio y qué ocurrió."
+  },
+  {
+    "name": "GMX / WEB.DE / mail.com",
+    "kinds": [
+      "mail"
+    ],
+    "asset_types": [
+      "email"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "gmx.net",
+        "web.de",
+        "mail.com"
+      ],
+      "host_suffixes": [
+        "gmx.net",
+        "gmx.de",
+        "gmx.com",
+        "gmx.es",
+        "gmx.at",
+        "gmx.ch",
+        "web.de",
+        "mail.com"
+      ],
+      "platforms": [
+        "gmx",
+        "web.de",
+        "mail.com"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://postmaster.gmx.net/en/phishing",
+        "label": "Denuncia de phishing",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://postmaster.web.de/en/phishing",
+        "label": "Denuncia de phishing (WEB.DE)",
+        "preferred": false
+      }
+    ],
+    "notes": "Formularios de postmaster para phishing enviado o alojado en su infraestructura (1&1 Mail & Media)."
+  },
+  {
+    "name": "Mail.ru",
+    "kinds": [
+      "mail"
+    ],
+    "asset_types": [
+      "email"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "mail.ru"
+      ],
+      "host_suffixes": [
+        "mail.ru",
+        "inbox.ru",
+        "list.ru",
+        "bk.ru",
+        "internet.ru"
+      ],
+      "platforms": [
+        "mail.ru"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://help.mail.ru/mail/forms/support/",
+        "label": "Formulario de soporte",
+        "preferred": true
+      }
+    ],
+    "notes": "No hay correo público de abuso verificado."
+  },
+  {
+    "name": "Yandex",
+    "kinds": [
+      "mail"
+    ],
+    "asset_types": [
+      "email"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "yandex.ru",
+        "yandex.net"
+      ],
+      "host_suffixes": [
+        "yandex.ru",
+        "yandex.com",
+        "ya.ru"
+      ],
+      "platforms": [
+        "yandex mail"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "phishing@support.yandex.ru",
+        "label": "Denuncia de phishing",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@yandex.com",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Adjuntar el mensaje con todas sus propiedades (.eml)."
+  },
+  {
+    "name": "Apple iCloud Mail",
+    "kinds": [
+      "mail"
+    ],
+    "asset_types": [
+      "email"
+    ],
+    "match_rules": {
+      "mx_suffixes": [
+        "icloud.com"
+      ],
+      "host_suffixes": [
+        "icloud.com",
+        "me.com",
+        "mac.com"
+      ],
+      "platforms": [
+        "icloud"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@icloud.com",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "reportphishing@apple.com",
+        "label": "Phishing que suplanta a Apple",
+        "preferred": false
+      }
+    ],
+    "notes": "abuse@icloud.com para suplantación o abuso desde cuentas iCloud; reportphishing@apple.com solo si suplanta a Apple."
+  },
+  {
+    "name": "Amazon",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "marketplace_listing",
+      "url",
+      "email"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "amazon.com",
+        "amazon.es",
+        "amazon.co.uk",
+        "amazon.de",
+        "amazon.fr",
+        "amazon.it",
+        "amzn.to",
+        "amzn.eu"
+      ],
+      "platforms": [
+        "amazon"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.amazon.com/report/infringement",
+        "label": "Denuncia de infracción (marca)",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "stop-spoofing@amazon.com",
+        "label": "Phishing que suplanta a Amazon",
+        "preferred": false
+      }
+    ],
+    "notes": "El formulario de infracción requiere cuenta de Amazon. No confundir con «Amazon Web Services» (hosting)."
+  },
+  {
+    "name": "eBay",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "marketplace_listing",
+      "url",
+      "email"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "ebay.com",
+        "ebay.es",
+        "ebay.co.uk",
+        "ebay.de"
+      ],
+      "platforms": [
+        "ebay"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "spoof@ebay.com",
+        "label": "Phishing que suplanta a eBay",
+        "preferred": true
+      }
+    ],
+    "notes": "Reenviar como adjunto. eBay UK usa spoof@ebay.co.uk. Para anuncios que infringen marca, programa VeRO (no verificado aquí)."
+  },
+  {
+    "name": "Vinted",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "marketplace_listing",
+      "social_profile"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "vinted.es",
+        "vinted.com",
+        "vinted.fr",
+        "vinted.it",
+        "vinted.co.uk",
+        "vinted.de"
+      ],
+      "platforms": [
+        "vinted"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.vinted.com/help/notice_and_action_form",
+        "label": "Notice & Action (contenido ilegal / PI)",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://www.vinted.com/help/288",
+        "label": "Denunciar un miembro o anuncio",
+        "preferred": false
+      }
+    ],
+    "notes": "El Notice & Action es para titulares de derechos o su representante; pueden pedir certificado de marca."
+  },
+  {
+    "name": "Google Play",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "mobile_app"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "play.google.com"
+      ],
+      "platforms": [
+        "google play"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://support.google.com/googleplay/android-developer/contact/policy_violation_report",
+        "label": "Denuncia de infracción de políticas",
+        "preferred": true
+      },
+      {
+        "kind": "web",
+        "value": "https://support.google.com/googleplay/answer/2853570",
+        "label": "Marcar app como inapropiada",
+        "preferred": false
+      }
+    ],
+    "notes": "Hace falta el nombre de paquete. Para suplantación, tipo «Impersonation»."
+  },
+  {
+    "name": "App Store",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "mobile_app"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "apps.apple.com"
+      ],
+      "platforms": [
+        "app store"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://reportaproblem.apple.com",
+        "label": "Report a Problem → «Report a scam or fraud»",
+        "preferred": true
+      }
+    ],
+    "notes": "Requiere Apple Account. En «I'd like to…» elegir «Report a scam or fraud»."
+  },
+  {
+    "name": "Wallapop",
+    "kinds": [
+      "platform"
+    ],
+    "asset_types": [
+      "marketplace_listing"
+    ],
+    "match_rules": {
+      "host_suffixes": [
+        "wallapop.com",
+        "es.wallapop.com"
+      ],
+      "platforms": [
+        "wallapop"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://ayuda.wallapop.com/hc/en-us/articles/360004664778",
+        "label": "Canal «Denunciar contenido ilegal en Wallapop»",
+        "preferred": true
+      }
+    ],
+    "notes": "Los anuncios normales se denuncian con «Denunciar producto» en la app; el contenido ilegal (DSA art. 16) va por su canal propio enlazado en ese artículo."
+  },
+  {
+    "name": "Verisign",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "com",
+        "net",
+        "cc",
+        "tv",
+        "name"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://verisign.my.site.com/ReportAbuse/",
+        "label": "Formulario de abuso DNS",
+        "preferred": true
+      }
+    ],
+    "notes": "Registro de .com/.net. Pide contactar antes con el registrador; el formulario es para cuando el registrador no actúa."
+  },
+  {
+    "name": "Public Interest Registry (PIR)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "org",
+        "ngo",
+        "ong"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://pir.org/report-abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Su política antiabuso cubre phishing, pharming, malware, botnets y spam en todos sus TLD."
+  },
+  {
+    "name": "Identity Digital",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "info",
+        "pro",
+        "mobi",
+        "live",
+        "life",
+        "world",
+        "email",
+        "today",
+        "digital",
+        "network",
+        "center",
+        "support",
+        "ltd"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@identity.digital",
+        "label": "Equipo de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.identity.digital/policies/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Antes Donuts/Afilias, gestiona cientos de gTLD (la lista de TLD es parcial). Publica informes trimestrales antiabuso."
+  },
+  {
+    "name": "Internet Computer Bureau (.io)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "io",
+        "ac",
+        "sh"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@icb.co.uk",
+        "label": "Abuso .io",
+        "preferred": true
+      }
+    ],
+    "notes": "Filial de Identity Digital. La política publicada habla solo de .io; .ac y .sh los gestiona la misma filial."
+  },
+  {
+    "name": "Radix",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "online",
+        "site",
+        "store",
+        "tech",
+        "website",
+        "space",
+        "fun",
+        "host",
+        "press",
+        "uno",
+        "pw"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://radix.website/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@radix.support",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Hace análisis proactivo y suspende con serverHold en sus TLD."
+  },
+  {
+    "name": "XYZ.COM (XYZ Registry)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "xyz",
+        "college",
+        "rent",
+        "security",
+        "protection",
+        "theatre",
+        "car",
+        "cars",
+        "auto",
+        "beauty",
+        "hair",
+        "makeup",
+        "skin",
+        "quest",
+        "baby",
+        "lol",
+        "mom",
+        "pics"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "xyz_abuse@gen.xyz",
+        "label": "Equipo antiabuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://gen.xyz/abuse",
+        "label": "Ticket de abuso 24/7",
+        "preferred": false
+      }
+    ],
+    "notes": "Tiene programa antiabuso con suspensión de phishing e informes trimestrales. Gestiona .xyz y 34 TLD más; esta lista es parcial."
+  },
+  {
+    "name": "ShortDot",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "icu",
+        "bond",
+        "cyou",
+        "cfd",
+        "sbs",
+        "buzz"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@nic.icu",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://shortdot.bond/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "TLD muy abusados en phishing. Con avisos de fuentes de confianza pone el dominio en serverHold y avisa al registrador."
+  },
+  {
+    "name": ".TOP Registry",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "top"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "support@nic.top",
+        "label": "Contacto general del registro",
+        "preferred": true
+      }
+    ],
+    "notes": "No hay un buzón de abuso verificado (el sitio bloquea el acceso automático). ICANN le abrió expediente en 2024 por no atender avisos de phishing y lo cerró en 2025. Mejor ir primero al registrador."
+  },
+  {
+    "name": "GMO Registry",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "shop",
+        "tokyo",
+        "nagoya",
+        "yokohama",
+        "okinawa",
+        "ryukyu"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@gmoregistry.com",
+        "label": "Abuse Officer",
+        "preferred": true
+      }
+    ],
+    "notes": "Analiza periódicamente sus TLD en busca de phishing, pharming, malware y botnets."
+  },
+  {
+    "name": "GoDaddy Registry",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "us",
+        "biz"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://domainabuse.registry.godaddy",
+        "label": "Domain Abuse Center",
+        "preferred": true
+      }
+    ],
+    "notes": "Centro de abuso común a muchos TLD de GoDaddy Registry (antes Neustar); solo .us está confirmado de forma explícita."
+  },
+  {
+    "name": ".CO Registry",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "co"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@registry.co",
+        "label": "Abuso",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://registry.co/report-abuse",
+        "label": "Formulario de abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Política antiabuso que permite suspender rápido sitios de phishing, pharming y malware."
+  },
+  {
+    "name": "Google Registry",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "app",
+        "dev",
+        "page",
+        "new",
+        "how",
+        "soy",
+        "foo",
+        "zip",
+        "mov",
+        "day",
+        "ing",
+        "meme",
+        "esq",
+        "rsvp",
+        "boo",
+        "dad",
+        "phd",
+        "prof",
+        "channel",
+        "nexus"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://services.google.com/fb/forms/google-registry-abuse-report-form/?formtype=phishing",
+        "label": "Formulario de abuso (phishing)",
+        "preferred": true
+      }
+    ],
+    "notes": "Indica que el registrador es el mejor contacto. La lista de TLD es parcial."
+  },
+  {
+    "name": "Red.es (dominios.es)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "es"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "incidencias@incibe-cert.es",
+        "label": "INCIBE-CERT (fraude con dominios .es)",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://www.dominios.es/es/informacion-de-interes/contacto",
+        "label": "Formulario de contacto",
+        "preferred": false
+      },
+      {
+        "kind": "phone",
+        "value": "+34 91 275 06 15",
+        "label": "Atención al usuario (L-V 8-20h)",
+        "preferred": false
+      }
+    ],
+    "notes": "No tiene un canal de abuso específico: el fraude con dominios .es se notifica a INCIBE-CERT, que lo coordina con dominios.es. Su formulario de contacto queda como alternativa."
+  },
+  {
+    "name": "EURid",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "eu"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@eurid.eu",
+        "label": "Abuso .eu",
+        "preferred": true
+      }
+    ],
+    "notes": "Verifica los datos del titular y suspende si no responde. Las órdenes judiciales belgas van a legal@eurid.eu."
+  },
+  {
+    "name": "Nominet",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "uk",
+        "cymru",
+        "wales"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@nominet.uk",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Suspende dominios .uk por phishing tras investigar. Desde nov. 2025 tiene un formulario nuevo (CleanDNS) cuya URL no se ha podido comprobar."
+  },
+  {
+    "name": "DENIC",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "de"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://www.denic.de/en/spam-phishing/",
+        "label": "Información de DENIC sobre phishing",
+        "preferred": true
+      }
+    ],
+    "notes": "No retira phishing: remite al registrador/hosting (abuse vía WHOIS) y a la Verbraucherzentrale."
+  },
+  {
+    "name": "AFNIC",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "fr",
+        "pm",
+        "re",
+        "tf",
+        "wf",
+        "yt"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.afnic.fr/noms-de-domaine/resoudre-un-litige/signaler-nom-de-domaine/",
+        "label": "Signaler un nom de domaine",
+        "preferred": true
+      }
+    ],
+    "notes": "Actúa sobre el dominio, no sobre el contenido. Para víctimas remite a cybermalveillance.gouv.fr."
+  },
+  {
+    "name": "SIDN",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "nl"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "support@sidn.nl",
+        "label": "Soporte SIDN",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://report.netcraft.com/report",
+        "label": "Netcraft (socio de SIDN)",
+        "preferred": false
+      }
+    ],
+    "notes": "Pide ir primero al registrador. Interviene solo en casos excepcionales y como pronto 66 h después del primer aviso."
+  },
+  {
+    "name": "DNS Belgium",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "be",
+        "brussels",
+        "vlaanderen"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "legal@dnsbelgium.be",
+        "label": "Departamento legal",
+        "preferred": true
+      }
+    ],
+    "notes": "Solo actúa por orden de autoridad competente (en fraude, con el FPS Economy). Vigila feeds y avisa a titular y registrador."
+  },
+  {
+    "name": "Registro .it (IIT-CNR)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "it"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "info@nic.it",
+        "label": "Contacto general",
+        "preferred": true
+      }
+    ],
+    "notes": "No publica un canal de abuso: mejor ir al registrador."
+  },
+  {
+    "name": "DNS.PT",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "pt"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://ptsoc.pt.pt/en/reportar-incidentes/",
+        "label": "Notificación de incidentes PTSOC",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "abuse@dns.pt",
+        "label": "Abuso",
+        "preferred": false
+      }
+    ],
+    "notes": "Su SOC hace triaje de abuso y lo traslada a titulares o autoridades."
+  },
+  {
+    "name": "Fundació puntCAT",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "cat"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://domini.cat/en/report-problem",
+        "label": "Informar de un problema",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "suport@domini.cat",
+        "label": "Soporte",
+        "preferred": false
+      }
+    ],
+    "notes": "Formulario para usos contrarios a la política del .cat. Es socio de la Global Cyber Alliance."
+  },
+  {
+    "name": "SWITCH",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "ch",
+        "li"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.antiphishing.ch/en/",
+        "label": "antiphishing.ch",
+        "preferred": true
+      }
+    ],
+    "notes": "Por ley puede bloquear .ch/.li con indicios de phishing o malware; da 10 días al titular para identificarse."
+  },
+  {
+    "name": "nic.at",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "at"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "service@nic.at",
+        "label": "Atención al cliente",
+        "preferred": true
+      }
+    ],
+    "notes": "No se considera autoridad. Spamhaus documenta que reenvía al registrador y rara vez suspende."
+  },
+  {
+    "name": "CIRA",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "ca"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "abuse@cira.ca",
+        "label": "Abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Vigila abuso en .ca. Para fraude también recomienda el Canadian Anti-Fraud Centre."
+  },
+  {
+    "name": "auDA",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "au"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.auda.org.au/about-auda/contact-us/general-enquiry-form/",
+        "label": "Formulario de consulta",
+        "preferred": true
+      }
+    ],
+    "notes": "Acepta avisos de abuso DNS (incluido phishing) y empieza a revisarlos en 1 día hábil."
+  },
+  {
+    "name": "NIC.br (Registro.br)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "br"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "hostmaster@registro.br",
+        "label": "Solicitud de suspensión",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "cert@cert.br",
+        "label": "CERT.br (incidentes)",
+        "preferred": false
+      }
+    ],
+    "notes": "NIC.br acepta solicitudes de suspensión de .br por correo; CERT.br gestiona las notificaciones de incidentes."
+  },
+  {
+    "name": "doMEn (.me)",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "me"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://domain.me/report-abuse/",
+        "label": "Formulario de abuso",
+        "preferred": true
+      }
+    ],
+    "notes": "Ha suspendido dominios a nivel de registro. El backend lo opera Identity Digital."
+  },
+  {
+    "name": "CNNIC",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "cn"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "email",
+        "value": "supervise@cnnic.cn",
+        "label": "Quejas",
+        "preferred": true
+      }
+    ],
+    "notes": "Tramita el phishing con el centro 12321 y el registrador."
+  },
+  {
+    "name": "Coordination Center for TLD RU",
+    "kinds": [
+      "registry"
+    ],
+    "asset_types": [
+      "domain"
+    ],
+    "match_rules": {
+      "tlds": [
+        "ru",
+        "su",
+        "xn--p1ai"
+      ]
+    },
+    "channels": [
+      {
+        "kind": "web",
+        "value": "https://cctld.ru/en/help/safety/",
+        "label": "Organizaciones competentes",
+        "preferred": true
+      }
+    ],
+    "notes": "No acepta avisos directos: hay que pasar por las organizaciones competentes (RU-CERT, Group-IB, Kaspersky…), que piden la suspensión."
+  },
+  {
+    "name": "PhishTank",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://phishtank.org/add_web_phish.php",
+        "label": "Añadir phish (requiere cuenta)",
+        "preferred": true
+      }
+    ],
+    "notes": "Base de datos comunitaria (Cisco Talos) que consumen filtros y navegadores de terceros."
+  },
+  {
+    "name": "URLhaus (abuse.ch)",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://urlhaus.abuse.ch/browse/",
+        "label": "Envío web (requiere cuenta abuse.ch)",
+        "preferred": true
+      }
+    ],
+    "notes": "Solo URLs de malware: el phishing no se acepta. Lo usan proveedores, CERTs y DNS de seguridad."
+  },
+  {
+    "name": "Spamhaus",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "domain",
+      "url",
+      "ip",
+      "email"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://submit.spamhaus.org/",
+        "label": "Spamhaus Submission Portal (requiere cuenta)",
+        "preferred": true
+      }
+    ],
+    "notes": "Listas DBL/SBL usadas por proveedores de correo, ISPs y resolvers DNS."
+  },
+  {
+    "name": "ESET",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url",
+      "domain",
+      "email"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://phishing.eset.com/en-us/report",
+        "label": "Reportar web de phishing",
+        "preferred": true
+      },
+      {
+        "kind": "email",
+        "value": "samples@eset.com",
+        "label": "Correo de phishing (asunto 'phishing email')",
+        "preferred": false
+      }
+    ],
+    "notes": "Antivirus y navegación segura de ESET."
+  },
+  {
+    "name": "Norton (Gen Digital)",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url",
+      "domain"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://submissions.norton.com/",
+        "label": "Norton Submission Portal (falso negativo)",
+        "preferred": true
+      }
+    ],
+    "notes": "Norton Safe Web y productos Norton."
+  },
+  {
+    "name": "FortiGuard (Fortinet)",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url",
+      "domain"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.fortiguard.com/faq/wfratingsubmit",
+        "label": "Web Filter Rating Request",
+        "preferred": true
+      }
+    ],
+    "notes": "Filtro web de FortiGate/FortiClient. Se puede proponer la categoría 'Phishing' o 'Malicious Websites'."
+  },
+  {
+    "name": "Cisco Talos",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "domain",
+      "url",
+      "ip",
+      "email"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://talosintelligence.com/reputation_center/web_reputation",
+        "label": "Disputa de reputación web",
+        "preferred": true
+      },
+      {
+        "kind": "form",
+        "value": "https://talosintelligence.com/reputation_center/sender_domain",
+        "label": "Reputación de dominio remitente",
+        "preferred": false
+      }
+    ],
+    "notes": "Reputación usada por Cisco Secure Email, Firewall y Umbrella. Hace falta cuenta Cisco para abrir tickets."
+  },
+  {
+    "name": "Kaspersky",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url",
+      "domain"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://opentip.kaspersky.com/",
+        "label": "Kaspersky Threat Intelligence Portal",
+        "preferred": true
+      }
+    ],
+    "notes": "Productos Kaspersky. No hay una guía oficial de denuncia; el procedimiento sale de respuestas de moderadores en el foro oficial."
+  },
+  {
+    "name": "Bitdefender",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url",
+      "domain"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://www.bitdefender.com/submit/",
+        "label": "Bitdefender Labs (falsos negativos)",
+        "preferred": true
+      }
+    ],
+    "notes": "Productos Bitdefender. Según el soporte, añade la detección en 72 h como máximo."
+  },
+  {
+    "name": "Trend Micro Site Safety",
+    "kinds": [
+      "blocklist"
+    ],
+    "asset_types": [
+      "url",
+      "domain"
+    ],
+    "match_rules": {},
+    "channels": [
+      {
+        "kind": "form",
+        "value": "https://global.sitesafety.trendmicro.com/",
+        "label": "Site Safety Center (Reclassify Request)",
+        "preferred": true
+      }
+    ],
+    "notes": "Web Reputation de los productos Trend Micro. Hay que confirmar la solicitud por correo; tarda de 2 a 7 días."
+  }
+]
