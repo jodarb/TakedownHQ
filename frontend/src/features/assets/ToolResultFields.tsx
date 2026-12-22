@@ -1,10 +1,10 @@
 // Campos de «Detalles» que salen de la última ejecución correcta de una herramienta: Reputación,
 // Wayback Machine y Expansión de acortadores.
 import { useEffect, useState, type ReactNode } from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { defang, defangText, formatUtc, formatUtcDate } from "@/lib/utils";
+import { cn, defang, defangText, formatUtc, formatUtcDate } from "@/lib/utils";
 import { assetsApi } from "@/services/assets";
 import type { ReputationListing } from "@/types/assets";
 import type { ToolRun } from "@/types/tools";
@@ -14,24 +14,37 @@ import { RegisterUrl } from "./WebsCard";
 /** Ejecuciones recientes que se miran para encontrar la última correcta. */
 const RECENT_RUNS = 5;
 
-/** Última ejecución correcta de la herramienta (`undefined` mientras carga; `null` si no hay). */
-function useLastRun(assetId: string, toolKey: string, refreshKey: unknown) {
-  const [run, setRun] = useState<ToolRun | null | undefined>(undefined);
+/** Última ejecución correcta de la herramienta (`run`: `undefined` mientras carga; `null` si no
+ * hay) y si se ha ejecutado alguna vez, aunque fallara (`tried`). */
+function useLastRunInfo(assetId: string, toolKey: string, refreshKey: unknown) {
+  const [info, setInfo] = useState<{ run: ToolRun | null | undefined; tried: boolean }>({
+    run: undefined,
+    tried: false,
+  });
   useEffect(() => {
     let cancelled = false;
     assetsApi
       .toolRuns(assetId, { tool_key: toolKey, limit: RECENT_RUNS })
       .then((res) => {
-        if (!cancelled) setRun(res.items.find((r) => r.status === "success") ?? null);
+        if (cancelled) return;
+        setInfo({
+          run: res.items.find((r) => r.status === "success") ?? null,
+          tried: res.items.some((r) => r.status === "success" || r.status === "failed"),
+        });
       })
       .catch(() => {
-        if (!cancelled) setRun(null);
+        if (!cancelled) setInfo({ run: null, tried: false });
       });
     return () => {
       cancelled = true;
     };
   }, [assetId, toolKey, refreshKey]);
-  return run;
+  return info;
+}
+
+/** Última ejecución correcta de la herramienta (`undefined` mientras carga; `null` si no hay). */
+function useLastRun(assetId: string, toolKey: string, refreshKey: unknown) {
+  return useLastRunInfo(assetId, toolKey, refreshKey).run;
 }
 
 function text(out: Record<string, unknown>, key: string): string | null {
@@ -140,62 +153,68 @@ export function ReputationField({
 }
 
 /**
- * «Wayback Machine» (dominios y URLs): la copia guardada en archive.org (evidencia externa con
- * fecha) y el primer archivado, que ayuda a fechar la campaña.
+ * «Wayback Machine» (dominios y URLs): «Sí» si archive.org tiene alguna copia que muestre la página
+ * (guardada con 2xx: la de la última ejecución o las primeras y últimas de la URL y de su host),
+ * con un desplegable de los enlaces y su código; si no (o si todas las ejecuciones fallaron), «No». Los errores no se muestran aquí:
+ * están en la ejecución.
  */
 export function WaybackField({ assetId, refreshKey }: { assetId: string; refreshKey: unknown }) {
-  const run = useLastRun(assetId, "wayback", refreshKey);
+  const { run, tried } = useLastRunInfo(assetId, "wayback", refreshKey);
+  const [open, setOpen] = useState(false);
   if (run === undefined) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
-  if (run === null) return <Unchecked />;
+  // Ejecutada, pero sin ninguna correcta: no hay datos de archive.org.
+  if (run === null) return tried ? <span>No</span> : <Unchecked />;
 
   const out = run.output ?? {};
-  const archived = text(out, "archived_url");
-  const archivedAt = text(out, "archived_at");
-  const first = text(out, "first_archived");
-  const firstUrl = text(out, "first_archived_url");
-  const hostFirst = text(out, "host_first_archived");
-  const hostFirstUrl = text(out, "host_first_archived_url");
-  const isDate = (v: string | null) => !!v && /^\d{4}-\d{2}-\d{2}T/.test(v);
+  const copies: { label: string; url: string; at: string | null; status: number | null }[] = [];
+  const add = (label: string, prefix: string) => {
+    const url = text(out, `${prefix}_url`);
+    const at = text(out, prefix === "archived" ? "archived_at" : prefix);
+    const raw = out[`${prefix}_status`];
+    const status = typeof raw === "number" ? raw : null;
+    // Solo las copias que muestran la página: las que se guardaron con un 404, un 403 o una
+    // redirección no la muestran. Sin código (ejecuciones antiguas o copia aún sin indexar), sí.
+    if (status !== null && (status < 200 || status >= 300)) return;
+    if (url && !copies.some((c) => c.url === url)) {
+      copies.push({ label, url, at: at && /^\d{4}-\d{2}-\d{2}T/.test(at) ? at : null, status });
+    }
+  };
+  add("Copia guardada", "archived");
+  add("Primer archivado", "first_archived");
+  add("Último archivado", "last_archived");
+  add("Primer archivado del host", "host_first_archived");
+  add("Último archivado del host", "host_last_archived");
 
+  if (copies.length === 0) return <span>No</span>;
   return (
     <span className="grid gap-1 text-sm">
-      {archived ? (
-        <span>
-          <OutLink href={archived}>Copia guardada</OutLink>
-          {archivedAt && isDate(archivedAt) && (
-            <span className="text-muted-foreground"> · {formatUtc(archivedAt)}</span>
-          )}
-        </span>
-      ) : (
-        out.saved === false && (
-          <span className="text-xs text-warning">
-            No se pudo guardar{text(out, "save_error") && <>: {text(out, "save_error")}</>}
-          </span>
-        )
-      )}
-      {first && (
-        <span>
-          <span className="text-muted-foreground">Primer archivado: </span>
-          {isDate(first) ? (
-            firstUrl ? (
-              <OutLink href={firstUrl}>{formatUtcDate(first)}</OutLink>
-            ) : (
-              formatUtcDate(first)
-            )
-          ) : (
-            first
-          )}
-        </span>
-      )}
-      {hostFirst && isDate(hostFirst) && (
-        <span className="text-xs">
-          <span className="text-muted-foreground">Primer archivado del host: </span>
-          {hostFirstUrl ? (
-            <OutLink href={hostFirstUrl}>{formatUtcDate(hostFirst)}</OutLink>
-          ) : (
-            formatUtcDate(hostFirst)
-          )}
-        </span>
+      <span className="flex flex-wrap items-center gap-2">
+        Sí
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex w-fit items-center gap-1 text-xs text-primary hover:underline"
+        >
+          <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+          {copies.length} {copies.length === 1 ? "copia en archive.org" : "copias en archive.org"}
+        </button>
+      </span>
+      {open && (
+        <ul className="grid gap-1.5 text-xs">
+          {copies.map((c) => (
+            <li key={c.url} className="grid gap-0.5">
+              <span className="text-muted-foreground">
+                {c.label}
+                {c.at && <> · {formatUtc(c.at)}</>}
+                {c.status !== null && <> · HTTP {c.status}</>}
+              </span>
+              <OutLink href={c.url}>
+                <span className="font-mono break-all">{defangText(c.url)}</span>
+              </OutLink>
+            </li>
+          ))}
+        </ul>
       )}
     </span>
   );

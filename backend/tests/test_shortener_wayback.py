@@ -93,6 +93,7 @@ def test_cdx_primera_y_ultima():
     assert first == {
         "at": "2020-01-01T00:00:00Z",
         "url": "https://web.archive.org/web/20200101000000/http://a.test/",
+        "status": 200,
     }
     assert last["at"].startswith("2026-12-01")
 
@@ -160,9 +161,9 @@ def test_wayback_guarda_aunque_spn_responda_error(monkeypatch):
     )
     now = wayback.datetime.now(wayback.UTC).strftime("%Y%m%d%H%M%S")
 
-    def edge(client, url, *, last):
+    def edge(client, url, *, last, ok_only=False):
         ts = now if last else "20200101000000"
-        return {"at": wayback.wayback_time(ts), "url": wayback.archived_link(ts, url)}
+        return {"at": wayback.wayback_time(ts), "url": wayback.archived_link(ts, url), "status": 200}
 
     monkeypatch.setattr(wayback, "cdx_edge", edge)
     out = (
@@ -171,6 +172,7 @@ def test_wayback_guarda_aunque_spn_responda_error(monkeypatch):
         .output
     )
     assert out["saved"] is True
+    assert out["archived_status"] == 200
     assert out["archived_url"].endswith("/https://a.test/x")
     assert "save_error" not in out
     assert out["host_first_archived"] == "2020-01-01T00:00:00Z"
@@ -179,7 +181,7 @@ def test_wayback_guarda_aunque_spn_responda_error(monkeypatch):
 def test_wayback_dominio_solo_fechas(monkeypatch):
     seen = []
 
-    def edge(client, url, *, last):
+    def edge(client, url, *, last, ok_only=False):
         seen.append(url)
         return None
 
@@ -187,5 +189,94 @@ def test_wayback_dominio_solo_fechas(monkeypatch):
     out = (
         wayback.WaybackTool().run(snapshot(AssetType.DOMAIN, "a.test"), {"save_page": 0}, {}).output
     )
-    assert seen == ["a.test"]
+    assert seen == ["a.test", "a.test"]  # copias 2xx y, al no haber, cualquiera
     assert out == {"target": "https://a.test/", "first_archived": "Nunca archivada"}
+
+
+SORRY_PAGE = """<html><body><div class="row"><div>
+<h2>Sorry</h2>
+<p>Cannot resolve host no-existe.test. If the site is online, it may be blocking access from our
+service.</p></div></div></body></html>"""
+
+
+def test_save_page_motivo_de_archive_sin_reintentar(monkeypatch):
+    """Con la página de error de «Save Page Now», el motivo es definitivo: no se reintenta."""
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(523, text=SORRY_PAGE, headers={"content-type": "text/html"})
+
+    monkeypatch.setattr(wayback.time, "sleep", lambda s: None)
+    with _client(handler) as client, pytest.raises(ToolError) as e:
+        wayback.save_page(client, "https://no-existe.test/")
+    assert len(calls) == 1
+    msg = str(e.value)
+    assert msg.startswith("No se pudo guardar: el dominio no resuelve desde archive.org")
+    assert "HTTP 523" in msg and "Cannot resolve host no-existe.test" in msg
+
+
+def test_spn2_error_con_motivo(monkeypatch):
+    monkeypatch.setattr(wayback.time, "sleep", lambda s: None)
+
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"job_id": "j1"})
+        return httpx.Response(
+            200, json={"status": "error", "status_ext": "error:blocked", "message": "Blocked."}
+        )
+
+    with _client(handler) as client, pytest.raises(ToolError) as e:
+        wayback.save_page(client, "https://a.test/", {"access": "k", "secret": "s"})
+    assert "la web bloquea a archive.org" in str(e.value)
+    assert "error:blocked" in str(e.value)
+
+
+def test_reason():
+    assert wayback.reason("error:invalid-ssl-cert") == "el certificado TLS de la web no es válido"
+    assert wayback.reason("Algo raro") == "Algo raro"
+
+
+def test_cdx_solo_copias_validas():
+    """Solo cuentan las copias guardadas con 2xx; si no hay, se dice qué guardó archive.org."""
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.params.get("filter"))
+        if request.url.params.get("filter") == wayback.OK_FILTER:
+            return httpx.Response(200, json=[])
+        rows = [["timestamp", "original", "statuscode"], ["20261010155938", "http://a.test/", "404"]]
+        return httpx.Response(200, json=rows)
+
+    with _client(handler) as client:
+        assert wayback.cdx_edge(client, "a.test", last=False, ok_only=True) is None
+        bad = wayback.cdx_edge(client, "a.test", last=True)
+    assert bad["status"] == 404
+    assert seen == [wayback.OK_FILTER, None]
+
+
+def test_wayback_sin_copias_validas(monkeypatch):
+    def edge(client, url, *, last, ok_only=False):
+        if ok_only:
+            return None
+        return {"at": "2026-10-10T15:59:38Z", "url": "https://web.archive.org/web/x", "status": 404}
+
+    monkeypatch.setattr(wayback, "cdx_edge", edge)
+    out = wayback.WaybackTool().run(snapshot(AssetType.DOMAIN, "a.test"), {"save_page": 0}, {})
+    assert out.output["first_archived"] == (
+        "Sin copias válidas: la última (2026-10-10) guardó un error (HTTP 404)"
+    )
+
+
+def test_copia_guardada_con_error(monkeypatch):
+    """«Save Page Now» guarda, pero la web respondió 404: la copia muestra el error."""
+
+    def handler(request):
+        rows = [["timestamp", "statuscode"], ["20261222120000", "404"]]
+        return httpx.Response(200, json=rows)
+
+    out = {"archived_url": "https://web.archive.org/web/20261222120000/https://a.test/"}
+    with _client(handler) as client:
+        wayback._check_saved_status(client, "https://a.test/", out)
+    assert out["archived_status"] == 404
+    assert "HTTP 404" in out["save_note"]

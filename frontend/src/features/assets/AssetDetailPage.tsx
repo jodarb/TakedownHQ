@@ -1,5 +1,12 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, Building2, Coins, Fingerprint, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  ChevronRight,
+  Coins,
+  Fingerprint,
+  Loader2,
+} from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
 import { SearchableSelect } from "@/components/common/SearchableSelect";
@@ -54,7 +61,11 @@ import { flagged as isFlagged, visitsOf } from "./webVisits";
 import { ASSET_TYPE_META } from "./assetTypes";
 import { CopyButton } from "./CopyButton";
 import { DownloadField } from "./DownloadField";
-import { ReputationField, ShortenerField, WaybackField } from "./ToolResultFields";
+import {
+  ReputationField,
+  ShortenerField,
+  WaybackField,
+} from "./ToolResultFields";
 import { HostingField } from "./HostingField";
 import { DnsRecordsField } from "./DnsRecordsField";
 import { SubdomainsField } from "./SubdomainsField";
@@ -82,12 +93,16 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const [changes, setChanges] = useState<AssetHistoryEntry[]>([]);
   const [tools, setTools] = useState<ToolRead[]>([]);
   const [runs, setRuns] = useState<ToolRun[]>([]);
-  const [propertyChanges, setPropertyChanges] = useState<AssetPropertyChange[]>([]);
+  const [propertyChanges, setPropertyChanges] = useState<AssetPropertyChange[]>(
+    [],
+  );
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [patchError, setPatchError] = useState<string | null>(null);
   const [webHosts, setWebHosts] = useState<WebHostSummary[] | null>(null);
-  const [discoveredRoutes, setDiscoveredRoutes] = useState<WebCapture[] | null>(null);
+  const [discoveredRoutes, setDiscoveredRoutes] = useState<WebCapture[] | null>(
+    null,
+  );
   const [webHostsError, setWebHostsError] = useState<string | null>(null);
   // Dominios dados de alta desde una URL: cambian sus vías de takedown (las del dominio).
   const [domainsVersion, setDomainsVersion] = useState(0);
@@ -97,7 +112,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const egress = useContext(DirectEgressContext);
   // Casos de takedown del activo (`undefined` = cargando).
   const [cases, setCases] = useState<TakedownCase[] | undefined>(undefined);
-  const updateCase = (updated: TakedownCase) => setCases((prev) => upsertCase(prev, updated));
+  const updateCase = (updated: TakedownCase) =>
+    setCases((prev) => upsertCase(prev, updated));
   // Estado elegido en el diagrama del ciclo de vida, pendiente de confirmar.
   const [statusTarget, setStatusTarget] = useState<AssetStatus | null>(null);
 
@@ -133,7 +149,10 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (err instanceof ApiError && (err.status === 404 || err.status === 422)) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 404 || err.status === 422)
+        ) {
           setError("El activo no existe o ha sido eliminado.");
         } else {
           setError(err instanceof Error ? err.message : String(err));
@@ -152,14 +171,18 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   useEffect(() => {
     if (!isWebAsset) return;
     let cancelled = false;
-    Promise.all([assetsApi.webHosts(assetId), assetsApi.discoveredRoutes(assetId)])
+    Promise.all([
+      assetsApi.webHosts(assetId),
+      assetsApi.discoveredRoutes(assetId),
+    ])
       .then(([hosts, routes]) => {
         if (cancelled) return;
         setWebHosts(hosts);
         setDiscoveredRoutes(routes);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setWebHostsError(err instanceof Error ? err.message : String(err));
+        if (!cancelled)
+          setWebHostsError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       cancelled = true;
@@ -193,7 +216,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
 
   // Nombre del proveedor del catálogo por ASN, para titular los bloques de Hosting (se recarga con
   // el activo: p. ej. tras dar de alta un proveedor desde las vías de takedown).
-  const [providerByAsn, setProviderByAsn] = useState<Map<number, string>>(new Map());
+  const [providerByAsn, setProviderByAsn] = useState<Map<number, string>>(
+    new Map(),
+  );
   useEffect(() => {
     providersApi
       .list()
@@ -201,7 +226,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
         const map = new Map<number, string>();
         for (const p of providers) {
           if (!p.active) continue;
-          for (const asn of p.match_rules.asns) if (!map.has(asn)) map.set(asn, p.name);
+          for (const asn of p.match_rules.asns)
+            if (!map.has(asn)) map.set(asn, p.name);
         }
         setProviderByAsn(map);
       })
@@ -221,7 +247,12 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   // cada minuto para que la marca refleje si el túnel cae.
   const usesVps =
     asset !== null &&
-    tools.some((t) => t.supports_vps && t.config.use_vps && t.asset_types.includes(asset.type));
+    tools.some(
+      (t) =>
+        t.supports_vps &&
+        t.config.use_vps &&
+        t.asset_types.includes(asset.type),
+    );
   const [vpsStatus, setVpsStatus] = useState<VpsStatus>("checking");
 
   useEffect(() => {
@@ -314,7 +345,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const assetTools = tools.filter(
     (t) => t.asset_types.includes(asset.type) && t.key !== "dirbuster",
   );
-  const dirbusterEnabled = tools.some((t) => t.key === "dirbuster" && t.config.enabled);
+  const dirbusterEnabled = tools.some(
+    (t) => t.key === "dirbuster" && t.config.enabled,
+  );
   const toolNames = Object.fromEntries(tools.map((t) => [t.key, t.name]));
   const shown = meta.defang ? defang(asset.value) : asset.value;
   // Las URLs tienen los mismos datos que un dominio: las herramientas de dominio consultan su host
@@ -324,7 +357,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
   const ownHost = isUrl ? hostOf(asset.value) : asset.value;
   // Última captura de la propia URL (herramienta «web»): de ella salen «Redirección» y «URL final».
   const ownCapture = webHosts?.find((h) => h.host === ownHost)?.latest;
-  const redirected = (ownCapture?.reachable ?? false) && (ownCapture?.redirect_chain.length ?? 0) > 1;
+  const redirected =
+    (ownCapture?.reachable ?? false) &&
+    (ownCapture?.redirect_chain.length ?? 0) > 1;
 
   return (
     <IocMarksProvider
@@ -358,15 +393,22 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               {/* Cliente y naturaleza se cambian aquí: al pulsar el valor se abre un desplegable con
                 buscador. */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-base">
-                <AssetStatusBadge status={asset.status} className="px-3 py-1 text-sm" />
+                <AssetStatusBadge
+                  status={asset.status}
+                  className="px-3 py-1 text-sm"
+                />
                 <SearchableSelect
                   value={asset.client?.id ?? NONE}
                   options={[
                     // Quien no ve los activos sin cliente no puede dejarlo sin cliente.
-                    ...(seesUnassigned ? [{ value: NONE, label: "Sin cliente", muted: true }] : []),
+                    ...(seesUnassigned
+                      ? [{ value: NONE, label: "Sin cliente", muted: true }]
+                      : []),
                     ...clients.map((c) => ({ value: c.id, label: c.name })),
                   ]}
-                  onSelect={(v) => patchFromSelect({ client_id: v === NONE ? null : v })}
+                  onSelect={(v) =>
+                    patchFromSelect({ client_id: v === NONE ? null : v })
+                  }
                   searchPlaceholder="Buscar cliente…"
                   emptyText="Ningún cliente coincide."
                   ariaLabel="Cambiar cliente"
@@ -390,7 +432,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     })),
                   ]}
                   onSelect={(v) =>
-                    patchFromSelect({ nature: v === NONE ? null : (v as AssetNature) })
+                    patchFromSelect({
+                      nature: v === NONE ? null : (v as AssetNature),
+                    })
                   }
                   searchPlaceholder="Buscar naturaleza…"
                   ariaLabel="Cambiar naturaleza"
@@ -401,7 +445,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     {asset.nature ? (
                       ASSET_NATURE_META[asset.nature].label
                     ) : (
-                      <span className="text-muted-foreground">Naturaleza sin determinar</span>
+                      <span className="text-muted-foreground">
+                        Naturaleza sin determinar
+                      </span>
                     )}
                   </span>
                 </SearchableSelect>
@@ -419,10 +465,13 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       {
                         value: "exempt",
                         label: "No consume crédito",
-                        description: "Tras analizarlo, no debe gastar un crédito del cliente.",
+                        description:
+                          "Tras analizarlo, no debe gastar un crédito del cliente.",
                       },
                     ]}
-                    onSelect={(v) => patchFromSelect({ credit_exempt: v === "exempt" })}
+                    onSelect={(v) =>
+                      patchFromSelect({ credit_exempt: v === "exempt" })
+                    }
                     ariaLabel="Cambiar si consume crédito"
                     readOnly={!canWrite}
                   >
@@ -431,7 +480,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       {asset.credit_exempt ? (
                         "No consume crédito"
                       ) : (
-                        <span className="text-muted-foreground">Consume crédito</span>
+                        <span className="text-muted-foreground">
+                          Consume crédito
+                        </span>
                       )}
                     </span>
                   </SearchableSelect>
@@ -445,7 +496,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                   onChange={() => setIocsVersion((v) => v + 1)}
                 />
               </div>
-              {patchError && <p className="text-sm text-destructive">{patchError}</p>}
+              {patchError && (
+                <p className="text-sm text-destructive">{patchError}</p>
+              )}
               {/* Notas: siempre visibles, aunque estén vacías; se editan al pulsarlas. */}
               <div className="max-w-3xl">
                 <InlineNotes
@@ -468,7 +521,11 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               </CardHeader>
               <CardContent className="grid gap-4">
                 {asset.status_suggestion && (
-                  <StatusSuggestion asset={asset} onChanged={onUpdated} readOnly={!canWrite} />
+                  <StatusSuggestion
+                    asset={asset}
+                    onChanged={onUpdated}
+                    readOnly={!canWrite}
+                  />
                 )}
                 <AssetStatusDiagram
                   status={asset.status}
@@ -489,7 +546,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             <div className="relative min-h-0">
               <Card className="max-h-[28rem] gap-3 lg:absolute lg:inset-0 lg:max-h-none">
                 <CardHeader>
-                  <CardTitle className="text-sm">Historial de estados</CardTitle>
+                  <CardTitle className="text-sm">
+                    Historial de estados
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
                   <AssetHistory changes={changes} />
@@ -513,7 +572,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                   <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-[150px_1fr]">
                     <Field label="Tipo">{meta.label}</Field>
                     <Field label="Valor">
-                      <span className="font-mono text-sm break-all">{shown}</span>
+                      <span className="font-mono text-sm break-all">
+                        {shown}
+                      </span>
                     </Field>
                     {domainLike && (
                       <DomainTreeField
@@ -599,7 +660,11 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       </Field>
                     )}
                     {domainLike && (
-                      <Field label={isUrl ? "Subdominios del dominio" : "Subdominios"}>
+                      <Field
+                        label={
+                          isUrl ? "Subdominios del dominio" : "Subdominios"
+                        }
+                      >
                         <SubdomainsField
                           assetId={asset.id}
                           count={asset.subdomain_count}
@@ -625,7 +690,10 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     )}
                     {isUrl && (
                       <Field label="Contenido descargable">
-                        <DownloadField assetId={asset.id} refreshKey={version} />
+                        <DownloadField
+                          assetId={asset.id}
+                          refreshKey={version}
+                        />
                       </Field>
                     )}
                     {isUrl && (
@@ -653,17 +721,26 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                           />
                         </Field>
                         <Field label="Wayback Machine">
-                          <WaybackField assetId={asset.id} refreshKey={version} />
+                          <WaybackField
+                            assetId={asset.id}
+                            refreshKey={version}
+                          />
                         </Field>
                       </>
                     )}
                     {asset.type === "domain" && (
                       <>
                         <Field label="Webs">
-                          <WebCount hosts={webHosts} count={countWebs(webHosts, false)} />
+                          <WebCount
+                            hosts={webHosts}
+                            count={countWebs(webHosts, false)}
+                          />
                         </Field>
                         <Field label="Webs con código válido">
-                          <WebCount hosts={webHosts} count={countWebs(webHosts, true)} />
+                          <WebCount
+                            hosts={webHosts}
+                            count={countWebs(webHosts, true)}
+                          />
                         </Field>
                         <Field label="Webs con indicios de phishing">
                           <PhishingCount hosts={webHosts} />
@@ -690,7 +767,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       <span className="grid gap-0.5">
                         <InlineDateTime
                           iso={asset.requested_at}
-                          onSave={(requested_at) => patchAsset({ requested_at })}
+                          onSave={(requested_at) =>
+                            patchAsset({ requested_at })
+                          }
                           ariaLabel="Editar fecha de solicitud"
                           readOnly={!canWrite}
                         />
@@ -716,7 +795,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                       <span className="grid gap-0.5">
                         <InlineDateTime
                           iso={asset.taken_down_at}
-                          onSave={(taken_down_at) => patchAsset({ taken_down_at })}
+                          onSave={(taken_down_at) =>
+                            patchAsset({ taken_down_at })
+                          }
                           ariaLabel="Editar fecha de retirada"
                           readOnly={!canWrite}
                         />
@@ -741,7 +822,10 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                         }
                       />
                     )}
-                    <DateField label="Última modificación (UTC)" iso={asset.updated_at} />
+                    <DateField
+                      label="Última modificación (UTC)"
+                      iso={asset.updated_at}
+                    />
                   </dl>
                   {/* Quién está detrás del activo: lo que usan las vías de takedown. */}
                   <h3 className="mt-5 mb-3 border-t pt-5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -779,10 +863,14 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                               toolNames={toolNames}
                             />
                           </span>
-                          {(asset.registrar_abuse_email ?? asset.registrar_abuse_phone) && (
+                          {(asset.registrar_abuse_email ??
+                            asset.registrar_abuse_phone) && (
                             <span className="font-mono text-xs text-muted-foreground">
                               abuse:{" "}
-                              {[asset.registrar_abuse_email, asset.registrar_abuse_phone]
+                              {[
+                                asset.registrar_abuse_email,
+                                asset.registrar_abuse_phone,
+                              ]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </span>
@@ -790,7 +878,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                         </span>
                       </Field>
                     ) : (
-                      <Field label="Plataforma">{asset.platform ?? <Empty />}</Field>
+                      <Field label="Plataforma">
+                        {asset.platform ?? <Empty />}
+                      </Field>
                     )}
                     {domainLike && (
                       <Field label="Registro del TLD">
@@ -835,7 +925,9 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
             clientId={asset.client?.id ?? null}
             cases={cases}
             onCaseChange={updateCase}
-            onCaseDeleted={(id) => setCases((prev) => prev?.filter((c) => c.id !== id))}
+            onCaseDeleted={(id) =>
+              setCases((prev) => prev?.filter((c) => c.id !== id))
+            }
             focusCaseId={new URLSearchParams(location.search).get("case")}
             onApplySuggestion={async (status) => {
               const updated = await egress.changeStatus(asset, {
@@ -869,7 +961,8 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
               onRunStarted={() => setVersion((v) => v + 1)}
               dirbusterVps={vpsFor(tools.find((t) => t.key === "dirbuster"))}
               dirbusterUaRotation={
-                tools.find((t) => t.key === "dirbuster")?.config.ua_rotation ?? true
+                tools.find((t) => t.key === "dirbuster")?.config.ua_rotation ??
+                true
               }
             />
           )}
@@ -891,11 +984,15 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                     assetId={asset.id}
                     assetType={asset.type}
                     assetValue={asset.value}
-                    schedule={asset.schedules.find((s) => s.tool_key === tool.key)}
+                    schedule={asset.schedules.find(
+                      (s) => s.tool_key === tool.key,
+                    )}
                     assetStatus={asset.status}
                     onAssetChanged={onUpdated}
                     tool={tool}
-                    activeRun={runs.some((r) => r.tool_key === tool.key && isActiveRun(r.status))}
+                    activeRun={runs.some(
+                      (r) => r.tool_key === tool.key && isActiveRun(r.status),
+                    )}
                     refreshKey={version}
                     onRunStarted={() => setVersion((v) => v + 1)}
                     vps={vpsFor(tool)}
@@ -907,14 +1004,7 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
           </section>
 
           {/* Registro de cambios hechos por herramientas */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Registro de cambios por herramientas</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <AssetChangeLog changes={propertyChanges} toolNames={toolNames} />
-            </CardContent>
-          </Card>
+          <ToolChangeLogCard changes={propertyChanges} toolNames={toolNames} />
         </div>
       </section>
     </IocMarksProvider>
@@ -1012,21 +1102,37 @@ function StatusSuggestion({
  * Hosts con web en su última captura (con cualquiera de los user agents); con `validOnly`, solo
  * los que acaban (tras seguir las redirecciones) en un código 2xx con alguno.
  */
-function countWebs(hosts: WebHostSummary[] | null, validOnly: boolean): number | null {
+function countWebs(
+  hosts: WebHostSummary[] | null,
+  validOnly: boolean,
+): number | null {
   if (!hosts) return null;
   return hosts.filter(({ latest }) =>
     visitsOf(latest).some(
       (v) =>
         v.reachable &&
-        (!validOnly || (v.status_code !== null && v.status_code >= 200 && v.status_code < 300)),
+        (!validOnly ||
+          (v.status_code !== null &&
+            v.status_code >= 200 &&
+            v.status_code < 300)),
     ),
   ).length;
 }
 
-function WebCount({ hosts, count }: { hosts: WebHostSummary[] | null; count: number | null }) {
-  if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
-  if (hosts.length === 0) return <span className="text-muted-foreground">Sin analizar</span>;
-  return <span className="font-medium">{(count ?? 0).toLocaleString("es-ES")}</span>;
+function WebCount({
+  hosts,
+  count,
+}: {
+  hosts: WebHostSummary[] | null;
+  count: number | null;
+}) {
+  if (hosts === null)
+    return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  if (hosts.length === 0)
+    return <span className="text-muted-foreground">Sin analizar</span>;
+  return (
+    <span className="font-medium">{(count ?? 0).toLocaleString("es-ES")}</span>
+  );
 }
 
 /**
@@ -1041,7 +1147,8 @@ function PhishingCount({
   /** Una sola web (la de una URL): «Sí» / «No» en lugar del recuento. */
   single?: boolean;
 }) {
-  if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  if (hosts === null)
+    return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   const analyzed = hosts.filter((h) =>
     visitsOf(h.latest).some((v) => v.reachable && v.analysis),
   );
@@ -1063,12 +1170,16 @@ function PhishingCount({
         const a = v.analysis;
         const parts = [
           a?.critical.length ? `pide ${a.critical.join(", ")}` : null,
-          a?.indicators.length ? `${a.indicators.length} indicador(es) de kit` : null,
+          a?.indicators.length
+            ? `${a.indicators.length} indicador(es) de kit`
+            : null,
         ].filter(Boolean);
         return `${defang(h.host)}${v.label ? ` (${v.label})` : ""}: ${parts.join(" · ")}`;
       }),
   );
-  const flagged = analyzed.filter((h) => visitsOf(h.latest).some((v) => isFlagged(v.analysis)));
+  const flagged = analyzed.filter((h) =>
+    visitsOf(h.latest).some((v) => isFlagged(v.analysis)),
+  );
   return (
     <span
       className={cn("font-medium", flagged.length > 0 && "text-destructive")}
@@ -1078,7 +1189,11 @@ function PhishingCount({
           : "Ninguna web pide datos críticos ni tiene indicadores de kit"
       }
     >
-      {single ? (flagged.length > 0 ? "Sí" : "No") : flagged.length.toLocaleString("es-ES")}
+      {single
+        ? flagged.length > 0
+          ? "Sí"
+          : "No"
+        : flagged.length.toLocaleString("es-ES")}
     </span>
   );
 }
@@ -1087,8 +1202,15 @@ function PhishingCount({
  * ¿La URL redirige? Según su última captura de «Webs y capturas»: «Sí» con la cadena de URLs por
  * las que pasa (desplegable) o «No» con su código HTTP.
  */
-function Redirection({ capture, loading }: { capture: WebCapture | undefined; loading: boolean }) {
-  if (loading) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+function Redirection({
+  capture,
+  loading,
+}: {
+  capture: WebCapture | undefined;
+  loading: boolean;
+}) {
+  if (loading)
+    return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   if (!capture) {
     return (
       <span className="text-muted-foreground" title="Ejecuta «Webs y capturas»">
@@ -1096,7 +1218,8 @@ function Redirection({ capture, loading }: { capture: WebCapture | undefined; lo
       </span>
     );
   }
-  if (!capture.reachable) return <span className="text-muted-foreground">La URL no responde</span>;
+  if (!capture.reachable)
+    return <span className="text-muted-foreground">La URL no responde</span>;
   if (capture.redirect_chain.length < 2) {
     return (
       <span>
@@ -1129,7 +1252,8 @@ function RootUrl({
   isUrl: boolean;
   hosts: WebHostSummary[] | null;
 }) {
-  if (hosts === null) return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
+  if (hosts === null)
+    return <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   const root = hosts.find((h) => h.host === host)?.latest;
   if (!root) return <span className="text-muted-foreground">Sin analizar</span>;
   if (!root.reachable || !root.final_url) {
@@ -1182,12 +1306,17 @@ function ResolvedIps({
     <span className="flex flex-wrap items-start gap-2">
       {ips.length === 0 ? (
         <span className="text-muted-foreground">
-          {Object.keys(records).length === 0 ? "No resuelve" : "Sin registros " + rtype}
+          {Object.keys(records).length === 0
+            ? "No resuelve"
+            : "Sin registros " + rtype}
         </span>
       ) : (
         <span className="grid gap-0.5">
           {ips.map((ip) => (
-            <span key={ip} className="flex items-center gap-1.5 font-mono text-xs">
+            <span
+              key={ip}
+              className="flex items-center gap-1.5 font-mono text-xs"
+            >
               {defang(ip)}
               <IocToggle type="ip" value={ip} context={`DNS · ${rtype}`} />
             </span>
@@ -1230,7 +1359,9 @@ function DateField({
     <Field label={label}>
       <span className="flex flex-wrap items-center gap-2">
         {iso ? (
-          <span className="font-mono text-xs whitespace-nowrap">{formatUtc(iso)}</span>
+          <span className="font-mono text-xs whitespace-nowrap">
+            {formatUtc(iso)}
+          </span>
         ) : (
           <Empty />
         )}
@@ -1242,4 +1373,64 @@ function DateField({
 
 function Empty({ text = "—" }: { text?: string }) {
   return <span className="text-muted-foreground">{text}</span>;
+}
+
+/**
+ * Registro de cambios hechos por herramientas, plegado por defecto: la cabecera muestra cuántos
+ * cambios hay y el más reciente, y el usuario lo despliega para verlos todos.
+ */
+function ToolChangeLogCard({
+  changes,
+  toolNames,
+}: {
+  changes: AssetPropertyChange[];
+  toolNames: Record<string, string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const empty = changes.length === 0;
+  const latest = changes[0];
+  return (
+    <Card>
+      <CardHeader>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          disabled={empty}
+          className="flex w-full items-center gap-2 text-left disabled:cursor-default"
+        >
+          {!empty && (
+            <ChevronRight
+              className={cn(
+                "size-4 shrink-0 text-muted-foreground transition-transform",
+                open && "rotate-90",
+              )}
+            />
+          )}
+          <CardTitle className="text-sm">
+            Registro de cambios por herramientas
+          </CardTitle>
+          {!empty && (
+            <span className="ml-auto text-xs text-muted-foreground">
+              {changes.length} {changes.length === 1 ? "cambio" : "cambios"}
+              {latest && (
+                <>
+                  {" "}
+                  · último{" "}
+                  <span className="font-mono">
+                    {formatUtc(latest.changed_at)}
+                  </span>
+                </>
+              )}
+            </span>
+          )}
+        </button>
+      </CardHeader>
+      {(open || empty) && (
+        <CardContent>
+          <AssetChangeLog changes={changes} toolNames={toolNames} />
+        </CardContent>
+      )}
+    </Card>
+  );
 }
