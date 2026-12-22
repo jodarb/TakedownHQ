@@ -19,6 +19,9 @@ Primera versión, aún en desarrollo.
 
 ### Activos y ciclo de vida
 
+- **Exportar la lista de activos a CSV**, con los filtros y el orden actuales y con las columnas visibles o con todas. Queda en la auditoría.
+- **Columnas de la lista de activos a elegir** (Configuración → General → «Lista de activos»): un admin decide qué columnas se ven y en qué orden, para todos los usuarios.
+- **Ticket, «Solicitado» y «Retirado» en el activo**, editables en «Dato del estado» y como columnas de la lista (visibles por defecto, ordenables; el ticket entra en la búsqueda). «Solicitado» se rellena sola con el primer caso y «Retirado» al pasar a «Retirado», si no se pusieron a mano. Al actualizar, la migración `0036` las rellena en los activos que ya tenían casos o una retirada.
 - **Reglas del ciclo de vida** (Configuración → Ciclo de vida): el administrador decide qué cambios de estado se sugieren o se aplican solos. Cada regla tiene estados de origen y destino, condiciones sobre las comprobaciones de «¿Sigue en línea?» (resultado, respuesta y código HTTP, DNS, suspensión en el registro, página de suspendido), N comprobaciones seguidas, la comprobación anterior («pasa de 2xx a 4xx») y el tiempo mínimo en el estado. Ninguna regla está fija en el código, tampoco la de reactivación.
 - Alta de dominios y URLs, con normalización y valores *defanged* (`hxxps://ejemplo[.]com`). Alta rápida desde la barra lateral.
 - Clientes, naturaleza del activo (registro malicioso, sitio comprometido, abuso de plataforma) y ciclo de vida: detectado → confirmado → solicitado → retirado, con las ramas rechazado, reactivado y descartado.
@@ -49,7 +52,7 @@ Primera versión, aún en desarrollo.
 ### Takedown e inteligencia
 
 - Vías de takedown ordenadas según la naturaleza del activo (registrador, hosting, CDN, DNS, registro del TLD, plataforma y listas de bloqueo), con sus canales de abuso. Si el activo está en una plataforma, su vía va la primera, y nunca se propone registrar como activo el dominio de una plataforma conocida.
-- Casos de takedown: cada caso es una petición de retirada a una vía (canal, texto, referencia del proveedor y estado: pendiente de enviar, enviado, resuelto con éxito o resuelto sin éxito, que se cambia desde la propia fila del caso), con su correo enviado, sus evidencias y su cronología. Un activo puede tener varios casos abiertos a la vez para pedir la retirada a varias vías en paralelo. El envío es manual y la app lo registra. Pestaña «Casos» con filtros, y caja «Takedown» en la ficha del activo: los casos abiertos arriba, debajo todas las vías (cada una con sus casos y «Abrir caso»), y plegados los casos resueltos, los proveedores por completar en el catálogo y los ficheros del activo sin caso.
+- Casos de takedown: cada caso es una petición de retirada a una vía (canal, texto, referencia del proveedor y estado: pendiente de enviar, enviado, resuelto con éxito o resuelto sin éxito, que se cambia desde la propia fila del caso), con su correo enviado, sus evidencias y su cronología. Un activo puede tener varios casos abiertos a la vez para pedir la retirada a varias vías en paralelo. El envío es manual y la app lo registra. Pestaña «Casos» con filtros, y caja «Takedown» en la ficha del activo: los casos abiertos arriba, debajo todas las vías (cada una con sus casos, «Abrir caso» y, si su proveedor no está en el catálogo, «Añadir al catálogo»), y plegados los casos resueltos, los proveedores por completar en el catálogo y los ficheros del activo sin caso.
 - Al abrir un caso, el canal se rellena con el que ya conoce la vía (p. ej. el buzón de abuso del registrador). Arrastrando el correo ya enviado (`.eml`) se rellenan destinatarios, asunto, texto y fecha, se elige la vía por el destinatario, el caso queda registrado como enviado y el correo se guarda en él. Las evidencias se anexan aparte, a cada caso.
 - El caso sugiere pasar el activo a «Solicitado» al enviar la primera solicitud, y al cerrar el activo se pregunta si resolver también sus casos abiertos (con éxito si se ha retirado; sin éxito si se descarta).
 - Catálogo de proveedores con reglas de reconocimiento; los descubiertos se añaden con un clic.
@@ -66,6 +69,7 @@ Primera versión, aún en desarrollo.
 ### Interfaz
 
 - Estética común con IntelChecker: paleta pizarra azulada con primario azul, nombre a dos tonos con el lema, menú secundario a la derecha de la cabecera y las áreas de trabajo (Activos, Casos, Proveedores, IOCs) como pestañas debajo.
+- **Logo de tu empresa en la cabecera** (opcional): `logo-light.png` y `logo-dark.png` en la raíz del repositorio, uno por tema (con uno solo, sirve para los dos), a la derecha de la marca. Se incluye al compilar: tras añadirlo o cambiarlo, `docker compose up -d --build frontend` ([docs/INSTALACION.md](docs/INSTALACION.md#logo-de-la-empresa)).
 
 ### Despliegue
 

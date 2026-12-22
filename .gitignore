@@ -8,3 +8,6 @@ node_modules/
 dist/
 .DS_Store
 docker-compose.override.yml
+# Logo de empresa de este despliegue, uno por tema (opcional, se muestra en la cabecera)
+/logo-light.png
+/logo-dark.png

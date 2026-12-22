@@ -29,7 +29,9 @@ async def get(db: AsyncSession) -> AppSettings:
 
 async def update(db: AsyncSession, data: AppSettingsUpdate) -> AppSettings:
     row = await get(db)
-    for field, value in data.model_dump().items():
+    # Un cliente que no envía las columnas de la lista de activos no las cambia.
+    exclude = set() if "asset_list_columns" in data.model_fields_set else {"asset_list_columns"}
+    for field, value in data.model_dump(exclude=exclude).items():
         setattr(row, field, value.value if isinstance(value, Tlp) else value)
     await db.commit()
     await db.refresh(row)

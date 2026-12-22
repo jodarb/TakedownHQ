@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronUp, Loader2, Repeat, TimerOff } from "lucide-react";
 import { Link, useLocation } from "react-router";
@@ -10,7 +10,7 @@ import type { ToolRead } from "@/types/tools";
 
 import { assetPeriodic, describeSchedule } from "../tools/periodic";
 
-import { assetColumns, statusAlert } from "./assetColumns";
+import { ASSET_COLUMNS, assetColumns, statusAlert, type AssetColumnKey } from "./assetColumns";
 import { AssetStatusMenu } from "./AssetStatusMenu";
 import { ASSET_STATUS_META } from "./assetStatuses";
 import { CopyButton } from "./CopyButton";
@@ -18,8 +18,8 @@ import { LivenessCell } from "./liveness";
 import { ASSET_TYPE_META } from "./assetTypes";
 
 const ROW_HEIGHT = 40;
-// Selección, tipo, valor, estado, aviso, en línea, plataforma, cliente y las tres fechas. Los anchos se calculan
-// según el contenido cargado (assetColumns) y son fijos: si sobra espacio, queda a la derecha.
+// La casilla de selección y las columnas configuradas (Configuración → General). Los anchos se
+// calculan según el contenido cargado (assetColumns) y son fijos: si sobra espacio, queda a la derecha.
 const COLUMNS = "grid items-center gap-2 px-3";
 
 /** Primer orden al pulsar una columna: las fechas, de la más reciente a la más antigua. */
@@ -31,7 +31,10 @@ const FIRST_ORDER: Record<AssetSort, SortOrder> = {
   liveness: "asc",
   platform: "asc",
   client: "asc",
+  ticket: "asc",
   detected_at: "desc",
+  requested_at: "desc",
+  taken_down_at: "desc",
   whois_created_at: "desc",
   created_at: "desc",
 };
@@ -54,6 +57,8 @@ interface AssetsTableProps {
   onToggleAll: (checked: boolean) => void;
   /** Catálogo de herramientas con su configuración: para la marca de herramientas periódicas. */
   tools: ToolRead[];
+  /** Columnas a mostrar, en orden (tras la casilla de selección). */
+  columnKeys: AssetColumnKey[];
 }
 
 export function AssetsTable({
@@ -70,6 +75,7 @@ export function AssetsTable({
   onToggle,
   onToggleAll,
   tools,
+  columnKeys,
 }: AssetsTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { search } = useLocation();
@@ -93,8 +99,8 @@ export function AssetsTable({
   }, []);
   const columns = useMemo(() => {
     void fontsReady; // Dependencia: con las fuentes cargadas cambian las medidas.
-    return { gridTemplateColumns: assetColumns(items) };
-  }, [items, fontsReady]);
+    return { gridTemplateColumns: assetColumns(items, columnKeys) };
+  }, [items, columnKeys, fontsReady]);
   const checkedCount = items.filter((a) => selected.has(a.id)).length;
   const allChecked = items.length > 0 && checkedCount === items.length;
   const someChecked = checkedCount > 0;
@@ -126,45 +132,34 @@ export function AssetsTable({
           ) : (
             <span />
           )}
-          <SortHeader
-            label="ID"
-            title="ID del activo, incremental (no cambia nunca)"
-            active={sort === "number"}
-            order={order}
-            onClick={() =>
-              onSort(
-                "number",
-                sort === "number" ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER.number,
-              )
-            }
-          />
-          <span
-            className="flex justify-center"
-            title="Herramientas periódicas: se ejecutan solas sobre el activo cada cierto tiempo"
-          >
-            <Repeat className="size-3.5" aria-label="Herramientas periódicas" />
-          </span>
-          {HEADERS.map(({ sort: key, label, title }) =>
-            key ? (
+          {columnKeys.map((key) => {
+            const { label, title, sort: sortKey } = ASSET_COLUMNS[key];
+            if (key === "periodic")
+              return (
+                <span key={key} className="flex justify-center" title={title}>
+                  <Repeat className="size-3.5" aria-label={label} />
+                </span>
+              );
+            return sortKey ? (
               <SortHeader
                 key={key}
                 label={label}
                 title={title}
-                active={sort === key}
+                active={sort === sortKey}
                 order={order}
                 onClick={() =>
                   onSort(
-                    key,
-                    sort === key ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER[key],
+                    sortKey,
+                    sort === sortKey ? (order === "asc" ? "desc" : "asc") : FIRST_ORDER[sortKey],
                   )
                 }
               />
             ) : (
-              <span key={label} className="truncate" title={title}>
+              <span key={key} className="truncate" title={title}>
                 {label}
               </span>
-            ),
-          )}
+            );
+          })}
         </div>
 
         {!loading && items.length === 0 && (
@@ -211,6 +206,7 @@ export function AssetsTable({
                     selectable={selectable}
                     onToggle={(checked) => onToggle(asset, checked)}
                     tools={tools}
+                    columnKeys={columnKeys}
                   />
                 ) : (
                   <span className="col-span-full flex items-center gap-2 text-xs text-muted-foreground">
@@ -225,28 +221,6 @@ export function AssetsTable({
     </div>
   );
 }
-
-// Sin `sort`, la columna no se ordena (cabecera sin flechas).
-const HEADERS: { sort?: AssetSort; label: string; title?: string }[] = [
-  { sort: "type", label: "Tipo" },
-  { sort: "value", label: "Valor" },
-  { sort: "status", label: "Estado", title: "Por el orden del ciclo de vida" },
-  {
-    label: "Aviso",
-    title:
-      "Sugerencia de una regla del ciclo de vida (p. ej. posible caída) o vuelve tras retirada (reactivado)",
-  },
-  {
-    sort: "liveness",
-    label: "En línea",
-    title: "Resultado de «¿Sigue en línea?»: en línea, fuera de línea, no se pudo comprobar o sin comprobar",
-  },
-  { sort: "platform", label: "Plataforma" },
-  { sort: "client", label: "Cliente" },
-  { sort: "detected_at", label: "Detección", title: "Fecha de detección (UTC)" },
-  { sort: "whois_created_at", label: "WHOIS", title: "Fecha de creación del dominio según WHOIS (UTC)" },
-  { sort: "created_at", label: "Alta", title: "Fecha de alta en TakedownHQ (UTC)" },
-];
 
 /**
  * Cabecera ordenable: las dos flechas se ven siempre (apagadas), para que se note que se puede
@@ -296,6 +270,7 @@ interface AssetRowProps {
   selectable: boolean;
   onToggle: (checked: boolean) => void;
   tools: ToolRead[];
+  columnKeys: AssetColumnKey[];
 }
 
 function AssetRow({
@@ -306,10 +281,80 @@ function AssetRow({
   selectable,
   onToggle,
   tools,
+  columnKeys,
 }: AssetRowProps) {
   const meta = ASSET_TYPE_META[asset.type];
   const Icon = meta.icon;
   const shown = meta.defang ? defang(asset.value) : asset.value;
+
+  function cell(key: AssetColumnKey): ReactNode {
+    switch (key) {
+      case "number":
+        return (
+          <span className="font-mono text-xs text-muted-foreground" title="ID del activo">
+            #{asset.number}
+          </span>
+        );
+      case "periodic":
+        return <PeriodicMark tools={tools} asset={asset} />;
+      case "type":
+        return (
+          <span className="flex min-w-0 items-center gap-2 text-xs">
+            <Icon className="size-4 shrink-0 text-primary" />
+            <span className="truncate">{meta.label}</span>
+          </span>
+        );
+      case "value":
+        return (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-mono text-xs" title={shown}>
+              {shown}
+            </span>
+            <CopyButton
+              value={asset.value}
+              className="relative z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            />
+          </span>
+        );
+      case "status":
+        return (
+          <span className="relative z-10 w-fit">
+            <AssetStatusMenu asset={asset} onChanged={onStatusChanged} />
+          </span>
+        );
+      case "alert":
+        return (
+          <span className="flex min-w-0 items-center">
+            <StatusAlert asset={asset} />
+          </span>
+        );
+      case "liveness":
+        // ¿Sigue en línea? (herramienta liveness): motivo y hora en el tooltip.
+        return <LivenessCell asset={asset} />;
+      case "platform":
+        return <span className="truncate text-xs text-muted-foreground">{asset.platform ?? "—"}</span>;
+      case "client":
+        return (
+          <span className="truncate text-xs">
+            {asset.client?.name ?? <span className="text-muted-foreground">Sin cliente</span>}
+          </span>
+        );
+      case "ticket":
+        return asset.ticket ? (
+          <span className="truncate text-xs" title={asset.ticket}>
+            {asset.ticket}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        );
+      case "detected_at":
+      case "requested_at":
+      case "taken_down_at":
+      case "whois_created_at":
+      case "created_at":
+        return <DateCell iso={asset[key]} />;
+    }
+  }
 
   return (
     <>
@@ -330,38 +375,9 @@ function AssetRow({
       ) : (
         <span />
       )}
-      <span className="font-mono text-xs text-muted-foreground" title="ID del activo">
-        #{asset.number}
-      </span>
-      <PeriodicMark tools={tools} asset={asset} />
-      <span className="flex min-w-0 items-center gap-2 text-xs">
-        <Icon className="size-4 shrink-0 text-primary" />
-        <span className="truncate">{meta.label}</span>
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate font-mono text-xs" title={shown}>
-          {shown}
-        </span>
-        <CopyButton
-          value={asset.value}
-          className="relative z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        />
-      </span>
-      <span className="relative z-10 w-fit">
-        <AssetStatusMenu asset={asset} onChanged={onStatusChanged} />
-      </span>
-      <span className="flex min-w-0 items-center">
-        <StatusAlert asset={asset} />
-      </span>
-      {/* ¿Sigue en línea? (herramienta liveness): motivo y hora en el tooltip. */}
-      <LivenessCell asset={asset} />
-      <span className="truncate text-xs text-muted-foreground">{asset.platform ?? "—"}</span>
-      <span className="truncate text-xs">
-        {asset.client?.name ?? <span className="text-muted-foreground">Sin cliente</span>}
-      </span>
-      <DateCell iso={asset.detected_at} />
-      <DateCell iso={asset.whois_created_at} />
-      <DateCell iso={asset.created_at} />
+      {columnKeys.map((key) => (
+        <Fragment key={key}>{cell(key)}</Fragment>
+      ))}
     </>
   );
 }

@@ -46,6 +46,7 @@ import { StatusChangeDialog, STATUS_NOTE_MAX } from "./StatusChangeDialog";
 import { ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_NATURES, ASSET_NATURE_META } from "./assetNatures";
 import { InlineDateTime } from "./InlineDateTime";
+import { InlineText } from "./InlineText";
 import { LivenessField } from "./liveness";
 import { InlineNotes } from "./InlineNotes";
 import { RedirectChain } from "./RedirectChain";
@@ -61,6 +62,8 @@ import { backSearch } from "./useAssetFilters";
 
 /** Valor de los desplegables para «sin cliente» / «sin determinar». */
 const NONE = "none";
+/** Máximo del ticket (schemas/asset.py → TICKET_MAX). */
+const TICKET_MAX = 500;
 
 interface AssetDetailPageProps {
   clients: ClientRead[];
@@ -620,6 +623,47 @@ export function AssetDetailPage({ clients, onChange }: AssetDetailPageProps) {
                         ariaLabel="Editar fecha de detección"
                         readOnly={!canWrite}
                       />
+                    </Field>
+                    <Field label="Solicitado (UTC)">
+                      <span className="grid gap-0.5">
+                        <InlineDateTime
+                          iso={asset.requested_at}
+                          onSave={(requested_at) => patchAsset({ requested_at })}
+                          ariaLabel="Editar fecha de solicitud"
+                          readOnly={!canWrite}
+                        />
+                        {!asset.requested_at && canWrite && (
+                          <span className="text-xs text-muted-foreground">
+                            Se rellena al abrir el primer caso.
+                          </span>
+                        )}
+                      </span>
+                    </Field>
+                    <Field label="Ticket">
+                      <InlineText
+                        value={asset.ticket}
+                        onSave={(ticket) => patchAsset({ ticket })}
+                        ariaLabel="Editar ticket"
+                        maxLength={TICKET_MAX}
+                        placeholder="Referencia del ticket"
+                        emptyLabel="Añadir ticket…"
+                        readOnly={!canWrite}
+                      />
+                    </Field>
+                    <Field label="Retirado (UTC)">
+                      <span className="grid gap-0.5">
+                        <InlineDateTime
+                          iso={asset.taken_down_at}
+                          onSave={(taken_down_at) => patchAsset({ taken_down_at })}
+                          ariaLabel="Editar fecha de retirada"
+                          readOnly={!canWrite}
+                        />
+                        {!asset.taken_down_at && canWrite && (
+                          <span className="text-xs text-muted-foreground">
+                            Se rellena al pasar a «Retirado».
+                          </span>
+                        )}
+                      </span>
                     </Field>
                     {domainLike && (
                       <DateField

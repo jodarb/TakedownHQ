@@ -142,6 +142,10 @@ class AssetCreate(AssetUpdate):
         return self
 
 
+# Tamaño máximo del ticket del activo (una o varias referencias).
+TICKET_MAX = 500
+
+
 class AssetPatch(BaseModel):
     """Cambio parcial de un activo (PATCH): solo se aplican los campos enviados; `null` los vacía."""
 
@@ -149,12 +153,19 @@ class AssetPatch(BaseModel):
     nature: AssetNature | None = None
     notes: str | None = Field(default=None, max_length=10_000)
     detected_at: datetime | None = None
+    requested_at: datetime | None = None
+    ticket: str | None = Field(default=None, max_length=TICKET_MAX)
+    taken_down_at: datetime | None = None
 
     @model_validator(mode="after")
     def clean(self) -> "AssetPatch":
         if "notes" in self.model_fields_set:
             self.notes = (self.notes or "").strip() or None
+        if "ticket" in self.model_fields_set:
+            self.ticket = (self.ticket or "").strip() or None
         _check_past(self.detected_at, "Detección")
+        _check_past(self.requested_at, "Solicitado")
+        _check_past(self.taken_down_at, "Retirado")
         return self
 
 
@@ -216,6 +227,9 @@ class AssetRead(BaseModel):
     status: AssetStatus
     status_changed_at: datetime
     detected_at: datetime | None
+    requested_at: datetime | None = None
+    ticket: str | None = None
+    taken_down_at: datetime | None = None
     whois_created_at: datetime | None
     registrar: str | None
     registrar_iana_id: str | None

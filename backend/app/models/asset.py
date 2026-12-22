@@ -124,6 +124,12 @@ class Asset(TimestampMixin, Base):
     )
     # Cuándo se detectó el activo (puede ser anterior al alta en la app).
     detected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Cuándo se pidió la retirada: a mano o, si está vacía, al abrir el primer caso del activo.
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Referencia del ticket (interno o del proveedor), texto libre.
+    ticket: Mapped[str | None] = mapped_column(Text, default=None)
+    # Cuándo se retiró: a mano o, si está vacía, al pasar el activo a «Retirado» (`apply_status`).
+    taken_down_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # Fecha de creación del dominio según WHOIS/RDAP. Solo para activos de tipo dominio.
     whois_created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
@@ -180,6 +186,15 @@ class Asset(TimestampMixin, Base):
         passive_deletes=True,
         order_by="AssetStatusChange.changed_at.desc()",
     )
+
+    def apply_status(self, status: AssetStatus, at: datetime) -> None:
+        """Pone el estado y su hora de cambio. Al pasar a «Retirado» rellena `taken_down_at` si
+        está vacía (una fecha puesta a mano, o la de una retirada anterior, se conserva). Todo
+        cambio de estado del activo pasa por aquí."""
+        self.status = status
+        self.status_changed_at = at
+        if status == AssetStatus.TAKEN_DOWN and self.taken_down_at is None:
+            self.taken_down_at = at
 
 
 # Inmutabilidad del ID visible (`number`): la misma función y trigger que crea la migración 0023,

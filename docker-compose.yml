@@ -156,15 +156,24 @@ services:
       context: ./frontend
       # Servidor de Vite. En producción (docker-compose.prod.yml), la UI compilada con nginx.
       target: dev
+      # Raíz del repo, para el logo de empresa opcional de la imagen de producción (logo-light.png
+      # y logo-dark.png; el .dockerignore de la raíz deja pasar solo esos dos).
+      additional_contexts:
+        branding: .
     # npm install al arrancar: tras añadir dependencias basta con `docker compose restart frontend`
     command: sh -c "npm install --no-audit --no-fund && npm run dev"
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
+      # Logo de empresa opcional (frontend/src/lib/companyLogo.ts), de la raíz montada abajo.
+      BRANDING_DIR: /branding
     ports:
       - "${FRONTEND_PORT:-5173}:5173"
     volumes:
       - ./frontend:/app
       - /app/node_modules
+      # La raíz entera porque los logos son opcionales (montar un fichero que no existe crearía una
+      # carpeta en su lugar); Vite solo sirve los dos logos (server.fs.allow).
+      - .:/branding:ro
     depends_on:
       - backend
 

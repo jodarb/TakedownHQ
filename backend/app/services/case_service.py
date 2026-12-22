@@ -241,6 +241,9 @@ async def open_case(
         **actor_fields(actor),
     )
     db.add(case)
+    if asset.requested_at is None:
+        # «Solicitado» del activo: la hora del primer caso, si no se puso a mano.
+        asset.requested_at = now
     _event(case, CaseEventKind.CREATED, actor, to_status=data.status.value)
     await db.flush()
     claimed = list(data.evidence_ids)

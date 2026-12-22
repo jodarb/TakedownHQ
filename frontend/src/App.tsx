@@ -44,6 +44,7 @@ import { SettingsPage } from "@/features/settings/SettingsPage";
 import { settingsPath } from "@/features/settings/settingsLinks";
 import { DirectEgressProvider } from "@/features/tools/DirectEgressProvider";
 import { VpsDownBanner } from "@/features/tools/VpsDownBanner";
+import { companyLogo } from "@/lib/companyLogo";
 import { cn } from "@/lib/utils";
 
 export default function App() {
@@ -77,6 +78,7 @@ export default function App() {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-6">
         {/* Marca, con el aviso de contraseña por defecto justo debajo del logo */}
         <div className="flex min-w-0 flex-col items-start gap-1.5">
+        <div className="flex flex-col items-start gap-x-5 gap-y-2 md:flex-row md:items-center">
         <Link
           to="/"
           aria-label="TakedownHQ: inicio"
@@ -95,6 +97,8 @@ export default function App() {
             </span>
           </span>
         </Link>
+        {companyLogo && <CompanyLogo logo={companyLogo} />}
+        </div>
         <DefaultPasswordWarning />
         </div>
         <div className="flex items-center gap-1">
@@ -225,6 +229,20 @@ function WorkspaceTab({ to, icon, active, children }: WorkspaceTabProps) {
 }
 
 /** Entrada del menú de la cabecera: solo icono hasta `xl` (la etiqueta queda de tooltip). */
+/**
+ * Logo de la empresa que usa la app (opcional, ver lib/companyLogo.ts): junto a la marca, tras una
+ * línea fina y más pequeño; en móvil, debajo. El CSS elige el fichero del tema activo.
+ */
+function CompanyLogo({ logo }: { logo: NonNullable<typeof companyLogo> }) {
+  const size = "h-6 w-auto max-w-48 object-contain object-left md:h-9";
+  return (
+    <div className="shrink-0 md:border-l md:py-2 md:pl-5">
+      <img src={logo.light} alt="Logo de la empresa" className={`${size} dark:hidden`} />
+      <img src={logo.dark} alt="Logo de la empresa" className={`${size} hidden dark:block`} />
+    </div>
+  );
+}
+
 function HeaderLink({ to, icon, label }: { to: string; icon: ReactNode; label: string }) {
   return (
     <Button variant="ghost" size="sm" asChild title={label}>

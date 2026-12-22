@@ -1,0 +1,5 @@
+# Solo lo usa el contexto `branding` del frontend (docker-compose.yml): la raíz del repo, de la que
+# la imagen solo necesita el logo de empresa opcional.
+*
+!logo-light.png
+!logo-dark.png

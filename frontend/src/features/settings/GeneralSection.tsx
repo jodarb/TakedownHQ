@@ -18,9 +18,14 @@ import { settingsApi } from "@/services/settings";
 import type { Tlp } from "@/types/iocs";
 import type { AppSettingsRead, AppSettingsUpdate } from "@/types/settings";
 
+import { visibleColumns, type AssetColumnKey } from "../assets/assetColumns";
 import { TLP_META, TLPS } from "../iocs/iocMeta";
+import { AssetColumnsSetting } from "./AssetColumnsSetting";
 
-type NumberField = Exclude<keyof AppSettingsUpdate, "ioc_default_tlp" | "allow_direct_egress">;
+type NumberField = Exclude<
+  keyof AppSettingsUpdate,
+  "ioc_default_tlp" | "allow_direct_egress" | "asset_list_columns"
+>;
 
 /** Límites de cada valor: los mismos que backend/app/schemas/app_settings.py. */
 const LIMITS: Record<NumberField, [number, number]> = {
@@ -33,12 +38,16 @@ const LIMITS: Record<NumberField, [number, number]> = {
 /**
  * Configuración general de la aplicación (no de una herramienta concreta): salida por la IP del
  * servidor, medida de seguridad de las periódicas, aviso de registro reciente, tamaño máximo de las evidencias, TLP de los IOCs
- * nuevos y retención del registro de acceso. Se guarda todo junto.
+ * nuevos, retención del registro de acceso y columnas de la lista de activos. Se guarda todo junto.
  */
 export function GeneralSection() {
   const [saved, setSaved] = useState<AppSettingsRead | null>(null);
   const [form, setForm] = useState<
-    Record<NumberField, string> & { ioc_default_tlp: Tlp; allow_direct_egress: boolean }
+    Record<NumberField, string> & {
+      ioc_default_tlp: Tlp;
+      allow_direct_egress: boolean;
+      asset_list_columns: AssetColumnKey[];
+    }
   >();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +63,7 @@ export function GeneralSection() {
       access_log_days: String(data.access_log_days),
       ioc_default_tlp: data.ioc_default_tlp,
       allow_direct_egress: data.allow_direct_egress,
+      asset_list_columns: visibleColumns(data.asset_list_columns),
     });
   }
 
@@ -75,6 +85,7 @@ export function GeneralSection() {
   const dirty =
     form.ioc_default_tlp !== saved.ioc_default_tlp ||
     form.allow_direct_egress !== saved.allow_direct_egress ||
+    form.asset_list_columns.join(",") !== visibleColumns(saved.asset_list_columns).join(",") ||
     (Object.keys(LIMITS) as NumberField[]).some((key) => Number(form[key]) !== saved[key]);
 
   function set(key: NumberField, value: string) {
@@ -96,6 +107,7 @@ export function GeneralSection() {
           access_log_days: Number(form.access_log_days),
           ioc_default_tlp: form.ioc_default_tlp,
           allow_direct_egress: form.allow_direct_egress,
+          asset_list_columns: form.asset_list_columns,
         }),
       );
       setJustSaved(true);
@@ -247,6 +259,25 @@ export function GeneralSection() {
             value={form.access_log_days}
             invalid={invalid.includes("access_log_days")}
             onChange={set}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Lista de activos</CardTitle>
+          <CardDescription>
+            Columnas que se ven en la lista de activos y su orden, para todos los usuarios. La
+            casilla de selección va siempre la primera.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AssetColumnsSetting
+            value={form.asset_list_columns}
+            onChange={(asset_list_columns) => {
+              setForm((f) => f && { ...f, asset_list_columns });
+              setJustSaved(false);
+            }}
           />
         </CardContent>
       </Card>

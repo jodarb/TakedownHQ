@@ -1,12 +1,27 @@
 import uuid
+from datetime import UTC, datetime
+from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import client_scope, require
+from app.core.audit import note
 from app.core.database import get_db
 from app.core.permissions import Perm
 from app.core.scope import ClientScope
+from app.models.app_settings import ASSET_LIST_COLUMNS
 from app.models.asset import Asset, AssetStatus, AssetType
 from app.models.schedule import ScheduleStop
 from app.models.user import User
@@ -28,6 +43,7 @@ from app.schemas.takedown import TakedownRoutes
 from app.schemas.tool import AssetPropertyChangeRead, ToolRunCreate, ToolRunPage, ToolRunRead
 from app.schemas.web_capture import WebCapturePage, WebCaptureRead, WebHostSummary
 from app.services import (
+    asset_export,
     asset_service,
     case_service,
     evidence_service,
@@ -65,8 +81,7 @@ async def _get_asset_or_404(asset_id: uuid.UUID, db: AsyncSession) -> Asset:
     return asset
 
 
-@router.get("", response_model=AssetPage)
-async def list_assets(
+def asset_filters(
     client_id: uuid.UUID | None = None,
     unassigned: bool = Query(default=False, description="Solo activos sin cliente"),
     type: AssetType | None = None,
@@ -84,26 +99,63 @@ async def list_assets(
         description="Columna por la que ordenar",
     ),
     order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    scope: ClientScope = SCOPE,
+) -> dict[str, Any]:
+    """Filtros y orden de la lista de activos (los mismos en la lista y en la exportación)."""
+    return {
+        "client_id": client_id,
+        "unassigned": unassigned,
+        "type": type,
+        "status": asset_status,
+        "q": q.strip() if q else None,
+        "liveness": liveness,
+        "sort": sort,
+        "order": order,
+        "scope": scope,
+    }
+
+
+@router.get("", response_model=AssetPage)
+async def list_assets(
+    filters: dict[str, Any] = Depends(asset_filters),
     limit: int = Query(default=500, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
-    scope: ClientScope = SCOPE,
     db: AsyncSession = Depends(get_db),
 ) -> AssetPage:
-    total, assets = await asset_service.list_assets(
-        db,
-        client_id=client_id,
-        unassigned=unassigned,
-        type=type,
-        status=asset_status,
-        q=q.strip() if q else None,
-        liveness=liveness,
-        sort=sort,
-        order=order,
-        limit=limit,
-        offset=offset,
-        scope=scope,
-    )
+    total, assets = await asset_service.list_assets(db, limit=limit, offset=offset, **filters)
     return AssetPage(total=total, items=[AssetRead.model_validate(t) for t in assets])
+
+
+# Antes que /{asset_id}: si no, «export» se tomaría por el id de un activo.
+@router.get("/export")
+async def export_assets(
+    request: Request,
+    filters: dict[str, Any] = Depends(asset_filters),
+    columns: str | None = Query(
+        default=None,
+        max_length=500,
+        description="Columnas separadas por comas (claves de ASSET_LIST_COLUMNS), en orden. "
+        "Sin indicar, todas.",
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """CSV (adjunto) de los activos con los filtros y el orden de la lista, con las columnas
+    indicadas o con todas."""
+    keys = [c.strip() for c in columns.split(",") if c.strip()] if columns else []
+    unknown = [c for c in keys if c not in ASSET_LIST_COLUMNS]
+    if unknown or len(set(keys)) != len(keys):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Columnas no válidas: {', '.join(unknown) or 'repetidas'}",
+        )
+    count, content = await asset_export.export_csv(db, keys or ASSET_LIST_COLUMNS, **filters)
+    note(request, exported=count, columns=len(keys or ASSET_LIST_COLUMNS))
+    filename = f"takedownhq-activos-{datetime.now(UTC):%Y%m%d-%H%M}.csv"
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # Permiso expreso del usuario para que las herramientas que lanza la acción y tocan al objetivo sin

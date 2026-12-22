@@ -16,6 +16,8 @@ export interface AppSettingsUpdate {
   access_log_days: number;
   /** Si las herramientas que tocan al objetivo pueden salir por la IP del servidor (sin VPS). */
   allow_direct_egress: boolean;
+  /** Columnas de la lista de activos, en orden (`AssetColumnKey`). «value» va siempre. */
+  asset_list_columns: string[];
 }
 
 /** schemas/app_settings.py → AppSettingsRead */

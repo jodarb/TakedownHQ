@@ -329,8 +329,7 @@ async def _apply_status_change(
     db.add(change)
     await db.flush()
     await db.refresh(change, ["changed_at"])
-    asset.status = to_status
-    asset.status_changed_at = change.changed_at
+    asset.apply_status(to_status, change.changed_at)
     return to_status
 
 

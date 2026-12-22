@@ -17,7 +17,7 @@ import type { TakedownRoutes } from "@/types/takedown";
 import type { WebCapture, WebCapturePage, WebHostSummary } from "@/types/webCaptures";
 import type { AssetPropertyChange, ToolRun, ToolRunPage, ToolRunQuery } from "@/types/tools";
 
-import { request, toSearchParams } from "./api";
+import { API_BASE, errorMessage, request, toSearchParams } from "./api";
 
 export const assetsApi = {
   list: ({ unassigned, ...query }: AssetQuery, signal?: AbortSignal) =>
@@ -25,6 +25,23 @@ export const assetsApi = {
       `/assets${toSearchParams({ ...query, unassigned: unassigned ? "true" : undefined })}`,
       { signal },
     ),
+  /**
+   * CSV de los activos con esos filtros y orden (todos, no solo los cargados), con las columnas
+   * indicadas en su orden o, sin `columns`, con todas. Devuelve el fichero y el nombre que propone
+   * el servidor.
+   */
+  exportCsv: async ({ unassigned, ...query }: AssetQuery, columns?: readonly string[]) => {
+    const search = toSearchParams({
+      ...query,
+      unassigned: unassigned ? "true" : undefined,
+      columns: columns?.join(","),
+    });
+    const res = await fetch(`${API_BASE}/assets/export${search}`);
+    if (!res.ok) throw new Error(await errorMessage(res));
+    const disposition = res.headers.get("Content-Disposition") ?? "";
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "takedownhq-activos.csv";
+    return { blob: await res.blob(), filename };
+  },
   get: (id: string) => request<AssetRead>(`/assets/${id}`),
   /** `allowDirect`: el usuario acepta que las herramientas de alta que tocan al objetivo sin VPS
    * salgan por la IP del servidor (si no, no se lanzan). Usar DirectEgressContext.createAsset,

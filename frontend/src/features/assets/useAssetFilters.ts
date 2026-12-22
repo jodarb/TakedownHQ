@@ -18,7 +18,10 @@ const SORTS: readonly AssetSort[] = [
   "liveness",
   "platform",
   "client",
+  "ticket",
   "detected_at",
+  "requested_at",
+  "taken_down_at",
   "whois_created_at",
   "created_at",
 ];

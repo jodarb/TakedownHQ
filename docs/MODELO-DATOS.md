@@ -37,7 +37,7 @@ Al borrar un activo se borra en cascada todo lo que cuelga de él. Los IOCs que 
 | Tabla | Clave | Contenido | Restricciones |
 |---|---|---|---|
 | `clients` | `id` (UUID) | `name`, `notes` | `name` único. No se borra si tiene activos |
-| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, sugerencia de las reglas del ciclo de vida (`status_suggestion`, `status_suggestion_reason`, `status_suggestion_rule_id`, `status_suggestion_rule`, `status_suggestion_at`), fechas (`detected_at`, `whois_created_at`, `created_at`) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
+| `assets` | `id` (UUID) | Tipo, valor normalizado, plataforma, notas, cliente, naturaleza, estado y `status_changed_at`, sugerencia de las reglas del ciclo de vida (`status_suggestion`, `status_suggestion_reason`, `status_suggestion_rule_id`, `status_suggestion_rule`, `status_suggestion_at`), fechas (`detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`), `ticket` (texto libre) y las propiedades que rellenan las herramientas (ver abajo) | Único `(type, value, client_id)` con `NULLS NOT DISTINCT`; `number` identidad `GENERATED ALWAYS`, único e inmutable (trigger `assets_number_immutable`) |
 | `asset_status_changes` | `id` | Historial: `field` (`status`, `client`, `nature`), `from_status`/`to_status` o `from_value`/`to_value`, `note` (≤ 500), autor (`actor_id`, `actor_name`; nulos si fue una herramienta) | — |
 
 Propiedades de `assets` que escriben las herramientas:
@@ -93,7 +93,7 @@ Propiedades de `assets` que escriben las herramientas:
 | Tabla | Clave | Contenido |
 |---|---|---|
 | `lifecycle_rules` | `id` | Reglas del ciclo de vida: `name`, `enabled`, `position` (orden de evaluación), `from_statuses` (JSONB), `to_status`, `action` (`suggest`, `apply`), `match` (`all`, `any`), `conditions` y `previous` (JSONB `[{signal, values}]`), `consecutive`, `min_days_in_status` |
-| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`). La fila se crea al primer uso |
+| `app_settings` | `id` (una sola fila) | `schedule_inactivity_days` (30), `recent_registration_days` (90), `evidence_max_mb` (50), `ioc_default_tlp` (`amber`), `access_log_days` (30), `allow_direct_egress` (`true`), `asset_list_columns` (JSONB, columnas de la lista de activos en orden; todas por defecto). La fila se crea al primer uso |
 | `providers` | `id` | `name` (único), `kinds`, `asset_types`, `match_rules` (`iana_ids`, `asns`, `ns_suffixes`, `mx_suffixes`, `host_suffixes`, `platforms`, `tlds`), `channels`, `notes`, `active` |
 | `vps_connection` | `id` (una sola fila) | `name`, `protocol` (`wireguard`, `ssh` o `socks5`), `config` cifrada (`enc:v1:…`): el fichero de wg-quick o, en SSH y SOCKS5, un JSON |
 

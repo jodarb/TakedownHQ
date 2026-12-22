@@ -56,6 +56,12 @@ export interface AssetPatch {
   notes?: string | null;
   /** ISO 8601 (UTC). */
   detected_at?: string | null;
+  /** ISO 8601 (UTC). Se rellena sola con el primer caso si está vacía. */
+  requested_at?: string | null;
+  /** Texto libre (máx. 500). */
+  ticket?: string | null;
+  /** ISO 8601 (UTC). Se rellena sola al pasar a «Retirado» si está vacía. */
+  taken_down_at?: string | null;
 }
 
 /** schemas/asset.py → AssetStatusUpdate */
@@ -135,6 +141,12 @@ export interface AssetRead {
   status: AssetStatus;
   status_changed_at: string;
   detected_at: string | null;
+  /** Solicitud de retirada: a mano o la hora del primer caso. */
+  requested_at: string | null;
+  /** Referencia del ticket, texto libre. */
+  ticket: string | null;
+  /** Retirada: a mano o la hora del (primer) paso a «Retirado». */
+  taken_down_at: string | null;
   whois_created_at: string | null;
   registrar: string | null;
   registrar_iana_id: string | null;
@@ -232,7 +244,10 @@ export type AssetSort =
   | "liveness"
   | "platform"
   | "client"
+  | "ticket"
   | "detected_at"
+  | "requested_at"
+  | "taken_down_at"
   | "whois_created_at"
   | "created_at";
 export type SortOrder = "asc" | "desc";

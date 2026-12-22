@@ -13,7 +13,7 @@ Convenciones:
 
 | Permiso | Lector | Analista | Admin / Master | Endpoints |
 |---|:-:|:-:|:-:|---|
-| (leer) | ✅ | ✅ | ✅ | Todos los `GET`, exportar IOCs, `POST /vps/check` |
+| (leer) | ✅ | ✅ | ✅ | Todos los `GET`, exportar IOCs y activos, `POST /vps/check` |
 | `asset.write` | — | ✅ | ✅ | Alta, `PATCH` y estado de activos, evidencias, casos y solicitudes de takedown, acciones en masa de estado, cliente, naturaleza, nota y evidencia |
 | `tool.run` | — | ✅ | ✅ | Ejecuciones manuales, periódicas del activo, periódicas en masa |
 | `ioc.write` | — | ✅ | ✅ | Marcar, editar y desmarcar IOCs; aceptar propuestos |
@@ -64,10 +64,11 @@ Convenciones:
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/assets` | Lista paginada. Filtros: `client_id`, `unassigned`, `type`, `status`, `liveness` (`online`, `offline`, `unknown`, `unchecked`), `q` (valor, plataforma, registrador, notas o `#ID`). Orden: `sort` (`number`, `type`, `value`, `status`, `liveness`, `platform`, `client`, `detected_at`, `whois_created_at`, `created_at`) y `order`. `limit` ≤ 2.000 |
+| GET | `/assets` | Lista paginada. Filtros: `client_id`, `unassigned`, `type`, `status`, `liveness` (`online`, `offline`, `unknown`, `unchecked`), `q` (valor, plataforma, registrador, notas, ticket o `#ID`). Orden: `sort` (`number`, `type`, `value`, `status`, `liveness`, `platform`, `client`, `ticket`, `detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`) y `order`. `limit` ≤ 2.000 |
 | POST | `/assets` | Alta (solo `domain` y `url` habilitados). Lanza los disparadores «al registrar». `?allow_direct` |
+| GET | `/assets/export` | CSV (adjunto) de los activos filtrados, con los mismos filtros y orden que `GET /assets`. `columns`: claves de las columnas de la lista separadas por comas, en orden (sin él, todas). Auditado |
 | GET | `/assets/{id}` | Detalle (incluye `schedules` y la sugerencia de las reglas del ciclo de vida: `status_suggestion`, `_reason`, `_rule`, `_at`) |
-| PATCH | `/assets/{id}` | Cliente, naturaleza, notas y fecha de detección (solo los campos enviados) |
+| PATCH | `/assets/{id}` | Cliente, naturaleza, notas, ticket y fechas de detección, solicitud (`requested_at`) y retirada (`taken_down_at`) (solo los campos enviados) |
 | POST | `/assets/{id}/status` | Cambio de estado con nota. Lanza los disparadores de ese estado. `?allow_direct` |
 | GET | `/assets/{id}/history` | Historial de estado, cliente y naturaleza |
 | GET | `/assets/{id}/subdomains` | Subdominios guardados |
@@ -163,7 +164,7 @@ Cada caso es una petición de retirada a una vía; un activo tiene varios, abier
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`) |
+| GET · PUT | `/settings` | Configuración general (`schedule_inactivity_days`, `recent_registration_days`, `evidence_max_mb`, `ioc_default_tlp`, `access_log_days`, `allow_direct_egress`, `asset_list_columns`: columnas de la lista de activos en orden; sin enviarlo no cambia) |
 | GET | `/tools` | Catálogo de herramientas con su configuración, parámetros y criterios |
 | PUT | `/tools/{tool}/config` | Activa, disparadores y modo, parámetros, `use_vps`, `allow_direct` |
 | GET · PUT | `/tools/{tool}/wordlist` | Diccionario (`dirbuster`). PUT con un `.txt` multipart que reemplaza el anterior |

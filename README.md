@@ -127,6 +127,25 @@ docker compose up -d --build
 
 La primera vez tarda varios minutos: construye las imágenes, incluida la de captura (unos 2 GB). Los datos viven en los volúmenes `pgdata`, `evidence` y `captures`.
 
+**Añadir el logo de tu empresa (opcional)**
+
+1. Guárdalo en la raíz del repositorio, un fichero por tema:
+
+   | Fichero | Se usa en |
+   |---|---|
+   | `logo-light.png` | Tema claro: un logo con letras oscuras |
+   | `logo-dark.png` | Tema oscuro: un logo con letras blancas o claras |
+
+2. **Reconstruye el frontend.** En producción el logo va dentro de la imagen, así que copiar el fichero o reiniciar el contenedor no basta:
+
+   ```bash
+   docker compose up -d --build frontend
+   ```
+
+3. Recarga la página en el navegador.
+
+Sale en la cabecera, a la derecha de la marca de TakedownHQ. Si solo hay uno de los dos, se usa en ambos temas; si no hay ninguno, no se muestra nada. Para cambiar o quitar un logo, sustituye o borra su fichero y reconstruye otra vez. Lo ideal es un PNG con fondo transparente y poco margen vacío. Los dos ficheros están en `.gitignore`, así que las actualizaciones no los tocan.
+
 **Instalarla en un servidor** (modo producción, proxy inverso con HTTPS, configuración inicial completa, copias de seguridad y restauración): [docs/INSTALACION.md](docs/INSTALACION.md).
 
 **Actualizar a una versión nueva**

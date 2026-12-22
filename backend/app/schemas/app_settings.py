@@ -1,7 +1,12 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.models.app_settings import (
+    ASSET_LIST_COLUMNS,
+    ASSET_LIST_REQUIRED,
+    DEFAULT_ASSET_LIST_COLUMNS,
+)
 from app.models.ioc import Tlp
 
 # Límites de cada valor (los mismos en la UI, `features/settings/GeneralSection.tsx`).
@@ -18,9 +23,33 @@ class AppSettingsUpdate(BaseModel):
     ioc_default_tlp: Tlp
     access_log_days: int = Field(ge=ACCESS_LOG_DAYS[0], le=ACCESS_LOG_DAYS[1])
     allow_direct_egress: bool = True
+    # Columnas de la lista de activos, en orden. Sin el campo, todas las que hay.
+    asset_list_columns: list[str] = Field(default_factory=lambda: list(DEFAULT_ASSET_LIST_COLUMNS))
+
+    @field_validator("asset_list_columns")
+    @classmethod
+    def check_columns(cls, value: list[str]) -> list[str]:
+        unknown = [c for c in value if c not in ASSET_LIST_COLUMNS]
+        if unknown:
+            raise ValueError(f"Columnas desconocidas: {', '.join(unknown)}")
+        if len(set(value)) != len(value):
+            raise ValueError("Una columna está repetida")
+        if ASSET_LIST_REQUIRED not in value:
+            raise ValueError("La columna «Valor» no se puede quitar")
+        return value
 
 
 class AppSettingsRead(AppSettingsUpdate):
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("asset_list_columns", mode="before")
+    @classmethod
+    def known_columns(cls, value: list[str] | None) -> list[str]:
+        """Al leer, sin las columnas que ya no existan (y con «Valor» siempre)."""
+        columns = [c for c in (value or []) if c in ASSET_LIST_COLUMNS]
+        columns = list(dict.fromkeys(columns))
+        if ASSET_LIST_REQUIRED not in columns:
+            columns.insert(0, ASSET_LIST_REQUIRED)
+        return columns
 
     updated_at: datetime | None = None

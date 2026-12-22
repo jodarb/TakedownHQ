@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Download, Plus, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,13 +12,16 @@ import {
 } from "@/components/ui/select";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { ClientRead } from "@/types/clients";
+import { settingsApi } from "@/services/settings";
 import { toolsApi } from "@/services/tools";
-import type { AssetRead, AssetStatus, AssetType } from "@/types/assets";
+import type { AssetQuery, AssetRead, AssetStatus, AssetType } from "@/types/assets";
 import type { ToolRead } from "@/types/tools";
 
 import { useAuth } from "../auth/authContext";
 import { AssetFormDialog } from "./AssetFormDialog";
 import { BulkActionsBar } from "./BulkActions";
+import { visibleColumns } from "./assetColumns";
+import { AssetExportDialog } from "./AssetExportDialog";
 import { AssetsTable } from "./AssetsTable";
 import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
@@ -62,6 +65,16 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
       .then(setTools)
       .catch(() => setTools([]));
   }, [version]);
+  // Columnas de la lista: las elige un admin en Configuración → General. Hasta que cargan (o si
+  // falla la carga), todas.
+  const [columnConfig, setColumnConfig] = useState<string[] | null>(null);
+  useEffect(() => {
+    settingsApi
+      .get()
+      .then((s) => setColumnConfig(s.asset_list_columns))
+      .catch(() => setColumnConfig(null));
+  }, []);
+  const columnKeys = useMemo(() => visibleColumns(columnConfig), [columnConfig]);
   const [creating, setCreating] = useState(false);
   const q = useDebouncedValue(query.trim());
 
@@ -72,19 +85,18 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
 
   const selectedClient =
     clientFilter === "all" || clientFilter === "unassigned" ? null : clientFilter;
-  const assets = useAssets(
-    {
-      client_id: selectedClient ?? undefined,
-      unassigned: clientFilter === "unassigned",
-      type,
-      status,
-      liveness,
-      q,
-      sort,
-      order,
-    },
-    version,
-  );
+  const listQuery: AssetQuery = {
+    client_id: selectedClient ?? undefined,
+    unassigned: clientFilter === "unassigned",
+    type,
+    status,
+    liveness,
+    q,
+    sort,
+    order,
+  };
+  const assets = useAssets(listQuery, version);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     setSelected(new Map());
@@ -179,11 +191,21 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
         <span className="font-mono text-xs text-muted-foreground">
           {assets.total.toLocaleString("es-ES")} {assets.total === 1 ? "activo" : "activos"}
         </span>
-        {canWrite && (
-          <Button className="ml-auto" onClick={() => setCreating(true)}>
-            <Plus /> Nuevo activo
+        <span className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setExporting(true)}
+            disabled={assets.total === 0}
+            title="Exportar a CSV los activos con los filtros actuales"
+          >
+            <Download /> Exportar
           </Button>
-        )}
+          {canWrite && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> Nuevo activo
+            </Button>
+          )}
+        </span>
       </div>
 
       {selected.size > 0 && canBulk && (
@@ -224,8 +246,17 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
           onToggle={toggle}
           onToggleAll={toggleAll}
           tools={tools}
+          columnKeys={columnKeys}
         />
       )}
+
+      <AssetExportDialog
+        open={exporting}
+        onOpenChange={setExporting}
+        query={listQuery}
+        total={assets.total}
+        visibleColumns={columnKeys}
+      />
 
       <AssetFormDialog
         open={creating}

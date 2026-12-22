@@ -1,10 +1,35 @@
 from sqlalchemy import Boolean, Integer, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
 
 # Única fila de la tabla: la configuración general es una sola.
 APP_SETTINGS_ID = 1
+
+# Columnas que se pueden mostrar en la lista de activos (la casilla de selección va siempre).
+# Mantener sincronizado con `ASSET_COLUMN_KEYS` de frontend/src/features/assets/assetColumns.ts.
+ASSET_LIST_COLUMNS = (
+    "number",
+    "periodic",
+    "type",
+    "value",
+    "status",
+    "alert",
+    "liveness",
+    "platform",
+    "client",
+    "ticket",
+    "detected_at",
+    "requested_at",
+    "taken_down_at",
+    "whois_created_at",
+    "created_at",
+)
+# Sin ella, una fila no dice qué activo es: no se puede quitar.
+ASSET_LIST_REQUIRED = "value"
+# Por defecto, todas en el orden de ASSET_LIST_COLUMNS.
+DEFAULT_ASSET_LIST_COLUMNS = list(ASSET_LIST_COLUMNS)
 
 
 class AppSettings(TimestampMixin, Base):
@@ -31,4 +56,8 @@ class AppSettings(TimestampMixin, Base):
     # sin VPS. Desactivada, ninguna se lanza así (ni a mano ni sola): solo por el VPS.
     allow_direct_egress: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true"
+    )
+    # Columnas de la lista de activos, en el orden en que se muestran (ASSET_LIST_COLUMNS).
+    asset_list_columns: Mapped[list[str]] = mapped_column(
+        JSONB, default=lambda: list(DEFAULT_ASSET_LIST_COLUMNS)
     )

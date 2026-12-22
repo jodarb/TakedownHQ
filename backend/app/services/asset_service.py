@@ -1,5 +1,6 @@
 import ipaddress
 import uuid
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from sqlalchemy import Select, case, func, select
@@ -44,7 +45,10 @@ SORT_COLUMNS = {
     ),
     "platform": Asset.platform,
     "client": Client.name,
+    "ticket": Asset.ticket,
     "detected_at": Asset.detected_at,
+    "requested_at": Asset.requested_at,
+    "taken_down_at": Asset.taken_down_at,
     "whois_created_at": Asset.whois_created_at,
     "created_at": Asset.created_at,
 }
@@ -83,6 +87,7 @@ def _filtered(
             | Asset.platform.ilike(pattern)
             | Asset.registrar.ilike(pattern)
             | Asset.notes.ilike(pattern)
+            | Asset.ticket.ilike(pattern)
         )
         # «12» o «#12»: también el activo con ese ID.
         digits = q.removeprefix("#")
@@ -233,6 +238,9 @@ async def create_asset(
     cliente tiene que ser uno de los que ve (o «sin cliente», si lo ve)."""
     await _check_client(db, data.client_id, scope)
     asset = Asset(**data.model_dump())
+    if data.status == AssetStatus.TAKEN_DOWN:
+        # Alta ya retirado: la fecha de retirada es la del alta (se puede corregir a mano).
+        asset.taken_down_at = datetime.now(UTC)
     asset.status_changes.append(
         AssetStatusChange(from_status=None, to_status=data.status, **actor_fields(actor))
     )
@@ -249,9 +257,18 @@ async def patch_asset(
     actor: User | None = None,
     scope: ClientScope = FULL,
 ) -> Asset:
-    """Cliente, naturaleza, notas y fecha de detección: los únicos campos editables tras el alta.
-    Los cambios de cliente y naturaleza quedan en el historial del activo."""
-    fields = data.model_fields_set & {"client_id", "nature", "notes", "detected_at"}
+    """Cliente, naturaleza, notas, ticket y fechas de detección, solicitud y retirada: los únicos
+    campos editables tras el alta. Los cambios de cliente y naturaleza quedan en el historial del
+    activo."""
+    fields = data.model_fields_set & {
+        "client_id",
+        "nature",
+        "notes",
+        "detected_at",
+        "requested_at",
+        "ticket",
+        "taken_down_at",
+    }
     if "client_id" in fields and data.client_id != asset.client_id:
         client = await _check_client(db, data.client_id, scope)
         db.add(
@@ -306,8 +323,7 @@ async def change_status(
     db.add(change)
     await db.flush()
     await db.refresh(change, ["changed_at"])
-    asset.status = data.status
-    asset.status_changed_at = change.changed_at
+    asset.apply_status(data.status, change.changed_at)
     lifecycle_service.clear_suggestion(asset)
     await db.commit()
     await tool_service.dispatch(

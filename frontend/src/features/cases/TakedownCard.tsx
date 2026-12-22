@@ -385,6 +385,14 @@ export function TakedownCard({
                     cases={(cases ?? []).filter((c) => caseRouteKey(c) === keyOf(route))}
                     onShowCase={(caseId) => setExpanded((prev) => new Set(prev).add(caseId))}
                     onOpenCase={canWrite ? () => setDialog({ route }) : undefined}
+                    onAddProvider={
+                      canWriteProvider
+                        ? (d) => setProviderForm({ provider: null, data: d })
+                        : undefined
+                    }
+                    onAddToExisting={
+                      canWriteProvider ? (id, d) => void addToExisting(id, d) : undefined
+                    }
                   />
                 ))}
               </ol>
@@ -499,6 +507,8 @@ function RouteRow({
   cases,
   onShowCase,
   onOpenCase,
+  onAddProvider,
+  onAddToExisting,
 }: {
   route: TakedownRoute;
   position: number;
@@ -508,8 +518,13 @@ function RouteRow({
   /** Despliega un caso abierto en «Casos abiertos». */
   onShowCase: (caseId: string) => void;
   onOpenCase?: () => void;
+  onAddProvider?: (data: ProviderCreate) => void;
+  onAddToExisting?: (providerId: string, data: ProviderCreate) => void;
 }) {
   const first = position === 1;
+  // Proveedor descubierto que no está en el catálogo: se puede dar de alta desde la propia vía.
+  const suggestion = route.provider_id ? null : route.suggest_provider;
+  const existingId = route.suggest_existing_provider_id;
   return (
     <li
       className={cn(
@@ -553,11 +568,42 @@ function RouteRow({
           <FoundBy key={source} source={source} toolNames={toolNames} />
         ))}
         {first && <span className="text-xs text-primary">Recomendada</span>}
-        {onOpenCase && (
-          <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={onOpenCase}>
-            <Send /> Abrir caso
-          </Button>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {/* Si ya hay un proveedor equivalente en el catálogo, se propone añadirle lo descubierto
+              (la opción principal) y, como alternativa, crear uno nuevo. */}
+          {suggestion && existingId && onAddToExisting && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 border-warning/40 text-xs text-warning hover:bg-warning/10 hover:text-warning"
+              onClick={() => onAddToExisting(existingId, suggestion)}
+              title="Parece un proveedor del catálogo: añadirle lo descubierto para reconocerlo en adelante"
+            >
+              <BookPlus /> Añadir a {route.suggest_existing_provider}
+            </Button>
+          )}
+          {suggestion && onAddProvider && (
+            <Button
+              size="sm"
+              variant="outline"
+              className={cn(
+                "h-7 text-xs",
+                existingId
+                  ? "text-muted-foreground"
+                  : "border-warning/40 text-warning hover:bg-warning/10 hover:text-warning",
+              )}
+              onClick={() => onAddProvider(suggestion)}
+              title="Proveedor descubierto que no está en el catálogo: darlo de alta para reconocerlo en adelante"
+            >
+              <BookPlus /> {existingId ? "Crear nuevo" : "Añadir al catálogo"}
+            </Button>
+          )}
+          {onOpenCase && (
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onOpenCase}>
+              <Send /> Abrir caso
+            </Button>
+          )}
+        </div>
       </div>
       <p className="text-sm text-muted-foreground">{route.reason}</p>
       {cases.length > 0 && (

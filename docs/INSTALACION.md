@@ -122,6 +122,17 @@ Antes de dar de alta activos, sigue este orden:
 7. **Clientes:** créalos en la barra lateral («Nuevo cliente»).
 8. **Prueba:** da de alta un dominio con el formulario rápido de la barra lateral. En su detalle, comprueba que las herramientas se ejecutan y que las que salen por el VPS lo indican («VPS» en verde).
 
+### Logo de la empresa
+
+Para mostrar el logo de tu empresa en la cabecera, a la derecha de la marca de TakedownHQ, guárdalo en la raíz del repositorio en el servidor, un fichero por tema, y reconstruye con `docker compose up -d --build frontend`:
+
+| Fichero | Se usa en |
+|---|---|
+| `logo-light.png` | Tema claro: un logo con letras oscuras |
+| `logo-dark.png` | Tema oscuro: un logo con letras blancas o claras |
+
+Si solo hay uno de los dos, se usa en ambos temas; si no hay ninguno, no se muestra nada. Para cambiar o quitar un logo, sustituye o borra su fichero y reconstruye. Lo ideal es un PNG con fondo transparente y poco margen vacío. Están en `.gitignore`: `git pull` y las actualizaciones no los tocan.
+
 ## Salida por un VPS
 
 Sin VPS, las herramientas que visitan los sitios maliciosos lo hacen desde la IP de tu servidor y se la revelan a quien los opera. Hay tres métodos para evitarlo; la página de configuración explica los pros y contras de cada uno.

@@ -283,8 +283,7 @@ async def _apply(db: AsyncSession, asset: Asset, rule: LifecycleRule, reason: st
     db.add(change)
     await db.flush()
     await db.refresh(change, ["changed_at"])
-    asset.status = rule.to_status
-    asset.status_changed_at = change.changed_at
+    asset.apply_status(rule.to_status, change.changed_at)
     clear_suggestion(asset)
     return rule.to_status
 

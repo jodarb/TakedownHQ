@@ -60,7 +60,7 @@ CSV_COLUMNS = ["type", "value", "tlp", "confidence", "tags", "first_seen", "last
 _NUMERIC = re.compile(r"^[+-]?[\d\s]+$")
 
 
-def _csv_safe(text: str) -> str:
+def csv_safe(text: str) -> str:
     """Neutraliza la inyección de fórmulas al abrir el CSV en una hoja de cálculo: los valores
     vienen de webs maliciosas. Los números con signo (teléfonos, chats de Telegram) se dejan."""
     if text[:1] in ("=", "@", "\t", "\r") or (text[:1] in ("+", "-") and not _NUMERIC.match(text)):
@@ -76,10 +76,10 @@ def to_csv(iocs: Sequence[Ioc]) -> str:
         writer.writerow(
             [
                 i.type,
-                _csv_safe(i.value),
+                csv_safe(i.value),
                 i.tlp,
                 i.confidence,
-                _csv_safe(";".join(i.tags)),
+                csv_safe(";".join(i.tags)),
                 i.first_seen.astimezone(UTC).isoformat(),
                 i.last_seen.astimezone(UTC).isoformat(),
                 len(i.sightings),
