@@ -86,7 +86,12 @@ def asset_filters(
     unassigned: bool = Query(default=False, description="Solo activos sin cliente"),
     type: AssetType | None = None,
     # Alias: `status` ya es el módulo de códigos HTTP de FastAPI en este archivo.
-    asset_status: AssetStatus | None = Query(default=None, alias="status"),
+    asset_status: str | None = Query(
+        default=None,
+        alias="status",
+        max_length=200,
+        description="Estados separados por comas (cualquiera de ellos)",
+    ),
     q: str | None = Query(default=None, max_length=200),
     liveness: str | None = Query(
         default=None,
@@ -102,11 +107,22 @@ def asset_filters(
     scope: ClientScope = SCOPE,
 ) -> dict[str, Any]:
     """Filtros y orden de la lista de activos (los mismos en la lista y en la exportación)."""
+    statuses: list[AssetStatus] | None = None
+    if asset_status:
+        names = [v.strip() for v in asset_status.split(",") if v.strip()]
+        valid = {s.value for s in AssetStatus}
+        unknown = [v for v in names if v not in valid]
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Estados no válidos: {', '.join(unknown)}",
+            )
+        statuses = [AssetStatus(v) for v in dict.fromkeys(names)] or None
     return {
         "client_id": client_id,
         "unassigned": unassigned,
         "type": type,
-        "status": asset_status,
+        "status": statuses,
         "q": q.strip() if q else None,
         "liveness": liveness,
         "sort": sort,

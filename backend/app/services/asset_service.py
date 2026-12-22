@@ -1,5 +1,6 @@
 import ipaddress
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -69,7 +70,7 @@ def _filtered(
     client_id: uuid.UUID | None,
     unassigned: bool,
     type: AssetType | None,
-    status: AssetStatus | None,
+    status: AssetStatus | Collection[AssetStatus] | None,
     q: str | None,
     liveness: str | None = None,
 ) -> Select:
@@ -79,8 +80,11 @@ def _filtered(
         stmt = stmt.where(Asset.client_id == client_id)
     if type is not None:
         stmt = stmt.where(Asset.type == type)
-    if status is not None:
+    # Un estado o varios (cualquiera de ellos); una lista vacía no filtra.
+    if isinstance(status, AssetStatus):
         stmt = stmt.where(Asset.status == status)
+    elif status:
+        stmt = stmt.where(Asset.status.in_(list(status)))
     if liveness == LIVENESS_UNCHECKED:
         stmt = stmt.where(Asset.liveness_state.is_(None))
     elif liveness is not None:
@@ -108,7 +112,7 @@ async def list_assets(
     client_id: uuid.UUID | None = None,
     unassigned: bool = False,
     type: AssetType | None = None,
-    status: AssetStatus | None = None,
+    status: AssetStatus | Collection[AssetStatus] | None = None,
     q: str | None = None,
     liveness: str | None = None,
     sort: str = "created_at",

@@ -20,9 +20,13 @@ import type { AssetPropertyChange, ToolRun, ToolRunPage, ToolRunQuery } from "@/
 import { API_BASE, errorMessage, request, toSearchParams } from "./api";
 
 export const assetsApi = {
-  list: ({ unassigned, ...query }: AssetQuery, signal?: AbortSignal) =>
+  list: ({ unassigned, status, ...query }: AssetQuery, signal?: AbortSignal) =>
     request<AssetPage>(
-      `/assets${toSearchParams({ ...query, unassigned: unassigned ? "true" : undefined })}`,
+      `/assets${toSearchParams({
+        ...query,
+        status: status?.join(","),
+        unassigned: unassigned ? "true" : undefined,
+      })}`,
       { signal },
     ),
   /**
@@ -30,9 +34,10 @@ export const assetsApi = {
    * indicadas en su orden o, sin `columns`, con todas. Devuelve el fichero y el nombre que propone
    * el servidor.
    */
-  exportCsv: async ({ unassigned, ...query }: AssetQuery, columns?: readonly string[]) => {
+  exportCsv: async ({ unassigned, status, ...query }: AssetQuery, columns?: readonly string[]) => {
     const search = toSearchParams({
       ...query,
+      status: status?.join(","),
       unassigned: unassigned ? "true" : undefined,
       columns: columns?.join(","),
     });

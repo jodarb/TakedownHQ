@@ -1,7 +1,7 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
 
-import type { AssetSort, SortOrder } from "@/types/assets";
+import type { AssetSort, AssetStatus, SortOrder } from "@/types/assets";
 
 import type { ClientFilter } from "../clients/ClientsSidebar";
 import { ASSET_STATUSES } from "./assetStatuses";
@@ -35,13 +35,24 @@ function oneOf<T extends string>(value: string | null, allowed: readonly T[]): T
   return allowed.find((v) => v === value);
 }
 
+/** Estados del filtro (`?status=detected,confirmed`): los válidos, sin repetir y en el orden del
+ * ciclo de vida. */
+function parseStatuses(value: string | null): AssetStatus[] {
+  const names = new Set((value ?? "").split(","));
+  return ASSET_STATUSES.filter((s) => names.has(s));
+}
+
 /**
  * Filtros y orden de la lista de activos guardados en la URL
- * (?client=&type=&status=&liveness=&q=&sort=&order=), para que se conserven al volver desde el
- * detalle y se puedan compartir. Sin `sort`, los más recientes primero.
+ * (?client=&type=&status=&liveness=&q=&sort=&order=; `status`, uno o varios separados por comas),
+ * para que se conserven al volver desde el detalle y se puedan compartir. Sin `sort`, los más
+ * recientes primero.
  */
 export function useAssetFilters() {
   const [params, setParams] = useSearchParams();
+  const rawStatus = params.get("status");
+  // Memorizado por el texto de la URL: el array es el mismo mientras no cambie el filtro.
+  const status = useMemo(() => parseStatuses(rawStatus), [rawStatus]);
 
   const update = useCallback(
     (changes: Partial<Record<FilterKey, string | undefined>>) => {
@@ -63,7 +74,7 @@ export function useAssetFilters() {
   return {
     client: (params.get("client") ?? "all") as ClientFilter,
     type: oneOf(params.get("type"), ASSET_TYPES),
-    status: oneOf(params.get("status"), ASSET_STATUSES),
+    status,
     liveness: oneOf(params.get("liveness"), LIVENESS_FILTER_VALUES),
     q: params.get("q") ?? "",
     sort: oneOf(params.get("sort"), SORTS),

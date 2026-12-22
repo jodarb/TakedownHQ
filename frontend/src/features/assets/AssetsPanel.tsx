@@ -14,7 +14,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { ClientRead } from "@/types/clients";
 import { settingsApi } from "@/services/settings";
 import { toolsApi } from "@/services/tools";
-import type { AssetQuery, AssetRead, AssetStatus, AssetType } from "@/types/assets";
+import type { AssetQuery, AssetRead, AssetType } from "@/types/assets";
 import type { ToolRead } from "@/types/tools";
 
 import { useAuth } from "../auth/authContext";
@@ -23,8 +23,8 @@ import { BulkActionsBar } from "./BulkActions";
 import { visibleColumns } from "./assetColumns";
 import { AssetExportDialog } from "./AssetExportDialog";
 import { AssetsTable } from "./AssetsTable";
-import { ASSET_STATUSES, ASSET_STATUS_META } from "./assetStatuses";
 import { ASSET_TYPES, ASSET_TYPE_META } from "./assetTypes";
+import { StatusFilter } from "./StatusFilter";
 import { LIVENESS_FILTERS } from "./livenessFilters";
 import { DEFAULT_ORDER, DEFAULT_SORT, useAssetFilters } from "./useAssetFilters";
 import { useAssets } from "./useAssets";
@@ -159,22 +159,7 @@ export function AssetsPanel({ clients, onChange }: AssetsPanelProps) {
             })}
           </SelectContent>
         </Select>
-        <Select
-          value={status ?? ALL}
-          onValueChange={(v) => update({ status: v as AssetStatus | typeof ALL })}
-        >
-          <SelectTrigger className="w-44" aria-label="Filtrar por estado">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Todos los estados</SelectItem>
-            {ASSET_STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>
-                {ASSET_STATUS_META[s].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <StatusFilter value={status} onChange={(v) => update({ status: v.join(",") })} />
         <Select value={liveness ?? ALL} onValueChange={(v) => update({ liveness: v })}>
           <SelectTrigger className="w-48" aria-label="Filtrar por estado de vida">
             <SelectValue />

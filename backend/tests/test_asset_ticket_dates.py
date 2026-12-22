@@ -241,3 +241,31 @@ async def test_exportar_csv_con_filtros_orden_y_columnas(api, db):
         assert res.status_code == 422
         res = await c.get("/api/v1/assets/export", params={"columns": "value,value"})
         assert res.status_code == 422
+
+
+async def test_filtra_por_varios_estados_en_lista_y_exportacion(api, db):
+    await add_user(db, "lector", UserRole.READER)
+    for value, st in [
+        ("det.example", AssetStatus.DETECTED),
+        ("conf.example", AssetStatus.CONFIRMED),
+        ("ret.example", AssetStatus.TAKEN_DOWN),
+    ]:
+        a = await new_asset(db, value)
+        a.status = st
+    await db.commit()
+    params = {"status": "detected,confirmed", "sort": "value", "order": "asc"}
+    async with login("lector") as c:
+        res = await c.get("/api/v1/assets", params=params)
+        assert res.status_code == 200, res.text
+        assert res.json()["total"] == 2
+        assert [a["value"] for a in res.json()["items"]] == ["conf.example", "det.example"]
+
+        # Un solo estado sigue funcionando.
+        res = await c.get("/api/v1/assets", params={"status": "taken_down"})
+        assert [a["value"] for a in res.json()["items"]] == ["ret.example"]
+
+        res = await c.get("/api/v1/assets/export", params={**params, "columns": "value"})
+        assert rows(res) == [["Valor"], ["conf[.]example"], ["det[.]example"]]
+
+        res = await c.get("/api/v1/assets", params={"status": "detected,nope"})
+        assert res.status_code == 422

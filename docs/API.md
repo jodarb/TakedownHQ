@@ -64,7 +64,7 @@ Convenciones:
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/assets` | Lista paginada. Filtros: `client_id`, `unassigned`, `type`, `status`, `liveness` (`online`, `offline`, `unknown`, `unchecked`), `q` (valor, plataforma, registrador, notas, ticket o `#ID`). Orden: `sort` (`number`, `type`, `value`, `status`, `liveness`, `platform`, `client`, `ticket`, `detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`) y `order`. `limit` ≤ 2.000 |
+| GET | `/assets` | Lista paginada. Filtros: `client_id`, `unassigned`, `type`, `status` (uno o varios separados por comas: `detected,confirmed`; 422 si alguno no existe), `liveness` (`online`, `offline`, `unknown`, `unchecked`), `q` (valor, plataforma, registrador, notas, ticket o `#ID`). Orden: `sort` (`number`, `type`, `value`, `status`, `liveness`, `platform`, `client`, `ticket`, `detected_at`, `requested_at`, `taken_down_at`, `whois_created_at`, `created_at`) y `order`. `limit` ≤ 2.000 |
 | POST | `/assets` | Alta (solo `domain` y `url` habilitados). Lanza los disparadores «al registrar». `?allow_direct` |
 | GET | `/assets/export` | CSV (adjunto) de los activos filtrados, con los mismos filtros y orden que `GET /assets`. `columns`: claves de las columnas de la lista separadas por comas, en orden (sin él, todas). Auditado |
 | GET | `/assets/{id}` | Detalle (incluye `schedules` y la sugerencia de las reglas del ciclo de vida: `status_suggestion`, `_reason`, `_rule`, `_at`) |

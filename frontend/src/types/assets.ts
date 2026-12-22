@@ -261,7 +261,8 @@ export interface AssetQuery {
   /** Solo activos sin cliente (ignora `client_id`). */
   unassigned?: boolean;
   type?: AssetType;
-  status?: AssetStatus;
+  /** En cualquiera de estos estados (vacío o sin indicar, todos). */
+  status?: AssetStatus[];
   q?: string;
   liveness?: LivenessFilter;
   /** Por defecto, `created_at` descendente (los más recientes primero). */

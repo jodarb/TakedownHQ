@@ -29,7 +29,7 @@ Primera versión, aún en desarrollo.
 - Alta de dominios y URLs, con normalización y valores *defanged* (`hxxps://ejemplo[.]com`). Alta rápida desde la barra lateral.
 - Clientes, naturaleza del activo (registro malicioso, sitio comprometido, abuso de plataforma) y ciclo de vida: detectado → confirmado → solicitado → retirado, con las ramas rechazado, reactivado y descartado.
 - Historial de estado, cliente y naturaleza con hora UTC y autor. ID visible incremental e inmutable (`#12`), garantizado en la base de datos.
-- Lista virtualizada con filtros en la URL, orden en el servidor por cualquier columna y acciones en masa: estado, cliente, naturaleza, notas, evidencias, apagar o reanudar periódicas y borrado con confirmación escrita.
+- Lista virtualizada con filtros en la URL (el de estado admite varios a la vez, también al exportar), orden en el servidor por cualquier columna y acciones en masa: estado, cliente, naturaleza, notas, evidencias, apagar o reanudar periódicas y borrado con confirmación escrita.
 - Evidencias con SHA-256, que se descargan siempre como adjunto y nunca se abren en el navegador.
 - Ficha del activo: el estado se cambia pulsando el diagrama del ciclo de vida (una flecha animada muestra el cambio y una ventana pide confirmarlo, con nota opcional), con el historial de estados al lado. «Detalles» en tres bloques: dato del artefacto, dato del estado y dato del proveedor (plataforma, registrador, registro del TLD y hosting). El dominio de una URL o de un subdominio se muestra en árbol, con un «+» para dar de alta cada nivel.
 
